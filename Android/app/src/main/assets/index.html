@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#09111e" />
+  <title>Sham Play</title>
+  <style>
+    :root{color-scheme:dark;--bg:#090e18;--panel:#111d35;--panel2:#172747;--text:#fff8e8;--muted:#aab7ca;--gold:#e4c477;--green:#32db9c;--blue:#19345d;--stroke:#a78a50}
+    *{box-sizing:border-box} body{margin:0;min-height:100vh;padding:14px 14px 28px;background:radial-gradient(ellipse at 50% -10%,#243d61 0,#111d30 35%,#080d16 76%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+    .wrap{max-width:560px;margin:0 auto}.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px}.brand{display:flex;align-items:center;gap:10px;font-size:23px;font-weight:950;letter-spacing:.2px}.logo{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;color:#291c07;background:linear-gradient(145deg,#fff1ad,#d1a947 58%,#8f6420);box-shadow:0 6px 22px #d8ad4c44;font-weight:1000;font-size:17px;border:1px solid #fff0b0}.brand em{font-style:normal;color:var(--gold)}
+    .top-actions{display:flex;align-items:center;gap:7px}.lang,.icon-btn{border:1px solid #596783;background:#14223b;color:#f8e9be;border-radius:12px;padding:9px 11px;font-size:12px;font-weight:800}.hero{position:relative;overflow:hidden;border:1px solid #36d99a;border-radius:24px;padding:20px;margin-bottom:14px;background:linear-gradient(115deg,#07533f,#087d5b 55%,#0b433d);box-shadow:0 0 24px #20d18b45,inset 0 0 24px #ffffff12}.hero:after{content:"✕  ○";position:absolute;left:8px;bottom:-22px;font-size:78px;font-weight:1000;letter-spacing:-14px;color:#ffffff12;transform:rotate(-15deg)}.hero-row{display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:1}.hero h1{font-size:30px;margin:0 0 5px;line-height:1.2}.hero p{margin:0;color:#d9ffef;font-size:13px}.hero-mark{font-size:46px;font-weight:1000;color:#ffe7a4;text-shadow:0 3px 15px #f4d47c55;white-space:nowrap}.section-title{font-size:16px;margin:18px 4px 10px;color:#f3e4bf}.mode{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--stroke);border-radius:18px;background:linear-gradient(120deg,#172b4e,#0f1b30);padding:16px;margin:10px 0;box-shadow:0 8px 20px #0003}.mode-main{display:flex;align-items:center;gap:13px}.mode-icon{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(145deg,#ffe9a3,#d0a54b);color:#32240c;font-size:27px;font-weight:1000}.mode h2{margin:0 0 4px;font-size:18px;color:#fff0c1}.mode p{margin:0;font-size:12px;color:var(--muted);line-height:1.5}.btn{display:block;width:100%;border:1px solid #f4dc96;border-radius:15px;padding:14px 15px;margin-top:12px;font-size:16px;font-weight:900;color:#2a200d;background:linear-gradient(145deg,#fff0ad,#d2a84f);box-shadow:0 5px 16px #c79e4b25}.btn:active{transform:scale(.99)}.btn.secondary{background:linear-gradient(145deg,#1d365b,#122342);color:#f8e9bf;border-color:#967b4b}.btn.green{background:linear-gradient(145deg,#38e7a5,#078956);border-color:#a1ffda;color:#073522}.btn.disabled,.btn:disabled{opacity:.42;filter:grayscale(.4);box-shadow:none}.tiny{font-size:11px;color:var(--muted);line-height:1.55}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:15px}.stat{background:#121f37;border:1px solid #3c4a66;border-radius:13px;padding:11px 6px;text-align:center}.stat b{display:block;color:var(--gold);font-size:14px}.stat span{font-size:10px;color:var(--muted)}
+    .panel{background:linear-gradient(145deg,#162541ee,#101a2eee);border:1px solid #455777;border-radius:22px;padding:15px;margin:12px 0;box-shadow:0 12px 30px #0004}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.panel h2{font-size:18px;margin:0;color:#f7e8bb}.pill{border:1px solid #806c42;background:#43361766;color:#f3d993;border-radius:30px;padding:5px 10px;font-size:10px;white-space:nowrap}.status{border:1px solid #3b506f;background:#0d182a;border-radius:12px;text-align:center;padding:11px;font-size:13px;color:#e5eafa;min-height:42px}.status.good{color:#65edb6}.status.bad{color:#ffb1b8}.turn-row{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px}.clock{font-size:13px;color:#ffdf91;font-weight:900;direction:ltr}.players{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.player{border:1px solid #3d4c68;background:#0e192b;border-radius:13px;padding:10px}.player.active{border-color:var(--green);box-shadow:0 0 0 1px #34d99d55}.player small{display:block;color:var(--muted);font-size:10px}.player b{display:block;margin-top:4px;font-size:13px}.board{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;width:min(100%,360px);margin:15px auto 10px}.cell{aspect-ratio:1;border-radius:16px;background:linear-gradient(145deg,#263a5b,#182742);border:1px solid #5b6d8c;display:grid;place-items:center;font-size:clamp(42px,14vw,62px);font-weight:1000;color:#f5d477;margin:0;padding:0;box-shadow:inset 0 2px 6px #ffffff0a}.cell.o{color:#46e4af}.cell:disabled{opacity:1}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.actions .btn{font-size:13px;padding:12px 8px;margin-top:8px}.field-label{display:block;margin:11px 0 6px;color:#bcc8da;font-size:12px}.field{width:100%;border:1px solid #52627d;background:#0b1527;color:#fff;border-radius:12px;padding:12px;font-size:14px;direction:ltr;text-align:left}.form-grid{display:grid;grid-template-columns:1fr;gap:2px}.form-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.notice{font-size:11px;line-height:1.6;color:#aab7ca;margin:8px 2px}.hidden{display:none!important}.bottom{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 4px}.bottom button{margin:0;padding:12px 5px;font-size:12px;border-radius:13px}.footer{text-align:center;color:#71819c;font-size:10px;line-height:1.7;margin:15px 0 4px}
+    [dir="ltr"] .hero:after{left:auto;right:8px}[dir="ltr"] .field{direction:ltr;text-align:left}[dir="ltr"] .clock{direction:ltr}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><div class="logo">XO</div><div>SHAM <em>PLAY</em></div></div>
+    <div class="top-actions"><button class="lang" id="langBtn" type="button">EN</button><button class="icon-btn" id="accountBtn" type="button" aria-label="Account">♙</button></div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-row"><div><h1 data-i18n="heroTitle">تحدّى الكمبيوتر!</h1><p data-i18n="heroSub">لعبة XO • مستوى سهل • بدون إنترنت</p></div><div class="hero-mark">X O</div></div>
+  </section>
+
+  <div class="section-title" data-i18n="chooseMode">اختر طريقة اللعب</div>
+  <section class="mode">
+    <div class="mode-main"><div class="mode-icon">✕</div><div><h2 data-i18n="freeTitle">اللعب المجاني</h2><p data-i18n="freeDesc">العب ضد الكمبيوتر بمستوى سهل<br>لا رسوم ولا Coins ولا نقاط</p></div></div>
+  </section>
+  <button class="btn green" id="startBtn" data-i18n="startGame">ابدأ اللعب المجاني</button>
+
+  <section class="mode" style="opacity:.8">
+    <div class="mode-main"><div class="mode-icon">♛</div><div><h2 data-i18n="paidTitle">اللعب المدفوع</h2><p data-i18n="paidDesc">سيتم تفعيله لاحقاً بعد إضافة طرق الدفع</p></div></div>
+    <span class="pill" data-i18n="soon">قريباً</span>
+  </section>
+  <button class="btn secondary disabled" disabled data-i18n="paidDisabled">اللعب المدفوع غير متاح حالياً</button>
+
+  <div class="stats">
+    <div class="stat"><b data-i18n="easyLevel">سهل</b><span data-i18n="computerLevel">مستوى الكمبيوتر</span></div>
+    <div class="stat"><b>15s</b><span data-i18n="turnTime">مؤقت الدور</span></div>
+    <div class="stat"><b data-i18n="offline">Offline</b><span data-i18n="worksOffline">يعمل دون إنترنت</span></div>
+  </div>
+
+  <section class="panel hidden" id="gamePanel">
+    <div class="panel-head"><h2 data-i18n="gameTitle">مباراة XO</h2><span class="pill" data-i18n="easy">مستوى سهل</span></div>
+    <div id="gameStatus" class="status" data-i18n="yourTurn">دورك الآن — اختر خانة</div>
+    <div class="turn-row"><span class="tiny" data-i18n="turnTimer">الوقت المتبقي لدورك</span><strong class="clock" id="clock">15s</strong></div>
+    <div class="players"><div class="player active" id="humanPlayer"><small data-i18n="you">أنت</small><b>X</b></div><div class="player" id="cpuPlayer"><small data-i18n="computer">الكمبيوتر</small><b>O</b></div></div>
+    <div class="board" id="board" aria-label="Tic Tac Toe board">
+      <button class="cell" data-i="0" aria-label="cell 1"></button><button class="cell" data-i="1" aria-label="cell 2"></button><button class="cell" data-i="2" aria-label="cell 3"></button>
+      <button class="cell" data-i="3" aria-label="cell 4"></button><button class="cell" data-i="4" aria-label="cell 5"></button><button class="cell" data-i="5" aria-label="cell 6"></button>
+      <button class="cell" data-i="6" aria-label="cell 7"></button><button class="cell" data-i="7" aria-label="cell 8"></button><button class="cell" data-i="8" aria-label="cell 9"></button>
+    </div>
+    <div class="actions"><button class="btn secondary" id="restartBtn" data-i18n="restart">إعادة المباراة</button><button class="btn secondary" id="homeBtn" data-i18n="backHome">العودة للرئيسية</button></div>
+    <p class="notice" data-i18n="gameNote">هذه مباراة محلية ضد الكمبيوتر. لا تمنح Coins أو نقاط خبرة أو ترتيباً.</p>
+  </section>
+
+  <section class="panel" id="accountPanel">
+    <div class="panel-head"><h2 data-i18n="accountTitle">حساب Sham Play</h2><span class="pill" data-i18n="optional">اختياري للعب المحلي</span></div>
+    <div id="signedIn" class="hidden"><div class="status good" id="userStatus"></div><button class="btn secondary" id="logoutBtn" data-i18n="logout">تسجيل الخروج</button></div>
+    <div id="authForms">
+      <label class="field-label" for="apiUrl" data-i18n="serverUrl">عنوان الخادم (Cloudflare Worker)</label>
+      <input class="field" id="apiUrl" placeholder="https://sham-play-api.example.workers.dev" autocomplete="url" />
+      <div class="form-grid"><label class="field-label" for="username" data-i18n="username">اسم المستخدم</label><input class="field" id="username" maxlength="24" autocomplete="username" /></div>
+      <div class="form-grid"><label class="field-label" for="password" data-i18n="password">كلمة المرور</label><input class="field" id="password" type="password" maxlength="128" autocomplete="current-password" /></div>
+      <div class="form-actions"><button class="btn green" id="loginBtn" data-i18n="login">دخول</button><button class="btn secondary" id="registerBtn" data-i18n="register">إنشاء حساب</button></div>
+      <div id="authStatus" class="notice" role="status" aria-live="polite"></div>
+    </div>
+    <p class="notice" data-i18n="accountNote">اللعب ضد الكمبيوتر يعمل دون إنشاء حساب. الحساب مطلوب لميزات الإنترنت والإدارة، ولا تحفظ كلمة المرور على الهاتف.</p>
+  </section>
+
+  <nav class="bottom"><button class="btn secondary" id="navHome" data-i18n="navHome">الرئيسية</button><button class="btn secondary" id="navGame" data-i18n="navGame">اللعب</button><button class="btn secondary" id="navAccount" data-i18n="navAccount">الحساب</button></nav>
+  <footer class="footer">SHAM PLAY · XO<br/><span data-i18n="footer">اللعب المجاني ضد الكمبيوتر — لا توجد Coins أو جوائز.</span></footer>
+</div>
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const cells = [...document.querySelectorAll('.cell')];
+  const translations = {
+    ar:{heroTitle:'تحدّى الكمبيوتر!',heroSub:'لعبة XO • مستوى سهل • بدون إنترنت',chooseMode:'اختر طريقة اللعب',freeTitle:'اللعب المجاني',freeDesc:'العب ضد الكمبيوتر بمستوى سهل<br>لا رسوم ولا Coins ولا نقاط',startGame:'ابدأ اللعب المجاني',paidTitle:'اللعب المدفوع',paidDesc:'سيتم تفعيله لاحقاً بعد إضافة طرق الدفع',soon:'قريباً',paidDisabled:'اللعب المدفوع غير متاح حالياً',easyLevel:'سهل',computerLevel:'مستوى الكمبيوتر',turnTime:'مؤقت الدور',offline:'Offline',worksOffline:'يعمل دون إنترنت',gameTitle:'مباراة XO',easy:'مستوى سهل',yourTurn:'دورك الآن — اختر خانة',turnTimer:'الوقت المتبقي لدورك',you:'أنت',computer:'الكمبيوتر',restart:'إعادة المباراة',backHome:'العودة للرئيسية',gameNote:'هذه مباراة محلية ضد الكمبيوتر. لا تمنح Coins أو نقاط خبرة أو ترتيباً.',accountTitle:'حساب Sham Play',optional:'اختياري للعب المحلي',logout:'تسجيل الخروج',serverUrl:'عنوان الخادم (Cloudflare Worker)',username:'اسم المستخدم',password:'كلمة المرور',login:'دخول',register:'إنشاء حساب',accountNote:'اللعب ضد الكمبيوتر يعمل دون إنشاء حساب. الحساب مطلوب لميزات الإنترنت والإدارة، ولا تحفظ كلمة المرور على الهاتف.',navHome:'الرئيسية',navGame:'اللعب',navAccount:'الحساب',footer:'اللعب المجاني ضد الكمبيوتر — لا توجد Coins أو جوائز.',yourWin:'أحسنت! لقد فزت.',cpuWin:'فاز الكمبيوتر. حاول مرة أخرى!',draw:'تعادل!',timeUp:'انتهى الوقت! فاز الكمبيوتر.',thinking:'الكمبيوتر يفكر...',apiMissing:'أدخل رابط الخادم أولاً.',fieldsMissing:'أدخل اسم المستخدم وكلمة المرور.',loginOk:'تم تسجيل الدخول بنجاح.',registerOk:'تم إنشاء الحساب وتسجيل الدخول.',loggedOut:'تم تسجيل الخروج.',serverErr:'تعذّر الاتصال بالخادم. تحقق من الرابط والإنترنت.',badCredentials:'تعذّر تسجيل الدخول. تحقق من البيانات.',registered:'تم إنشاء الحساب.',account:'مرحباً',computerTurn:'دور الكمبيوتر'} ,
+    en:{heroTitle:'Challenge the computer!',heroSub:'Tic-tac-toe • Easy level • Offline',chooseMode:'Choose a game mode',freeTitle:'Free play',freeDesc:'Play against the computer on easy level<br>No fees, Coins or points',startGame:'Start free game',paidTitle:'Paid play',paidDesc:'Will be enabled after payment methods are added',soon:'Coming soon',paidDisabled:'Paid play is currently unavailable',easyLevel:'Easy',computerLevel:'Computer level',turnTime:'Turn timer',offline:'Offline',worksOffline:'Works without internet',gameTitle:'XO Match',easy:'Easy level',yourTurn:'Your turn — choose a square',turnTimer:'Time left for your turn',you:'You',computer:'Computer',restart:'Play again',backHome:'Back to home',gameNote:'This is a local match against the computer. No Coins, XP or ranking are awarded.',accountTitle:'Sham Play account',optional:'Optional for local play',logout:'Log out',serverUrl:'Server URL (Cloudflare Worker)',username:'Username',password:'Password',login:'Log in',register:'Create account',accountNote:'You can play against the computer without an account. An account is needed for online features and administration. Your password is not saved on this phone.',navHome:'Home',navGame:'Play',navAccount:'Account',footer:'Free play against the computer — no Coins or prizes.',yourWin:'Great! You won.',cpuWin:'The computer won. Try again!',draw:'It is a draw!',timeUp:'Time is up! The computer wins.',thinking:'Computer is thinking...',apiMissing:'Enter the server URL first.',fieldsMissing:'Enter a username and password.',loginOk:'You are signed in.',registerOk:'Account created and signed in.',loggedOut:'You have logged out.',serverErr:'Could not connect to the server. Check the URL and internet.',badCredentials:'Login failed. Check your details.',registered:'Account created.',account:'Welcome',computerTurn:'Computer turn'}
+  };
+  let lang = localStorage.getItem('sham_lang') || 'ar';
+  let board = Array(9).fill('');
+  let finished = false;
+  let current = 'X';
+  let timer = null;
+  let cpuTimeout = null;
+  let remaining = 15;
+  let sessionToken = localStorage.getItem('sham_token') || '';
+  let usernameSignedIn = localStorage.getItem('sham_username') || '';
+
+  function t(key){ return (translations[lang] && translations[lang][key]) || translations.en[key] || key; }
+  function applyLanguage(){
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.querySelectorAll('[data-i18n]').forEach(el => { const val = t(el.dataset.i18n); el.innerHTML = val; });
+    $('langBtn').textContent = lang === 'ar' ? 'EN' : 'عربي';
+    cells.forEach((c,i)=>c.setAttribute('aria-label',`${lang==='ar'?'الخانة':'Cell'} ${i+1}`));
+  }
+  function showStatus(message, kind=''){ $('gameStatus').textContent=message; $('gameStatus').className='status '+kind; }
+  function stopTimer(){ if(timer){clearInterval(timer);timer=null;} if(cpuTimeout){clearTimeout(cpuTimeout);cpuTimeout=null;} }
+  function setClock(){ $('clock').textContent = `${remaining}s`; }
+  function startTimer(){
+    stopTimer(); remaining=15; setClock();
+    timer=setInterval(()=>{ remaining-=1; setClock(); if(remaining<=0){stopTimer(); if(!finished && current==='X'){finished=true;showStatus(t('timeUp'),'bad');refreshBoard();$('clock').textContent='0s';}}},1000);
+  }
+  function getWinner(b){
+    const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+    for(const [a,c,d] of lines) if(b[a] && b[a]===b[c] && b[c]===b[d]) return b[a];
+    return '';
+  }
+  function refreshBoard(){
+    cells.forEach((cell,i)=>{cell.textContent=board[i];cell.classList.toggle('o',board[i]==='O');cell.disabled=finished || current!=='X' || !!board[i];});
+    $('humanPlayer').classList.toggle('active',!finished && current==='X');
+    $('cpuPlayer').classList.toggle('active',!finished && current==='O');
+  }
+  function endGame(){
+    const winner=getWinner(board);
+    if(winner==='X'){finished=true;stopTimer();showStatus(t('yourWin'),'good');}
+    else if(winner==='O'){finished=true;stopTimer();showStatus(t('cpuWin'),'bad');}
+    else if(board.every(Boolean)){finished=true;stopTimer();showStatus(t('draw'),'good');}
+    refreshBoard();return finished;
+  }
+  function chooseEasyMove(){
+    const available=board.map((v,i)=>v? -1:i).filter(i=>i>=0);
+    if(!available.length)return -1;
+    // Intentionally simple: random legal move, with a slight preference for the centre.
+    if(board[4]==='' && Math.random()<0.25)return 4;
+    return available[Math.floor(Math.random()*available.length)];
+  }
+  function cpuMove(){
+    if(finished || current!=='O')return;
+    const idx=chooseEasyMove(); if(idx<0)return;
+    board[idx]='O'; current='X'; refreshBoard();
+    if(!endGame()){showStatus(t('yourTurn'));startTimer();}
+  }
+  function humanMove(index){
+    if(finished || current!=='X' || board[index])return;
+    stopTimer();board[index]='X';current='O';refreshBoard();
+    if(endGame())return;
+    showStatus(t('thinking'));cpuTimeout=setTimeout(()=>{cpuTimeout=null;cpuMove();},450);
+  }
+  function newGame(){
+    stopTimer();board=Array(9).fill('');finished=false;current='X';showStatus(t('yourTurn'));refreshBoard();startTimer();
+  }
+  function showGame(){ $('gamePanel').classList.remove('hidden');$('gamePanel').scrollIntoView({behavior:'smooth',block:'start'});newGame(); }
+  function scrollTo(id){$(id).scrollIntoView({behavior:'smooth',block:'start'});}
+  cells.forEach(cell=>cell.addEventListener('click',()=>humanMove(Number(cell.dataset.i))));
+  $('startBtn').addEventListener('click',showGame);
+  $('restartBtn').addEventListener('click',newGame);
+  $('homeBtn').addEventListener('click',()=>{stopTimer();$('gamePanel').classList.add('hidden');scrollTo('startBtn');});
+  $('navHome').addEventListener('click',()=>scrollTo('startBtn'));
+  $('navGame').addEventListener('click',showGame);
+  $('navAccount').addEventListener('click',()=>scrollTo('accountPanel'));
+  $('accountBtn').addEventListener('click',()=>scrollTo('accountPanel'));
+  $('langBtn').addEventListener('click',()=>{lang=lang==='ar'?'en':'ar';localStorage.setItem('sham_lang',lang);applyLanguage();});
+
+  const apiUrlInput=$('apiUrl');apiUrlInput.value=localStorage.getItem('sham_api_url')||'';
+  apiUrlInput.addEventListener('change',()=>localStorage.setItem('sham_api_url',apiUrlInput.value.trim().replace(/\/$/,'')));
+  function baseUrl(){const v=apiUrlInput.value.trim().replace(/\/$/,'');if(v)localStorage.setItem('sham_api_url',v);return v;}
+  async function api(path,body,token=''){
+    const base=baseUrl();if(!base)throw new Error('api-missing');
+    const headers={'Content-Type':'application/json'};if(token)headers.Authorization=`Bearer ${token}`;
+    const response=await fetch(base+path,{method:'POST',headers,body:JSON.stringify(body||{})});
+    let data={};try{data=await response.json();}catch(_e){}
+    if(!response.ok)throw new Error(data.error||'server-error');return data;
+  }
+  function accountRender(){
+    if(sessionToken && usernameSignedIn){$('signedIn').classList.remove('hidden');$('authForms').classList.add('hidden');$('userStatus').textContent=`${t('account')}: ${usernameSignedIn}`;}
+    else{$('signedIn').classList.add('hidden');$('authForms').classList.remove('hidden');}
+  }
+  async function authenticate(kind){
+    const username=$('username').value.trim();const password=$('password').value;
+    $('authStatus').textContent='';
+    if(!baseUrl()){$('authStatus').textContent=t('apiMissing');return;}
+    if(!username||!password){$('authStatus').textContent=t('fieldsMissing');return;}
+    try{
+      const data=await api(kind==='register'?'/api/register':'/api/login',{username,password});
+      sessionToken=data.token;usernameSignedIn=data.user.username;
+      localStorage.setItem('sham_token',sessionToken);localStorage.setItem('sham_username',usernameSignedIn);
+      $('password').value='';accountRender();$('authStatus').textContent=kind==='register'?t('registerOk'):t('loginOk');
+    }catch(error){
+      if(error.message==='api-missing')$('authStatus').textContent=t('apiMissing');
+      else if(error.message==='server-error')$('authStatus').textContent=t('serverErr');
+      else if(error.message==='invalid-credentials')$('authStatus').textContent=t('badCredentials');
+      else if(error.message==='username-taken')$('authStatus').textContent=lang==='ar'?'اسم المستخدم مستخدم بالفعل.':'That username is already in use.';
+      else if(error.message==='invalid-username')$('authStatus').textContent=lang==='ar'?'استخدم 3 إلى 24 حرفاً إنجليزياً أو رقماً أو _ فقط.':'Use 3–24 letters, numbers or underscores.';
+      else if(error.message==='invalid-password')$('authStatus').textContent=lang==='ar'?'كلمة المرور يجب ألا تقل عن 10 أحرف.':'Password must be at least 10 characters.';
+      else if(error.message==='too-many-attempts')$('authStatus').textContent=lang==='ar'?'محاولات كثيرة. حاول بعد 15 دقيقة.':'Too many attempts. Try again in 15 minutes.';
+      else $('authStatus').textContent=error.message;
+    }
+  }
+  $('loginBtn').addEventListener('click',()=>authenticate('login'));
+  $('registerBtn').addEventListener('click',()=>authenticate('register'));
+  $('logoutBtn').addEventListener('click',async()=>{
+    try{if(sessionToken)await api('/api/logout',{},sessionToken);}catch(_e){}
+    sessionToken='';usernameSignedIn='';localStorage.removeItem('sham_token');localStorage.removeItem('sham_username');accountRender();$('authStatus').textContent=t('loggedOut');
+  });
+  applyLanguage();accountRender();refreshBoard();
+})();
+</script>
+</body>
+</html>

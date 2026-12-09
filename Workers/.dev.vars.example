@@ -1,0 +1,2 @@
+# For local development only. Do not commit .dev.vars.
+ADMIN_BOOTSTRAP_KEY="replace-with-a-long-random-secret"

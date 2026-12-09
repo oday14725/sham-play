@@ -1,0 +1,45 @@
+name: Deploy Sham Play Worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Workers/**'
+      - '.github/workflows/deploy-workers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Wrangler
+        working-directory: Workers
+        run: npm install --no-audit --no-fund
+
+      - name: Deploy Worker and Durable Object
+        working-directory: Workers
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+
+      - name: Set one-time administrator bootstrap secret
+        working-directory: Workers
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_BOOTSTRAP_KEY: ${{ secrets.ADMIN_BOOTSTRAP_KEY }}
+        run: |
+          test -n "$ADMIN_BOOTSTRAP_KEY" || (echo "ADMIN_BOOTSTRAP_KEY GitHub secret is missing" && exit 1)
+          printf '%s' "$ADMIN_BOOTSTRAP_KEY" | npx wrangler secret put ADMIN_BOOTSTRAP_KEY

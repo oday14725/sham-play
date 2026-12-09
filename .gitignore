@@ -1,0 +1,6 @@
+.env
+node_modules/
+output/
+Android/.gradle/
+Android/local.properties
+Android/app/build/
