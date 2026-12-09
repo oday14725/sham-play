@@ -1,5 +1,6 @@
 import { AccountStore } from "./account-store.js";
 import { ADMIN_HTML } from "./admin-page.js";
+import { verifyUsdtDeposit } from "./tron-verifier.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -46,6 +47,23 @@ function errorResponse(error) {
     "cannot-change-admin": [400, "cannot-change-admin"],
     "request-too-large": [413, "request-too-large"],
     "invalid-json": [400, "invalid-json"],
+    "payments-disabled": [503, "payments-disabled"],
+    "tron-api-not-configured": [503, "tron-api-not-configured"],
+    "wallet-not-configured": [503, "wallet-not-configured"],
+    "invalid-txid": [400, "invalid-txid"],
+    "tx-not-confirmed": [409, "tx-not-confirmed"],
+    "tx-failed": [400, "tx-failed"],
+    "tx-not-for-wallet": [400, "tx-not-for-wallet"],
+    "txid-used": [409, "txid-used"],
+    "deposit-amount-too-large": [400, "deposit-amount-too-large"],
+    "invalid-tron-address": [500, "payment-address-misconfigured"],
+    "tron-unavailable": [503, "tron-unavailable"],
+    "tron-rate-limited": [503, "tron-rate-limited"],
+    "tron-invalid-response": [502, "tron-invalid-response"],
+    "invalid-deposit-data": [400, "invalid-deposit-data"],
+    "deposit-credit-failed": [500, "deposit-credit-failed"],
+    "deposit-too-many-attempts": [429, "deposit-too-many-attempts"],
+    "balance-overflow": [400, "balance-overflow"],
   };
   const [status, message] = map[code] || [500, "server-error"];
   return json({ error: message }, status);
@@ -97,6 +115,22 @@ export default {
         result = await store.me(bearer(request));
         return applySecurityHeaders(json({ user: result }));
       }
+      if (request.method === "GET" && url.pathname === "/api/wallet") {
+        result = await store.walletInfo(
+          bearer(request),
+          env.TRON_RECEIVE_ADDRESS || "",
+          env.PAYMENTS_ENABLED === "true",
+        );
+        return applySecurityHeaders(json({ wallet: result }));
+      }
+      if (request.method === "POST" && url.pathname === "/api/wallet/deposit") {
+        const token = bearer(request);
+        await store.consumeDepositAttempt(token);
+        const body = await bodyJson(request);
+        const verified = await verifyUsdtDeposit(body.txid, env);
+        result = await store.creditDeposit(token, verified);
+        return applySecurityHeaders(json(result, 201));
+      }
       if (request.method === "POST" && url.pathname === "/api/admin/bootstrap") {
         const body = await bodyJson(request);
         result = await store.bootstrapAdmin(body.username, body.password, body.bootstrapKey);
@@ -109,6 +143,10 @@ export default {
       if (request.method === "GET" && url.pathname === "/api/admin/users") {
         result = await store.adminUsers(bearer(request));
         return applySecurityHeaders(json({ users: result }));
+      }
+      if (request.method === "GET" && url.pathname === "/api/admin/deposits") {
+        result = await store.adminDeposits(bearer(request));
+        return applySecurityHeaders(json({ deposits: result }));
       }
       const userAction = url.pathname.match(/^\/api\/admin\/users\/([a-f0-9-]+)\/(ban|unban)$/i);
       if (request.method === "POST" && userAction) {

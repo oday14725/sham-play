@@ -59,7 +59,24 @@
 
   <section class="panel" id="accountPanel">
     <div class="panel-head"><h2 data-i18n="accountTitle">حساب Sham Play</h2><span class="pill" data-i18n="optional">اختياري للعب المحلي</span></div>
-    <div id="signedIn" class="hidden"><div class="status good" id="userStatus"></div><button class="btn secondary" id="logoutBtn" data-i18n="logout">تسجيل الخروج</button></div>
+    <div id="signedIn" class="hidden">
+      <div class="status good" id="userStatus"></div>
+      <section class="panel" id="walletPanel" style="margin:12px 0 0;border-color:#967d4e">
+        <div class="panel-head"><h2 data-i18n="walletTitle">محفظة Sham Play</h2><span class="pill">USDT · TRC20</span></div>
+        <div class="status good"><span data-i18n="walletBalanceLabel">رصيدك</span> <strong id="walletBalance">0</strong> <span>Coins</span></div>
+        <p class="notice" data-i18n="walletRate">1 USDT = 1 Coin</p>
+        <label class="field-label" for="depositAddress" data-i18n="receiveAddress">عنوان الإيداع المشترك</label>
+        <input class="field" id="depositAddress" readonly value="" />
+        <button class="btn secondary" id="copyAddressBtn" type="button" data-i18n="copyAddress">نسخ العنوان</button>
+        <label class="field-label" for="depositTxid" data-i18n="txidLabel">رقم المعاملة TXID</label>
+        <input class="field" id="depositTxid" maxlength="64" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="64-character transaction ID" />
+        <button class="btn green" id="depositBtn" type="button" data-i18n="verifyDeposit" disabled>تحقق من الإيداع</button>
+        <div class="notice" id="depositStatus" role="status" aria-live="polite"></div>
+        <p class="notice" data-i18n="depositPolicy">كل TXID يمكن استخدامه مرة واحدة فقط على مستوى جميع الحسابات. أول مطالبة صحيحة تحصل على الرصيد.</p>
+        <p class="notice" data-i18n="withdrawSoon">السحب غير متاح بعد. سيبقى الرصيد تجريبياً إلى حين استكمال واختبار السحب.</p>
+      </section>
+      <button class="btn secondary" id="logoutBtn" data-i18n="logout">تسجيل الخروج</button>
+    </div>
     <div id="authForms">
       <label class="field-label" for="apiUrl" data-i18n="serverUrl">عنوان الخادم (Cloudflare Worker)</label>
       <input class="field" id="apiUrl" placeholder="https://sham-play-api.example.workers.dev" autocomplete="url" />
@@ -80,8 +97,8 @@
   const $ = (id) => document.getElementById(id);
   const cells = [...document.querySelectorAll('.cell')];
   const translations = {
-    ar:{heroTitle:'تحدّى الكمبيوتر!',heroSub:'لعبة XO • مستوى سهل • بدون إنترنت',chooseMode:'اختر طريقة اللعب',freeTitle:'اللعب المجاني',freeDesc:'العب ضد الكمبيوتر بمستوى سهل<br>لا رسوم ولا Coins ولا نقاط',startGame:'ابدأ اللعب المجاني',paidTitle:'اللعب المدفوع',paidDesc:'سيتم تفعيله لاحقاً بعد إضافة طرق الدفع',soon:'قريباً',paidDisabled:'اللعب المدفوع غير متاح حالياً',easyLevel:'سهل',computerLevel:'مستوى الكمبيوتر',turnTime:'مؤقت الدور',offline:'Offline',worksOffline:'يعمل دون إنترنت',gameTitle:'مباراة XO',easy:'مستوى سهل',yourTurn:'دورك الآن — اختر خانة',turnTimer:'الوقت المتبقي لدورك',you:'أنت',computer:'الكمبيوتر',restart:'إعادة المباراة',backHome:'العودة للرئيسية',gameNote:'هذه مباراة محلية ضد الكمبيوتر. لا تمنح Coins أو نقاط خبرة أو ترتيباً.',accountTitle:'حساب Sham Play',optional:'اختياري للعب المحلي',logout:'تسجيل الخروج',serverUrl:'عنوان الخادم (Cloudflare Worker)',username:'اسم المستخدم',password:'كلمة المرور',login:'دخول',register:'إنشاء حساب',accountNote:'اللعب ضد الكمبيوتر يعمل دون إنشاء حساب. الحساب مطلوب لميزات الإنترنت والإدارة، ولا تحفظ كلمة المرور على الهاتف.',navHome:'الرئيسية',navGame:'اللعب',navAccount:'الحساب',footer:'اللعب المجاني ضد الكمبيوتر — لا توجد Coins أو جوائز.',yourWin:'أحسنت! لقد فزت.',cpuWin:'فاز الكمبيوتر. حاول مرة أخرى!',draw:'تعادل!',timeUp:'انتهى الوقت! فاز الكمبيوتر.',thinking:'الكمبيوتر يفكر...',apiMissing:'أدخل رابط الخادم أولاً.',fieldsMissing:'أدخل اسم المستخدم وكلمة المرور.',loginOk:'تم تسجيل الدخول بنجاح.',registerOk:'تم إنشاء الحساب وتسجيل الدخول.',loggedOut:'تم تسجيل الخروج.',serverErr:'تعذّر الاتصال بالخادم. تحقق من الرابط والإنترنت.',badCredentials:'تعذّر تسجيل الدخول. تحقق من البيانات.',registered:'تم إنشاء الحساب.',account:'مرحباً',computerTurn:'دور الكمبيوتر'} ,
-    en:{heroTitle:'Challenge the computer!',heroSub:'Tic-tac-toe • Easy level • Offline',chooseMode:'Choose a game mode',freeTitle:'Free play',freeDesc:'Play against the computer on easy level<br>No fees, Coins or points',startGame:'Start free game',paidTitle:'Paid play',paidDesc:'Will be enabled after payment methods are added',soon:'Coming soon',paidDisabled:'Paid play is currently unavailable',easyLevel:'Easy',computerLevel:'Computer level',turnTime:'Turn timer',offline:'Offline',worksOffline:'Works without internet',gameTitle:'XO Match',easy:'Easy level',yourTurn:'Your turn — choose a square',turnTimer:'Time left for your turn',you:'You',computer:'Computer',restart:'Play again',backHome:'Back to home',gameNote:'This is a local match against the computer. No Coins, XP or ranking are awarded.',accountTitle:'Sham Play account',optional:'Optional for local play',logout:'Log out',serverUrl:'Server URL (Cloudflare Worker)',username:'Username',password:'Password',login:'Log in',register:'Create account',accountNote:'You can play against the computer without an account. An account is needed for online features and administration. Your password is not saved on this phone.',navHome:'Home',navGame:'Play',navAccount:'Account',footer:'Free play against the computer — no Coins or prizes.',yourWin:'Great! You won.',cpuWin:'The computer won. Try again!',draw:'It is a draw!',timeUp:'Time is up! The computer wins.',thinking:'Computer is thinking...',apiMissing:'Enter the server URL first.',fieldsMissing:'Enter a username and password.',loginOk:'You are signed in.',registerOk:'Account created and signed in.',loggedOut:'You have logged out.',serverErr:'Could not connect to the server. Check the URL and internet.',badCredentials:'Login failed. Check your details.',registered:'Account created.',account:'Welcome',computerTurn:'Computer turn'}
+    ar:{heroTitle:'تحدّى الكمبيوتر!',heroSub:'لعبة XO • مستوى سهل • بدون إنترنت',chooseMode:'اختر طريقة اللعب',freeTitle:'اللعب المجاني',freeDesc:'العب ضد الكمبيوتر بمستوى سهل<br>لا رسوم ولا Coins ولا نقاط',startGame:'ابدأ اللعب المجاني',paidTitle:'اللعب المدفوع',paidDesc:'سيتم تفعيله لاحقاً بعد إضافة طرق الدفع',soon:'قريباً',paidDisabled:'اللعب المدفوع غير متاح حالياً',easyLevel:'سهل',computerLevel:'مستوى الكمبيوتر',turnTime:'مؤقت الدور',offline:'Offline',worksOffline:'يعمل دون إنترنت',gameTitle:'مباراة XO',easy:'مستوى سهل',yourTurn:'دورك الآن — اختر خانة',turnTimer:'الوقت المتبقي لدورك',you:'أنت',computer:'الكمبيوتر',restart:'إعادة المباراة',backHome:'العودة للرئيسية',gameNote:'هذه مباراة محلية ضد الكمبيوتر. لا تمنح Coins أو نقاط خبرة أو ترتيباً.',accountTitle:'حساب Sham Play',optional:'اختياري للعب المحلي',logout:'تسجيل الخروج',serverUrl:'عنوان الخادم (Cloudflare Worker)',username:'اسم المستخدم',password:'كلمة المرور',login:'دخول',register:'إنشاء حساب',accountNote:'اللعب ضد الكمبيوتر يعمل دون إنشاء حساب. الحساب مطلوب لميزات الإنترنت والإدارة، ولا تحفظ كلمة المرور على الهاتف.',navHome:'الرئيسية',navGame:'اللعب',navAccount:'الحساب',footer:'اللعب المجاني ضد الكمبيوتر — لا توجد Coins أو جوائز.',yourWin:'أحسنت! لقد فزت.',cpuWin:'فاز الكمبيوتر. حاول مرة أخرى!',draw:'تعادل!',timeUp:'انتهى الوقت! فاز الكمبيوتر.',thinking:'الكمبيوتر يفكر...',apiMissing:'أدخل رابط الخادم أولاً.',fieldsMissing:'أدخل اسم المستخدم وكلمة المرور.',loginOk:'تم تسجيل الدخول بنجاح.',registerOk:'تم إنشاء الحساب وتسجيل الدخول.',loggedOut:'تم تسجيل الخروج.',serverErr:'تعذّر الاتصال بالخادم. تحقق من الرابط والإنترنت.',badCredentials:'تعذّر تسجيل الدخول. تحقق من البيانات.',registered:'تم إنشاء الحساب.',account:'مرحباً',computerTurn:'دور الكمبيوتر',walletTitle:'محفظة Sham Play',walletBalanceLabel:'رصيدك',walletRate:'سعر التحويل: 1 USDT = 1 Coin',receiveAddress:'عنوان الإيداع المشترك',copyAddress:'نسخ العنوان',txidLabel:'رقم المعاملة TXID',verifyDeposit:'تحقق من الإيداع وإضافة الرصيد',depositPolicy:'كل TXID يمكن استخدامه مرة واحدة فقط على مستوى جميع الحسابات. أول مطالبة صحيحة تحصل على الرصيد.',withdrawSoon:'السحب غير متاح بعد. سيبقى الرصيد تجريبياً إلى حين استكمال واختبار السحب.',walletLoading:'جارٍ تحميل المحفظة...',walletDisabled:'الإيداع مغلق حالياً أثناء الاختبار. لا ترسل أموالاً إلى العنوان قبل تفعيل الإيداع.',depositEnterTxid:'أدخل رقم المعاملة المكوّن من 64 رمزاً.',depositChecking:'جارٍ التحقق من المعاملة على شبكة TRON...',depositSuccess:'تم تأكيد الإيداع وإضافة {amount} Coin. رصيدك الجديد: {balance} Coin.',txUsed:'تم استخدام رقم المعاملة هذا من قبل.',txPending:'لم يظهر إيصال نهائي مؤكد بعد. انتظر قليلاً ثم حاول مجدداً.',txInvalid:'المعاملة غير مطابقة: تحقق من الشبكة والمبلغ وعنوان المستلم.',txFailed:'فشل تنفيذ المعاملة على الشبكة.',tronBusy:'خدمة TRON مشغولة حالياً. حاول لاحقاً.',paymentConfig:'إعدادات الدفع غير مكتملة على الخادم.',copyFailed:'تعذر النسخ تلقائياً. اضغط مطولاً على العنوان لنسخه.'} ,
+    en:{heroTitle:'Challenge the computer!',heroSub:'Tic-tac-toe • Easy level • Offline',chooseMode:'Choose a game mode',freeTitle:'Free play',freeDesc:'Play against the computer on easy level<br>No fees, Coins or points',startGame:'Start free game',paidTitle:'Paid play',paidDesc:'Will be enabled after payment methods are added',soon:'Coming soon',paidDisabled:'Paid play is currently unavailable',easyLevel:'Easy',computerLevel:'Computer level',turnTime:'Turn timer',offline:'Offline',worksOffline:'Works without internet',gameTitle:'XO Match',easy:'Easy level',yourTurn:'Your turn — choose a square',turnTimer:'Time left for your turn',you:'You',computer:'Computer',restart:'Play again',backHome:'Back to home',gameNote:'This is a local match against the computer. No Coins, XP or ranking are awarded.',accountTitle:'Sham Play account',optional:'Optional for local play',logout:'Log out',serverUrl:'Server URL (Cloudflare Worker)',username:'Username',password:'Password',login:'Log in',register:'Create account',accountNote:'You can play against the computer without an account. An account is needed for online features and administration. Your password is not saved on this phone.',navHome:'Home',navGame:'Play',navAccount:'Account',footer:'Free play against the computer — no Coins or prizes.',yourWin:'Great! You won.',cpuWin:'The computer won. Try again!',draw:'It is a draw!',timeUp:'Time is up! The computer wins.',thinking:'Computer is thinking...',apiMissing:'Enter the server URL first.',fieldsMissing:'Enter a username and password.',loginOk:'You are signed in.',registerOk:'Account created and signed in.',loggedOut:'You have logged out.',serverErr:'Could not connect to the server. Check the URL and internet.',badCredentials:'Login failed. Check your details.',registered:'Account created.',account:'Welcome',computerTurn:'Computer turn',walletTitle:'Sham Play wallet',walletBalanceLabel:'Your balance',walletRate:'Conversion rate: 1 USDT = 1 Coin',receiveAddress:'Shared deposit address',copyAddress:'Copy address',txidLabel:'Transaction ID (TXID)',verifyDeposit:'Verify deposit and credit balance',depositPolicy:'Each TXID can be used only once across all accounts. The first valid claim receives the credit.',withdrawSoon:'Withdrawals are not available yet. The balance remains experimental until withdrawals are completed and tested.',walletLoading:'Loading wallet...',walletDisabled:'Deposits are disabled during testing. Do not send funds to this address until deposits are enabled.',depositEnterTxid:'Enter a 64-character transaction ID.',depositChecking:'Checking the transaction on the TRON network...',depositSuccess:'Deposit confirmed: {amount} Coin added. New balance: {balance} Coin.',txUsed:'This transaction ID has already been used.',txPending:'No final confirmed receipt is available yet. Wait and try again.',txInvalid:'Transaction does not match: check network, token, and recipient address.',txFailed:'The transaction execution failed on the network.',tronBusy:'TRON service is busy. Please try later.',paymentConfig:'Payment configuration is incomplete on the server.',copyFailed:'Could not copy automatically. Long-press the address to copy it.'}
   };
   let lang = localStorage.getItem('sham_lang') || 'ar';
   let board = Array(9).fill('');
@@ -169,9 +186,40 @@
     let data={};try{data=await response.json();}catch(_e){}
     if(!response.ok)throw new Error(data.error||'server-error');return data;
   }
+  async function apiGet(path,token=''){
+    const base=baseUrl();if(!base)throw new Error('api-missing');
+    const headers={};if(token)headers.Authorization=`Bearer ${token}`;
+    const response=await fetch(base+path,{method:'GET',headers});
+    let data={};try{data=await response.json();}catch(_e){}
+    if(!response.ok)throw new Error(data.error||'server-error');return data;
+  }
   function accountRender(){
-    if(sessionToken && usernameSignedIn){$('signedIn').classList.remove('hidden');$('authForms').classList.add('hidden');$('userStatus').textContent=`${t('account')}: ${usernameSignedIn}`;}
+    if(sessionToken && usernameSignedIn){$('signedIn').classList.remove('hidden');$('authForms').classList.add('hidden');$('userStatus').textContent=`${t('account')}: ${usernameSignedIn}`;loadWallet();}
     else{$('signedIn').classList.add('hidden');$('authForms').classList.remove('hidden');}
+  }
+  async function loadWallet(preserveStatus=false){
+    if(!preserveStatus)$('depositStatus').textContent=t('walletLoading');
+    try{
+      const data=await apiGet('/api/wallet',sessionToken);const wallet=data.wallet||{};
+      $('walletBalance').textContent=wallet.balanceCoins||'0';$('depositAddress').value=wallet.depositAddress||'';
+      $('depositBtn').disabled=!wallet.paymentsEnabled;
+      if(!wallet.paymentsEnabled)$('depositStatus').textContent=t('walletDisabled');
+    }catch(error){$('depositStatus').textContent=error.message==='unauthorized'?t('loggedOut'):t('serverErr');}
+  }
+  function paymentErrorMessage(code){
+    const map={'payments-disabled':'walletDisabled','invalid-txid':'depositEnterTxid','tx-not-confirmed':'txPending','txid-used':'txUsed','tx-failed':'txFailed','tx-not-for-wallet':'txInvalid','tron-unavailable':'tronBusy','tron-rate-limited':'tronBusy','tron-api-not-configured':'paymentConfig','wallet-not-configured':'paymentConfig','payment-address-misconfigured':'paymentConfig','tron-invalid-response':'tronBusy','deposit-credit-failed':'serverErr','deposit-too-many-attempts':'tronBusy'};
+    return t(map[code]||'serverErr');
+  }
+  async function submitDeposit(){
+    const txid=$('depositTxid').value.trim();
+    if(!/^[0-9a-fA-F]{64}$/.test(txid)){$('depositStatus').textContent=t('depositEnterTxid');return;}
+    $('depositBtn').disabled=true;$('depositStatus').textContent=t('depositChecking');
+    try{
+      const data=await api('/api/wallet/deposit',{txid},sessionToken);
+      $('walletBalance').textContent=data.wallet.balanceCoins;$('depositTxid').value='';
+      $('depositStatus').textContent=t('depositSuccess').replace('{amount}',data.deposit.amountCoins).replace('{balance}',data.wallet.balanceCoins);
+    }catch(error){$('depositStatus').textContent=paymentErrorMessage(error.message);}
+    finally{await loadWallet(true);}
   }
   async function authenticate(kind){
     const username=$('username').value.trim();const password=$('password').value;
@@ -200,6 +248,8 @@
     try{if(sessionToken)await api('/api/logout',{},sessionToken);}catch(_e){}
     sessionToken='';usernameSignedIn='';localStorage.removeItem('sham_token');localStorage.removeItem('sham_username');accountRender();$('authStatus').textContent=t('loggedOut');
   });
+  $('depositBtn').addEventListener('click',submitDeposit);
+  $('copyAddressBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('depositAddress').value);$('depositStatus').textContent=t('copyAddress');}catch(_e){$('depositAddress').focus();$('depositAddress').select();$('depositStatus').textContent=t('copyFailed');}});
   applyLanguage();accountRender();refreshBoard();
 })();
 </script>

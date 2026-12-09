@@ -4,6 +4,13 @@ const encoder = new TextEncoder();
 const PBKDF2_ITERATIONS = 120000;
 const SESSION_DAYS = 30;
 
+function formatCoins(micros) {
+  const value = Number(micros || 0);
+  const whole = Math.floor(value / 1000000);
+  const fraction = String(value % 1000000).padStart(6, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : String(whole);
+}
+
 function toHex(bytes) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -77,6 +84,35 @@ export class AccountStore extends DurableObject {
       created_at TEXT NOT NULL
     )`);
     sql.exec("CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id)");
+    const userColumns = this.rows("PRAGMA table_info(users)").map((column) => column.name);
+    if (!userColumns.includes("balance_micros")) {
+      sql.exec("ALTER TABLE users ADD COLUMN balance_micros INTEGER NOT NULL DEFAULT 0");
+    }
+    sql.exec(`CREATE TABLE IF NOT EXISTS deposits (
+      txid TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id),
+      sender_hex TEXT NOT NULL DEFAULT '',
+      amount_micros INTEGER NOT NULL,
+      block_number INTEGER NOT NULL DEFAULT 0,
+      block_timestamp INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )`);
+    sql.exec("CREATE INDEX IF NOT EXISTS deposits_user_idx ON deposits(user_id, created_at)");
+    sql.exec(`CREATE TABLE IF NOT EXISTS deposit_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL REFERENCES users(id),
+      attempted_at INTEGER NOT NULL
+    )`);
+    sql.exec("CREATE INDEX IF NOT EXISTS deposit_attempts_user_idx ON deposit_attempts(user_id, attempted_at)");
+    sql.exec(`CREATE TABLE IF NOT EXISTS wallet_ledger (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id),
+      entry_type TEXT NOT NULL,
+      amount_micros INTEGER NOT NULL,
+      balance_after_micros INTEGER NOT NULL,
+      reference TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL
+    )`);
     sql.exec(`CREATE TABLE IF NOT EXISTS login_attempts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       ip_hash TEXT NOT NULL,
@@ -177,7 +213,100 @@ export class AccountStore extends DurableObject {
 
   async me(token) {
     const user = await this.requireUser(token);
-    return { id: user.id, username: user.username, role: user.role };
+    const balance = this.rows("SELECT balance_micros FROM users WHERE id = ?", user.id)[0]?.balance_micros || 0;
+    return { id: user.id, username: user.username, role: user.role, balanceCoins: formatCoins(balance) };
+  }
+
+  async walletInfo(token, depositAddress, paymentsEnabled) {
+    const user = await this.requireUser(token);
+    const row = this.rows("SELECT balance_micros FROM users WHERE id = ?", user.id)[0];
+    const balanceMicros = Number(row?.balance_micros || 0);
+    return {
+      balanceCoins: formatCoins(balanceMicros),
+      balanceMicros: String(balanceMicros),
+      depositAddress: depositAddress || "",
+      network: "TRON (TRC20)",
+      token: "USDT",
+      rate: "1 USDT = 1 Coin",
+      paymentsEnabled: paymentsEnabled === true,
+    };
+  }
+
+  async consumeDepositAttempt(token) {
+    const user = await this.requireUser(token);
+    const now = Date.now();
+    const cutoff = now - 10 * 60 * 1000;
+    this.ctx.storage.sql.exec("DELETE FROM deposit_attempts WHERE attempted_at < ?", cutoff);
+    const attempts = Number(this.rows(
+      "SELECT COUNT(*) AS count FROM deposit_attempts WHERE user_id = ? AND attempted_at >= ?",
+      user.id, cutoff,
+    )[0]?.count || 0);
+    if (attempts >= 10) throw new Error("deposit-too-many-attempts");
+    this.ctx.storage.sql.exec(
+      "INSERT INTO deposit_attempts (user_id, attempted_at) VALUES (?, ?)",
+      user.id, now,
+    );
+    return { ok: true };
+  }
+
+  async creditDeposit(token, verified) {
+    const user = await this.requireUser(token);
+    const amountMicros = Number(verified?.amountMicros);
+    const txid = String(verified?.txid || "").toLowerCase();
+    if (!Number.isSafeInteger(amountMicros) || amountMicros <= 0 || !/^[0-9a-f]{64}$/.test(txid)) {
+      throw new Error("invalid-deposit-data");
+    }
+
+    const now = new Date().toISOString();
+    let balance = 0;
+    try {
+      this.ctx.storage.transactionSync(() => {
+        const sql = this.ctx.storage.sql;
+        const alreadyUsed = this.rows("SELECT txid FROM deposits WHERE txid = ?", txid)[0];
+        if (alreadyUsed) throw new Error("txid-used");
+        sql.exec(
+          "INSERT INTO deposits (txid, user_id, sender_hex, amount_micros, block_number, block_timestamp, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          txid, user.id, String(verified.sender || ""), amountMicros,
+          Number(verified.blockNumber || 0), Number(verified.blockTimestamp || 0), now,
+        );
+        const currentBalance = Number(this.rows("SELECT balance_micros FROM users WHERE id = ?", user.id)[0]?.balance_micros || 0);
+        if (!Number.isSafeInteger(currentBalance) || currentBalance + amountMicros > Number.MAX_SAFE_INTEGER) {
+          throw new Error("balance-overflow");
+        }
+        sql.exec("UPDATE users SET balance_micros = balance_micros + ? WHERE id = ?", amountMicros, user.id);
+        balance = currentBalance + amountMicros;
+        sql.exec(
+          "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'deposit', ?, ?, ?, ?)",
+          crypto.randomUUID(), user.id, amountMicros, balance, `tron:${txid}`, now,
+        );
+      });
+      return {
+        deposit: { txid, amountCoins: formatCoins(amountMicros), createdAt: now, status: "credited" },
+        wallet: { balanceCoins: formatCoins(balance) },
+      };
+    } catch (error) {
+      if (error instanceof Error && ["txid-used", "balance-overflow"].includes(error.message)) throw error;
+      const duplicate = this.rows("SELECT txid FROM deposits WHERE txid = ?", txid)[0];
+      if (duplicate) throw new Error("txid-used");
+      throw new Error("deposit-credit-failed");
+    }
+  }
+
+  async adminDeposits(token) {
+    await this.requireAdmin(token);
+    return this.rows(
+      `SELECT deposits.txid, users.username, deposits.amount_micros, deposits.sender_hex,
+              deposits.block_number, deposits.created_at
+       FROM deposits JOIN users ON users.id = deposits.user_id
+       ORDER BY deposits.created_at DESC LIMIT 100`,
+    ).map((row) => ({
+      txid: row.txid,
+      username: row.username,
+      amountCoins: formatCoins(Number(row.amount_micros)),
+      senderHex: row.sender_hex,
+      blockNumber: row.block_number,
+      createdAt: row.created_at,
+    }));
   }
 
   async logout(token) {
