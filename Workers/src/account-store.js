@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 const encoder = new TextEncoder();
-const PBKDF2_ITERATIONS = 120000;
+const PBKDF2_ITERATIONS = 100000;
 const SESSION_DAYS = 30;
 
 function toHex(bytes) {
