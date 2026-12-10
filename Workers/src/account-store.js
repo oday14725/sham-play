@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { getPaidTable } from "./game-tables.js";
 
 const encoder = new TextEncoder();
-const PBKDF2_ITERATIONS = 120000;
+const PBKDF2_ITERATIONS = 100000;
 const SESSION_DAYS = 30;
 
 function formatCoins(micros) {
