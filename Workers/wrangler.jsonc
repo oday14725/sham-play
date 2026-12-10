@@ -7,7 +7,7 @@
   "vars": {
     "PAYMENTS_ENABLED": "false",
     "PAYMENTS_MODE": "test",
-    "PAID_MATCHES_ENABLED": "false",
+    "PAID_MATCHES_ENABLED": "true",
     "TRON_RECEIVE_ADDRESS": "TPG5RBoRoFN5rHZcR62WTfCkXesLf6rVzN"
   },
   "durable_objects": {
