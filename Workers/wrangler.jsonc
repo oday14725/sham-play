@@ -10,10 +10,12 @@
   },
   "durable_objects": {
     "bindings": [
-      { "name": "ACCOUNTS", "class_name": "AccountStore" }
+      { "name": "ACCOUNTS", "class_name": "AccountStore" },
+      { "name": "GAME_LOBBY", "class_name": "GameLobby" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["AccountStore"] }
+    { "tag": "v1", "new_sqlite_classes": ["AccountStore"] },
+    { "tag": "v2", "new_sqlite_classes": ["GameLobby"] }
   ]
 }

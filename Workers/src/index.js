@@ -1,4 +1,5 @@
 import { AccountStore } from "./account-store.js";
+import { GameLobby } from "./game-lobby.js";
 import { ADMIN_HTML } from "./admin-page.js";
 
 const corsHeaders = {
@@ -85,7 +86,7 @@ function applySecurityHeaders(response) {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-export { AccountStore };
+export { AccountStore, GameLobby };
 
 export default {
   async fetch(request, env) {
@@ -98,6 +99,15 @@ export default {
       return applySecurityHeaders(new Response(ADMIN_HTML, {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
       }));
+    }
+
+    if (url.pathname === "/api/game/ws") {
+      if (request.method !== "GET" || url.pathname !== "/api/game/ws" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return applySecurityHeaders(json({ error: "websocket-upgrade-required" }, 426));
+      }
+      const lobbyId = env.GAME_LOBBY.idFromName("sham-play-public-lobby-v1");
+      const lobby = env.GAME_LOBBY.get(lobbyId);
+      return lobby.fetch(request);
     }
 
     const storeId = env.ACCOUNTS.idFromName("sham-play-account-store-v1");

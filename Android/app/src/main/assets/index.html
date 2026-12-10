@@ -25,6 +25,7 @@
     <div class="section-title" data-i18n="chooseMode">اختر اللعبة</div>
     <section class="mode"><div class="mode-main"><div class="mode-icon">✕</div><div><h2 data-i18n="freeTitle">اللعب المجاني</h2><p data-i18n="freeDesc">العب ضد الكمبيوتر بمستوى سهل<br>5 رموز متصلة للفوز</p></div></div></section>
     <button class="btn green" id="startBtn" data-i18n="startGame">ابدأ اللعب</button>
+    <button class="btn secondary" id="onlineStartBtn" data-i18n="onlineStart">العب أونلاين ضد لاعب</button>
     <section class="mode" style="opacity:.8"><div class="mode-main"><div class="mode-icon">♛</div><div><h2 data-i18n="paidTitle">اللعب المدفوع</h2><p data-i18n="paidDesc">غير متاح حتى اعتماد الدفع واختباره</p></div></div><span class="pill" data-i18n="soon">قريباً</span></section>
     <button class="btn secondary disabled" disabled data-i18n="paidDisabled">اللعب المدفوع غير متاح حالياً</button>
     <div class="stats"><div class="stat"><b data-i18n="easyLevel">سهل</b><span data-i18n="computerLevel">مستوى الكمبيوتر</span></div><div class="stat"><b>15s</b><span data-i18n="turnTime">مؤقت الدور</span></div><div class="stat"><b>15×15</b><span data-i18n="boardSize">حجم اللوحة</span></div></div>
@@ -34,13 +35,13 @@
   <main class="page hidden" id="page-game">
     <h1 class="page-title" data-i18n="gameTitle">خمسة متتالية</h1>
     <section class="panel">
-      <div class="panel-head"><h2 data-i18n="gameTitle">خمسة متتالية</h2><span class="pill" data-i18n="easy">مستوى سهل</span></div>
+      <div class="panel-head"><h2 data-i18n="gameTitle">خمسة متتالية</h2><span class="pill" id="gameModeLabel" data-i18n="easy">مستوى سهل</span></div>
       <div id="gameStatus" class="status" data-i18n="yourTurn">دورك الآن — ضع X</div>
       <div class="turn-row"><span class="tiny" data-i18n="turnTimer">الوقت المتبقي لدورك</span><strong class="clock" id="clock">15s</strong></div>
       <div class="players"><div class="player active" id="humanPlayer"><small data-i18n="you">أنت</small><b>X</b></div><div class="player" id="cpuPlayer"><small data-i18n="computer">الكمبيوتر</small><b>O</b></div></div>
       <div class="board-wrap"><div class="board" id="board" aria-label="Five in a row board"></div></div>
       <div class="actions"><button class="btn secondary" id="restartBtn" data-i18n="restart">إعادة المباراة</button><button class="btn secondary" id="homeBtn" data-i18n="backHome">الرئيسية</button></div>
-      <p class="notice" data-i18n="gameNote">الفوز بتحقيق خمسة رموز متصلة أفقياً أو عمودياً أو قطرياً. مباراة مجانية محلية، بلا رصيد أو جوائز.</p>
+      <p class="notice" id="gameNote" data-i18n="gameNote">الفوز بتحقيق خمسة رموز متصلة أفقياً أو عمودياً أو قطرياً. مباراة مجانية محلية، بلا رصيد أو جوائز.</p>
     </section>
   </main>
 
@@ -105,8 +106,8 @@
   const WIN_LENGTH = 5;
   const cells = [];
   const translations = {
-    ar:{support:'الدعم',heroTitle:'تحدّى الكمبيوتر!',heroSub:'خمسة متتالية • 15×15 • خمسة للفوز',chooseMode:'اختر اللعبة',freeTitle:'اللعب المجاني',freeDesc:'العب ضد الكمبيوتر بمستوى سهل — 5 رموز متصلة للفوز',startGame:'ابدأ اللعب',paidTitle:'اللعب المدفوع',paidDesc:'غير متاح حتى اعتماد الدفع واختباره',soon:'قريباً',paidDisabled:'اللعب المدفوع غير متاح حالياً',easyLevel:'سهل',computerLevel:'مستوى الكمبيوتر',turnTime:'مؤقت الدور',boardSize:'حجم اللوحة',gameTitle:'خمسة متتالية',easy:'مستوى سهل',yourTurn:'دورك الآن — ضع X',turnTimer:'الوقت المتبقي لدورك',you:'أنت',computer:'الكمبيوتر',restart:'إعادة المباراة',backHome:'الرئيسية',gameNote:'الفوز بتحقيق خمسة رموز متصلة أفقياً أو عمودياً أو قطرياً. مباراة مجانية محلية، بلا رصيد أو جوائز.',rechargeTitle:'شحن الرصيد',withdrawTitle:'سحب الرصيد',walletTitle:'محفظة Sham Play',testMode:'وضع تجريبي',coinsBalance:'رصيد Coins',testModeDesc:'لن يتم سحب أي أموال. هذه إضافة رصيد تجريبي للاختبار فقط.' ,testCreditUsed:'لقد استخدمت رصيد الاختبار المخصص لهذا الحساب.',testCredit:'إضافة 20 Coins تجريبية مرة واحدة',realPaymentOff:'الدفع الحقيقي متوقف. لا ترسل USDT أو أي أموال إلى عنوان شخصي. سنربط لاحقاً مزوّد دفع مرخّصاً يدعم بلد التشغيل.',withdrawAmount:'عدد Coins للسحب',minWithdraw:'الحد الأدنى للسحب: 10 Coins.',testDestination:'وجهة تجريبية (لا تضع عنوان محفظة حقيقية)',submitWithdraw:'إرسال طلب سحب تجريبي',withdrawSimulation:'سيُسجّل الطلب بحالة تجريبية فقط، ولن يتم إرسال أي تحويل مالي.',withdrawHistory:'طلبات السحب الأخيرة',refresh:'تحديث',historyEmpty:'لا توجد طلبات بعد.',accountTitle:'حساب Sham Play',serverUrl:'عنوان الخادم (Cloudflare Worker)',username:'اسم المستخدم',password:'كلمة المرور',login:'دخول',register:'إنشاء حساب',logout:'تسجيل الخروج',accountNote:'أنشئ حساباً لاستخدام المحفظة التجريبية وميزات الإنترنت.',navHome:'الرئيسية',navGame:'اللعب',navRecharge:'شحن',navWithdraw:'سحب',navAccount:'حسابي',footer:'اللعب المجاني ضد الكمبيوتر — لا توجد Coins أو جوائز.',yourWin:'أحسنت! حققت خمسة متتالية.',cpuWin:'فاز الكمبيوتر. حاول مجدداً!',draw:'تعادل! امتلأت اللوحة.',timeUp:'انتهى الوقت! فاز الكمبيوتر.',thinking:'الكمبيوتر يفكر...',apiMissing:'أدخل رابط الخادم أولاً.',fieldsMissing:'أدخل اسم المستخدم وكلمة المرور.',loginOk:'تم تسجيل الدخول بنجاح.',registerOk:'تم إنشاء الحساب وتسجيل الدخول.',loggedOut:'تم تسجيل الخروج.',serverErr:'تعذّر الاتصال بالخادم. تحقق من الرابط والإنترنت.',badCredentials:'تعذّر تسجيل الدخول. تحقق من البيانات.',account:'مرحباً',walletLoading:'جارٍ تحميل المحفظة...',walletDisabled:'وضع الاختبار غير متاح حالياً على الخادم.',testCreditSuccess:'تمت إضافة {amount} Coins تجريبية. الرصيد الآن {balance}.',testCreditError:'تعذرت إضافة الرصيد التجريبي. ربما استخدمت الرصيد لمرة واحدة بالفعل.',withdrawSuccess:'تم تسجيل طلب سحب تجريبي رقم {id}. لم يتم إرسال أموال.',withdrawBadAmount:'أدخل 10 Coins على الأقل.',withdrawBadDestination:'في الاختبار، يجب أن تبدأ الوجهة بـ TEST-.',withdrawNoFunds:'رصيدك غير كافٍ.',withdrawUnavailable:'طلبات السحب التجريبية غير مفعلة على الخادم.',testDisabled:'الخادم ليس في وضع الاختبار. لم يتم تنفيذ أي حركة مالية.',withdrawRequestError:'تعذر تسجيل طلب السحب.',historyEmpty:'لا توجد طلبات بعد.',testCreditUnavailable:'الرصيد التجريبي غير متاح على هذا الخادم.',historyStatus:'طلب #{id} · {amount} Coins · {status} · {date}',accountRequired:'سجّل الدخول أولاً لاستخدام المحفظة.'},
-    en:{support:'Support',heroTitle:'Challenge the computer!',heroSub:'Five in a row • 15×15 • five to win',chooseMode:'Choose a game',freeTitle:'Free play',freeDesc:'Play the computer on easy level — connect 5 marks to win',startGame:'Start playing',paidTitle:'Paid play',paidDesc:'Unavailable until payments are approved and tested',soon:'Coming soon',paidDisabled:'Paid play is currently unavailable',easyLevel:'Easy',computerLevel:'Computer level',turnTime:'Turn timer',boardSize:'Board size',gameTitle:'Five in a row',easy:'Easy level',yourTurn:'Your turn — place X',turnTimer:'Time left for your turn',you:'You',computer:'Computer',restart:'Restart match',backHome:'Home',gameNote:'Win by connecting five marks horizontally, vertically or diagonally. Free local game; no balance or prizes.',rechargeTitle:'Recharge balance',withdrawTitle:'Withdraw balance',walletTitle:'Sham Play wallet',testMode:'Test mode',coinsBalance:'Coin balance',testModeDesc:'No money will be charged. This is a test-only credit simulation.',testCreditUsed:'The one-time test credit for this account has already been used.',testCredit:'Add 20 test Coins once',realPaymentOff:'Real payments are disabled. Do not send USDT or money to a personal address. A licensed provider for the operating country must be integrated later.',withdrawAmount:'Coins to withdraw',minWithdraw:'Minimum withdrawal: 10 Coins.',testDestination:'Test destination (do not enter a real wallet)',submitWithdraw:'Submit test withdrawal',withdrawSimulation:'This request will be recorded as a simulation only. No money will be transferred.',withdrawHistory:'Recent withdrawal requests',refresh:'Refresh',historyEmpty:'No requests yet.',accountTitle:'Sham Play account',serverUrl:'Server URL (Cloudflare Worker)',username:'Username',password:'Password',login:'Log in',register:'Create account',logout:'Log out',accountNote:'Create an account to use the test wallet and online features.',navHome:'Home',navGame:'Play',navRecharge:'Recharge',navWithdraw:'Withdraw',navAccount:'Account',footer:'Free play against the computer — no Coins or prizes.',yourWin:'Great! Five in a row — you won.',cpuWin:'The computer won. Try again!',draw:'Draw! Board is full.',timeUp:'Time is up! The computer wins.',thinking:'Computer is thinking...',apiMissing:'Enter the server URL first.',fieldsMissing:'Enter a username and password.',loginOk:'You are signed in.',registerOk:'Account created and signed in.',loggedOut:'You have logged out.',serverErr:'Could not connect to the server. Check the URL and internet.',badCredentials:'Login failed. Check your details.',account:'Welcome',walletLoading:'Loading wallet...',walletDisabled:'Test mode is unavailable on the server.',testCreditSuccess:'Added {amount} test Coins. New balance: {balance}.',testCreditError:'Could not add test credit. The one-time test credit may already have been used.',withdrawSuccess:'Test withdrawal request #{id} created. No money was sent.',withdrawBadAmount:'Enter at least 10 Coins.',withdrawBadDestination:'In test mode, destination must start with TEST-.',withdrawNoFunds:'Insufficient balance.',withdrawUnavailable:'Test withdrawals are not enabled on the server.',testDisabled:'Server is not in test mode. No financial action was performed.',withdrawRequestError:'Could not create withdrawal request.',historyEmpty:'No requests yet.',testCreditUnavailable:'Test credits are not available on this server.',historyStatus:'Request #{id} · {amount} Coins · {status} · {date}',accountRequired:'Sign in first to use the wallet.'}
+    ar:{support:'الدعم',heroTitle:'تحدّى الكمبيوتر!',heroSub:'خمسة متتالية • 15×15 • خمسة للفوز',chooseMode:'اختر اللعبة',freeTitle:'اللعب المجاني',freeDesc:'العب ضد الكمبيوتر بمستوى سهل — 5 رموز متصلة للفوز',startGame:'ابدأ اللعب',onlineStart:'العب أونلاين ضد لاعب',onlineMode:'مباراة أونلاين',searching:'جارٍ البحث عن لاعب...',opponentTurn:'دور اللاعب الآخر',onlineYourTurn:'دورك الآن',onlineWin:'فزت بالمباراة!',onlineLose:'خسرت المباراة.',onlineDraw:'تعادل!',onlineTimeout:'انتهى الوقت وخسرت المباراة.',onlineConceded:'غادر اللاعب الآخر المباراة.',onlineDisconnected:'انقطع اتصال اللاعب الآخر، وانتهت المباراة.',onlineConnectionFailed:'تعذر الاتصال باللعب أونلاين. تحقق من رابط الخادم والإنترنت.',onlineAuthRequired:'سجّل الدخول أولاً للعب أونلاين.',onlineQueue:'أنت في قائمة الانتظار. سنبدأ عند العثور على لاعب.',findAnother:'ابحث عن مباراة جديدة',paidTitle:'اللعب المدفوع',paidDesc:'غير متاح حتى اعتماد الدفع واختباره',soon:'قريباً',paidDisabled:'اللعب المدفوع غير متاح حالياً',easyLevel:'سهل',computerLevel:'مستوى الكمبيوتر',turnTime:'مؤقت الدور',boardSize:'حجم اللوحة',gameTitle:'خمسة متتالية',easy:'مستوى سهل',yourTurn:'دورك الآن — ضع X',turnTimer:'الوقت المتبقي لدورك',you:'أنت',computer:'الكمبيوتر',restart:'إعادة المباراة',backHome:'الرئيسية',gameNote:'الفوز بتحقيق خمسة رموز متصلة أفقياً أو عمودياً أو قطرياً. مباراة مجانية محلية، بلا رصيد أو جوائز.',rechargeTitle:'شحن الرصيد',withdrawTitle:'سحب الرصيد',walletTitle:'محفظة Sham Play',testMode:'وضع تجريبي',coinsBalance:'رصيد Coins',testModeDesc:'لن يتم سحب أي أموال. هذه إضافة رصيد تجريبي للاختبار فقط.' ,testCreditUsed:'لقد استخدمت رصيد الاختبار المخصص لهذا الحساب.',testCredit:'إضافة 20 Coins تجريبية مرة واحدة',realPaymentOff:'الدفع الحقيقي متوقف. لا ترسل USDT أو أي أموال إلى عنوان شخصي. سنربط لاحقاً مزوّد دفع مرخّصاً يدعم بلد التشغيل.',withdrawAmount:'عدد Coins للسحب',minWithdraw:'الحد الأدنى للسحب: 10 Coins.',testDestination:'وجهة تجريبية (لا تضع عنوان محفظة حقيقية)',submitWithdraw:'إرسال طلب سحب تجريبي',withdrawSimulation:'سيُسجّل الطلب بحالة تجريبية فقط، ولن يتم إرسال أي تحويل مالي.',withdrawHistory:'طلبات السحب الأخيرة',refresh:'تحديث',historyEmpty:'لا توجد طلبات بعد.',accountTitle:'حساب Sham Play',serverUrl:'عنوان الخادم (Cloudflare Worker)',username:'اسم المستخدم',password:'كلمة المرور',login:'دخول',register:'إنشاء حساب',logout:'تسجيل الخروج',accountNote:'أنشئ حساباً لاستخدام المحفظة التجريبية وميزات الإنترنت.',navHome:'الرئيسية',navGame:'اللعب',navRecharge:'شحن',navWithdraw:'سحب',navAccount:'حسابي',footer:'اللعب المجاني ضد الكمبيوتر — لا توجد Coins أو جوائز.',yourWin:'أحسنت! حققت خمسة متتالية.',cpuWin:'فاز الكمبيوتر. حاول مجدداً!',draw:'تعادل! امتلأت اللوحة.',timeUp:'انتهى الوقت! فاز الكمبيوتر.',thinking:'الكمبيوتر يفكر...',apiMissing:'أدخل رابط الخادم أولاً.',fieldsMissing:'أدخل اسم المستخدم وكلمة المرور.',loginOk:'تم تسجيل الدخول بنجاح.',registerOk:'تم إنشاء الحساب وتسجيل الدخول.',loggedOut:'تم تسجيل الخروج.',serverErr:'تعذّر الاتصال بالخادم. تحقق من الرابط والإنترنت.',badCredentials:'تعذّر تسجيل الدخول. تحقق من البيانات.',account:'مرحباً',walletLoading:'جارٍ تحميل المحفظة...',walletDisabled:'وضع الاختبار غير متاح حالياً على الخادم.',testCreditSuccess:'تمت إضافة {amount} Coins تجريبية. الرصيد الآن {balance}.',testCreditError:'تعذرت إضافة الرصيد التجريبي. ربما استخدمت الرصيد لمرة واحدة بالفعل.',withdrawSuccess:'تم تسجيل طلب سحب تجريبي رقم {id}. لم يتم إرسال أموال.',withdrawBadAmount:'أدخل 10 Coins على الأقل.',withdrawBadDestination:'في الاختبار، يجب أن تبدأ الوجهة بـ TEST-.',withdrawNoFunds:'رصيدك غير كافٍ.',withdrawUnavailable:'طلبات السحب التجريبية غير مفعلة على الخادم.',testDisabled:'الخادم ليس في وضع الاختبار. لم يتم تنفيذ أي حركة مالية.',withdrawRequestError:'تعذر تسجيل طلب السحب.',historyEmpty:'لا توجد طلبات بعد.',testCreditUnavailable:'الرصيد التجريبي غير متاح على هذا الخادم.',historyStatus:'طلب #{id} · {amount} Coins · {status} · {date}',accountRequired:'سجّل الدخول أولاً لاستخدام المحفظة.'},
+    en:{support:'Support',heroTitle:'Challenge the computer!',heroSub:'Five in a row • 15×15 • five to win',chooseMode:'Choose a game',freeTitle:'Free play',freeDesc:'Play the computer on easy level — connect 5 marks to win',startGame:'Start playing',onlineStart:'Play online vs a player',onlineMode:'Online match',searching:'Looking for another player...',opponentTurn:'Opponent’s turn',onlineYourTurn:'Your turn',onlineWin:'You won the match!',onlineLose:'You lost the match.',onlineDraw:'Draw!',onlineTimeout:'Time expired. You lost the match.',onlineConceded:'The other player left the match.',onlineDisconnected:'The other player disconnected; the match has ended.',onlineConnectionFailed:'Could not connect to online play. Check the server URL and internet.',onlineAuthRequired:'Sign in first to play online.',onlineQueue:'You are in the queue. The match starts when another player is found.',findAnother:'Find another match',paidTitle:'Paid play',paidDesc:'Unavailable until payments are approved and tested',soon:'Coming soon',paidDisabled:'Paid play is currently unavailable',easyLevel:'Easy',computerLevel:'Computer level',turnTime:'Turn timer',boardSize:'Board size',gameTitle:'Five in a row',easy:'Easy level',yourTurn:'Your turn — place X',turnTimer:'Time left for your turn',you:'You',computer:'Computer',restart:'Restart match',backHome:'Home',gameNote:'Win by connecting five marks horizontally, vertically or diagonally. Free local game; no balance or prizes.',rechargeTitle:'Recharge balance',withdrawTitle:'Withdraw balance',walletTitle:'Sham Play wallet',testMode:'Test mode',coinsBalance:'Coin balance',testModeDesc:'No money will be charged. This is a test-only credit simulation.',testCreditUsed:'The one-time test credit for this account has already been used.',testCredit:'Add 20 test Coins once',realPaymentOff:'Real payments are disabled. Do not send USDT or money to a personal address. A licensed provider for the operating country must be integrated later.',withdrawAmount:'Coins to withdraw',minWithdraw:'Minimum withdrawal: 10 Coins.',testDestination:'Test destination (do not enter a real wallet)',submitWithdraw:'Submit test withdrawal',withdrawSimulation:'This request will be recorded as a simulation only. No money will be transferred.',withdrawHistory:'Recent withdrawal requests',refresh:'Refresh',historyEmpty:'No requests yet.',accountTitle:'Sham Play account',serverUrl:'Server URL (Cloudflare Worker)',username:'Username',password:'Password',login:'Log in',register:'Create account',logout:'Log out',accountNote:'Create an account to use the test wallet and online features.',navHome:'Home',navGame:'Play',navRecharge:'Recharge',navWithdraw:'Withdraw',navAccount:'Account',footer:'Free play against the computer — no Coins or prizes.',yourWin:'Great! Five in a row — you won.',cpuWin:'The computer won. Try again!',draw:'Draw! Board is full.',timeUp:'Time is up! The computer wins.',thinking:'Computer is thinking...',apiMissing:'Enter the server URL first.',fieldsMissing:'Enter a username and password.',loginOk:'You are signed in.',registerOk:'Account created and signed in.',loggedOut:'You have logged out.',serverErr:'Could not connect to the server. Check the URL and internet.',badCredentials:'Login failed. Check your details.',account:'Welcome',walletLoading:'Loading wallet...',walletDisabled:'Test mode is unavailable on the server.',testCreditSuccess:'Added {amount} test Coins. New balance: {balance}.',testCreditError:'Could not add test credit. The one-time test credit may already have been used.',withdrawSuccess:'Test withdrawal request #{id} created. No money was sent.',withdrawBadAmount:'Enter at least 10 Coins.',withdrawBadDestination:'In test mode, destination must start with TEST-.',withdrawNoFunds:'Insufficient balance.',withdrawUnavailable:'Test withdrawals are not enabled on the server.',testDisabled:'Server is not in test mode. No financial action was performed.',withdrawRequestError:'Could not create withdrawal request.',historyEmpty:'No requests yet.',testCreditUnavailable:'Test credits are not available on this server.',historyStatus:'Request #{id} · {amount} Coins · {status} · {date}',accountRequired:'Sign in first to use the wallet.'}
   };
   let lang = localStorage.getItem('sham_lang') || 'ar';
   let board = Array(BOARD_SIZE * BOARD_SIZE).fill('');
@@ -115,6 +116,12 @@
   let usernameSignedIn = localStorage.getItem('sham_username') || '';
   let paymentsMode = 'disabled';
   let walletBalance = '0';
+  let gameMode = 'cpu';
+  let onlineSocket = null;
+  let onlineMark = '';
+  let onlineOpponent = '';
+  let onlineCanMove = false;
+  let onlineDeadlineAt = 0;
 
   function t(key){ return (translations[lang] && translations[lang][key]) || translations.en[key] || key; }
   function applyLanguage(){
@@ -127,6 +134,89 @@
   function stopTimer(){ if(timer){clearInterval(timer);timer=null;} if(cpuTimeout){clearTimeout(cpuTimeout);cpuTimeout=null;} }
   function showStatus(message, kind=''){ $('gameStatus').textContent=message; $('gameStatus').className='status '+kind; }
   function setClock(){ $('clock').textContent = `${remaining}s`; }
+  function closeOnlineSocket(sendLeave=false){
+    const socket=onlineSocket; onlineSocket=null; onlineCanMove=false; onlineDeadlineAt=0;
+    if(socket){try{if(sendLeave&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'leave'}));socket.close();}catch(_e){}}
+  }
+  function onlineStatusForTurn(){
+    if(!onlineMark)return;
+    onlineCanMove=!finished&&current===onlineMark;
+    showStatus(onlineCanMove?t('onlineYourTurn'):t('opponentTurn'),onlineCanMove?'good':'');
+    refreshBoard();
+  }
+  function startOnlineClock(deadlineAt){
+    stopTimer(); onlineDeadlineAt=Number(deadlineAt||0);
+    const tick=()=>{remaining=Math.max(0,Math.ceil((onlineDeadlineAt-Date.now())/1000));setClock();};
+    tick(); timer=setInterval(tick,250);
+  }
+  function handleOnlineMessage(message){
+    if(message.type==='authenticated'){
+      showStatus(t('searching'));
+      onlineSocket?.send(JSON.stringify({type:'find_match'}));
+      return;
+    }
+    if(message.type==='queue'){
+      showStatus(t('onlineQueue'));
+      return;
+    }
+    if(message.type==='match_found'){
+      onlineMark=message.mark;onlineOpponent=message.opponent||'';finished=false;gameStarted=true;
+      $('gameModeLabel').textContent=t('onlineMode');$('gameNote').textContent=t('onlineQueue');
+      $('humanPlayer').querySelector('small').textContent=lang==='ar'?'أنت':'You';
+      $('humanPlayer').querySelector('b').textContent=onlineMark;
+      $('cpuPlayer').querySelector('small').textContent=onlineOpponent;
+      $('cpuPlayer').querySelector('b').textContent=onlineMark==='X'?'O':'X';
+      showStatus(lang==='ar'?`بدأت المباراة ضد ${onlineOpponent}`:`Match started against ${onlineOpponent}`,'good');
+      return;
+    }
+    if(message.type==='state'){
+      board=Array.isArray(message.board)&&message.board.length===BOARD_SIZE*BOARD_SIZE?message.board:board;
+      current=message.currentMark==='O'?'O':'X';finished=false;
+      const xName=message.players?.X||'X',oName=message.players?.O||'O';
+      $('humanPlayer').querySelector('small').textContent=onlineMark==='X'?xName:oName;
+      $('cpuPlayer').querySelector('small').textContent=onlineMark==='X'?oName:xName;
+      $('humanPlayer').querySelector('b').textContent=onlineMark;
+      $('cpuPlayer').querySelector('b').textContent=onlineMark==='X'?'O':'X';
+      onlineStatusForTurn();startOnlineClock(message.deadlineAt);return;
+    }
+    if(message.type==='game_over'){
+      if(Array.isArray(message.board)&&message.board.length===BOARD_SIZE*BOARD_SIZE)board=message.board;
+      finished=true;onlineCanMove=false;stopTimer();remaining=0;setClock();refreshBoard();
+      if(message.winnerMark===null)showStatus(t('onlineDraw'),'good');
+      else if(message.winnerMark===onlineMark)showStatus(message.reason==='timeout'?t('onlineWin'):t('onlineWin'),'good');
+      else if(message.reason==='timeout')showStatus(t('onlineTimeout'),'bad');
+      else if(message.reason==='disconnected')showStatus(t('onlineDisconnected'),'bad');
+      else if(message.reason==='conceded')showStatus(t('onlineConceded'),'bad');
+      else showStatus(t('onlineLose'),'bad');
+      return;
+    }
+    if(message.type==='error'){
+      if(message.code==='unauthorized')showStatus(t('onlineAuthRequired'),'bad');
+      else showStatus(lang==='ar'?'حدث خطأ في المباراة.':'A match error occurred.','bad');
+    }
+  }
+  function startOnlineGame(){
+    if(!sessionToken||!usernameSignedIn){$('authStatus').textContent=t('onlineAuthRequired');showPage('account');return;}
+    const base=baseUrl();if(!base){showPage('account');$('authStatus').textContent=t('apiMissing');return;}
+    closeOnlineSocket(true);stopTimer();gameMode='online';board=Array(BOARD_SIZE*BOARD_SIZE).fill('');finished=false;current='X';gameStarted=true;onlineMark='';onlineCanMove=false;onlineOpponent='';refreshBoard();
+    $('gameModeLabel').textContent=t('onlineMode');$('gameNote').textContent=t('onlineQueue');showStatus(t('searching'));$('clock').textContent='15s';showPage('game');
+    let wsUrl;try{const u=new URL(base);u.protocol=u.protocol==='https:'?'wss:':'ws:';u.pathname=u.pathname.replace(/\/$/,'')+'/api/game/ws';u.search='';u.hash='';wsUrl=u.toString();}catch(_e){showStatus(t('onlineConnectionFailed'),'bad');return;}
+    try{
+      const socket=new WebSocket(wsUrl);onlineSocket=socket;
+      socket.addEventListener('open',()=>{if(onlineSocket===socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'auth',token:sessionToken}));});
+      socket.addEventListener('message',event=>{if(onlineSocket!==socket)return;try{handleOnlineMessage(JSON.parse(event.data));}catch(_e){showStatus(t('onlineConnectionFailed'),'bad');}});
+      socket.addEventListener('error',()=>{if(onlineSocket===socket)showStatus(t('onlineConnectionFailed'),'bad');});
+      socket.addEventListener('close',()=>{if(onlineSocket===socket&&gameMode==='online'&&!finished){onlineSocket=null;onlineCanMove=false;stopTimer();showStatus(t('onlineConnectionFailed'),'bad');refreshBoard();}});
+    }catch(_e){showStatus(t('onlineConnectionFailed'),'bad');}
+  }
+  function onCellClick(index){
+    if(gameMode==='online'){
+      if(finished||!onlineCanMove||!onlineSocket||onlineSocket.readyState!==WebSocket.OPEN||board[index])return;
+      onlineCanMove=false;refreshBoard();onlineSocket.send(JSON.stringify({type:'move',index}));return;
+    }
+    humanMove(index);
+  }
+  function restartMatch(){if(gameMode==='online'){startOnlineGame();}else newGame();}
   function startTimer(){
     stopTimer(); remaining=15; setClock();
     timer=setInterval(()=>{ remaining-=1; setClock(); if(remaining<=0){stopTimer(); if(!finished && current==='X'){finished=true;showStatus(t('timeUp'),'bad');refreshBoard();$('clock').textContent='0s';}}},1000);
@@ -147,12 +237,14 @@
   function buildBoard(){
     const root=$('board');root.replaceChildren();cells.length=0;
     for(let i=0;i<BOARD_SIZE*BOARD_SIZE;i++){
-      const button=document.createElement('button');button.type='button';button.className='cell';button.dataset.i=String(i);button.addEventListener('click',()=>humanMove(i));root.appendChild(button);cells.push(button);
+      const button=document.createElement('button');button.type='button';button.className='cell';button.dataset.i=String(i);button.addEventListener('click',()=>onCellClick(i));root.appendChild(button);cells.push(button);
     }
   }
   function refreshBoard(){
-    cells.forEach((cell,i)=>{cell.textContent=board[i];cell.classList.toggle('o',board[i]==='O');cell.disabled=finished || current!=='X' || !!board[i];});
-    $('humanPlayer').classList.toggle('active',!finished&&current==='X');$('cpuPlayer').classList.toggle('active',!finished&&current==='O');
+    const mayMove=gameMode==='online'?onlineCanMove:(!finished&&current==='X');
+    cells.forEach((cell,i)=>{cell.textContent=board[i];cell.classList.toggle('o',board[i]==='O');cell.disabled=finished || !mayMove || !!board[i];});
+    $('humanPlayer').classList.toggle('active',!finished&&(gameMode==='online'?current===onlineMark:current==='X'));
+    $('cpuPlayer').classList.toggle('active',!finished&&(gameMode==='online'?current!==(onlineMark||'X'):current==='O'));
   }
   function endGame(lastIndex){
     if(lastIndex>=0&&hasFive(board,lastIndex,board[lastIndex])){
@@ -183,11 +275,11 @@
     if(finished||current!=='X'||board[index])return;stopTimer();board[index]='X';current='O';if(endGame(index))return;
     showStatus(t('thinking'));cpuTimeout=setTimeout(()=>{cpuTimeout=null;cpuMove();},420);
   }
-  function newGame(){stopTimer();board=Array(BOARD_SIZE*BOARD_SIZE).fill('');finished=false;current='X';gameStarted=true;showStatus(t('yourTurn'));refreshBoard();startTimer();}
+  function newGame(){closeOnlineSocket(true);gameMode='cpu';onlineMark='';onlineOpponent='';stopTimer();board=Array(BOARD_SIZE*BOARD_SIZE).fill('');finished=false;current='X';gameStarted=true;$('gameModeLabel').textContent=t('easy');$('gameNote').textContent=t('gameNote');$('humanPlayer').querySelector('small').textContent=t('you');$('cpuPlayer').querySelector('small').textContent=t('computer');showStatus(t('yourTurn'));refreshBoard();startTimer();}
   function showPage(name){
     stopTimer();document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));$('page-'+name).classList.remove('hidden');
     document.querySelectorAll('.bottom button').forEach(b=>b.classList.toggle('active',b.dataset.page===name));
-    if(name==='game'){if(!gameStarted)newGame();else if(!finished&&current==='X')startTimer();}
+    if(name==='game'){if(!gameStarted)newGame();else if(gameMode==='online'&&onlineDeadlineAt&&!finished)startOnlineClock(onlineDeadlineAt);else if(gameMode==='cpu'&&!finished&&current==='X')startTimer();}
     if(name==='recharge'||name==='withdraw'||name==='account'){
       if(!sessionToken||!usernameSignedIn){if(name!=='account'){$('authStatus').textContent=t('accountRequired');showPage('account');return;}}
       else loadWallet();
@@ -256,7 +348,8 @@
 
   buildBoard();
   $('startBtn').addEventListener('click',()=>{newGame();showPage('game');});
-  $('restartBtn').addEventListener('click',newGame);
+  $('onlineStartBtn').addEventListener('click',startOnlineGame);
+  $('restartBtn').addEventListener('click',restartMatch);
   $('homeBtn').addEventListener('click',()=>showPage('home'));
   document.querySelectorAll('.bottom button').forEach(button=>button.addEventListener('click',()=>showPage(button.dataset.page)));
   $('accountBtn').addEventListener('click',()=>showPage('account'));
