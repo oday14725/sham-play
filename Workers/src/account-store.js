@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 const encoder = new TextEncoder();
-const PBKDF2_ITERATIONS = 100000;
+const PBKDF2_ITERATIONS = 120000;
 const SESSION_DAYS = 30;
 
 function formatCoins(micros) {
@@ -113,6 +113,19 @@ export class AccountStore extends DurableObject {
       reference TEXT NOT NULL UNIQUE,
       created_at TEXT NOT NULL
     )`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS test_credit_claims (
+      user_id TEXT PRIMARY KEY REFERENCES users(id),
+      created_at TEXT NOT NULL
+    )`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS withdrawal_requests (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id),
+      amount_micros INTEGER NOT NULL,
+      destination TEXT NOT NULL,
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`);
+    sql.exec("CREATE INDEX IF NOT EXISTS withdrawals_user_idx ON withdrawal_requests(user_id, created_at)");
     sql.exec(`CREATE TABLE IF NOT EXISTS login_attempts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       ip_hash TEXT NOT NULL,
@@ -217,19 +230,98 @@ export class AccountStore extends DurableObject {
     return { id: user.id, username: user.username, role: user.role, balanceCoins: formatCoins(balance) };
   }
 
-  async walletInfo(token, depositAddress, paymentsEnabled) {
+  async walletInfo(token, depositAddress, paymentsEnabled, paymentsMode = "disabled") {
     const user = await this.requireUser(token);
     const row = this.rows("SELECT balance_micros FROM users WHERE id = ?", user.id)[0];
     const balanceMicros = Number(row?.balance_micros || 0);
+    const testCreditClaimed = this.rows("SELECT user_id FROM test_credit_claims WHERE user_id = ?", user.id).length > 0;
     return {
       balanceCoins: formatCoins(balanceMicros),
       balanceMicros: String(balanceMicros),
-      depositAddress: depositAddress || "",
-      network: "TRON (TRC20)",
-      token: "USDT",
-      rate: "1 USDT = 1 Coin",
-      paymentsEnabled: paymentsEnabled === true,
+      // A deposit address is exposed only in a deliberately enabled live configuration.
+      depositAddress: paymentsMode === "live" && paymentsEnabled === true ? (depositAddress || "") : "",
+      paymentsMode,
+      testCreditAvailable: paymentsMode === "test" && !testCreditClaimed,
+      paymentsEnabled: paymentsMode === "live" && paymentsEnabled === true,
     };
+  }
+
+  async testCredit(token, amountCoins = 20) {
+    const user = await this.requireUser(token);
+    if (!Number.isInteger(amountCoins) || amountCoins !== 20) throw new Error("invalid-test-credit");
+    const amountMicros = 20_000_000;
+    const now = new Date().toISOString();
+    let balance = 0;
+    try {
+      this.ctx.storage.transactionSync(() => {
+        const existing = this.rows("SELECT user_id FROM test_credit_claims WHERE user_id = ?", user.id)[0];
+        if (existing) throw new Error("test-credit-already-used");
+        const currentBalance = Number(this.rows("SELECT balance_micros FROM users WHERE id = ?", user.id)[0]?.balance_micros || 0);
+        if (!Number.isSafeInteger(currentBalance) || currentBalance + amountMicros > Number.MAX_SAFE_INTEGER) throw new Error("balance-overflow");
+        this.ctx.storage.sql.exec("INSERT INTO test_credit_claims (user_id, created_at) VALUES (?, ?)", user.id, now);
+        this.ctx.storage.sql.exec("UPDATE users SET balance_micros = balance_micros + ? WHERE id = ?", amountMicros, user.id);
+        balance = currentBalance + amountMicros;
+        this.ctx.storage.sql.exec(
+          "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'test_credit', ?, ?, ?, ?)",
+          crypto.randomUUID(), user.id, amountMicros, balance, `test-credit:${user.id}`, now,
+        );
+      });
+    } catch (error) {
+      if (error instanceof Error && ["test-credit-already-used", "balance-overflow"].includes(error.message)) throw error;
+      throw new Error("test-credit-failed");
+    }
+    return { credit: { amountCoins: "20", status: "simulated" }, wallet: { balanceCoins: formatCoins(balance) } };
+  }
+
+  async requestTestWithdrawal(token, amountCoins, destination) {
+    const user = await this.requireUser(token);
+    if (!Number.isInteger(amountCoins) || amountCoins < 10 || amountCoins > 100000) throw new Error("withdrawal-minimum");
+    const safeDestination = safeText(destination, 80);
+    if (!/^TEST-[A-Za-z0-9_-]{3,74}$/.test(safeDestination)) throw new Error("invalid-test-destination");
+    const amountMicros = amountCoins * 1_000_000;
+    if (!Number.isSafeInteger(amountMicros)) throw new Error("invalid-test-withdrawal");
+    const now = new Date().toISOString();
+    const withdrawalId = crypto.randomUUID();
+    let balance = 0;
+    this.ctx.storage.transactionSync(() => {
+      const currentBalance = Number(this.rows("SELECT balance_micros FROM users WHERE id = ?", user.id)[0]?.balance_micros || 0);
+      if (currentBalance < amountMicros) throw new Error("insufficient-balance");
+      this.ctx.storage.sql.exec("UPDATE users SET balance_micros = balance_micros - ? WHERE id = ?", amountMicros, user.id);
+      balance = currentBalance - amountMicros;
+      this.ctx.storage.sql.exec(
+        "INSERT INTO withdrawal_requests (id, user_id, amount_micros, destination, status, created_at) VALUES (?, ?, ?, ?, 'simulated_pending', ?)",
+        withdrawalId, user.id, amountMicros, safeDestination, now,
+      );
+      this.ctx.storage.sql.exec(
+        "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'test_withdrawal', ?, ?, ?, ?)",
+        crypto.randomUUID(), user.id, -amountMicros, balance, `test-withdrawal:${withdrawalId}`, now,
+      );
+    });
+    return {
+      withdrawal: { id: withdrawalId, amountCoins: formatCoins(amountMicros), status: "simulated_pending", createdAt: now },
+      wallet: { balanceCoins: formatCoins(balance) },
+    };
+  }
+
+  async userWithdrawals(token) {
+    const user = await this.requireUser(token);
+    return this.rows(
+      "SELECT id, amount_micros, status, created_at FROM withdrawal_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 25",
+      user.id,
+    ).map((row) => ({ id: row.id, amountCoins: formatCoins(Number(row.amount_micros)), status: row.status, createdAt: row.created_at }));
+  }
+
+  async adminWithdrawals(token) {
+    await this.requireAdmin(token);
+    return this.rows(
+      `SELECT withdrawal_requests.id, users.username, withdrawal_requests.amount_micros,
+              withdrawal_requests.destination, withdrawal_requests.status, withdrawal_requests.created_at
+       FROM withdrawal_requests JOIN users ON users.id = withdrawal_requests.user_id
+       ORDER BY withdrawal_requests.created_at DESC LIMIT 100`,
+    ).map((row) => ({
+      id: row.id, username: row.username, amountCoins: formatCoins(Number(row.amount_micros)),
+      destination: row.destination, status: row.status, createdAt: row.created_at,
+    }));
   }
 
   async consumeDepositAttempt(token) {

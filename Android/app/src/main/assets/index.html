@@ -7,250 +7,269 @@
   <title>Sham Play</title>
   <style>
     :root{color-scheme:dark;--bg:#090e18;--panel:#111d35;--panel2:#172747;--text:#fff8e8;--muted:#aab7ca;--gold:#e4c477;--green:#32db9c;--blue:#19345d;--stroke:#a78a50}
-    *{box-sizing:border-box} body{margin:0;min-height:100vh;padding:14px 14px 28px;background:radial-gradient(ellipse at 50% -10%,#243d61 0,#111d30 35%,#080d16 76%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-    .wrap{max-width:560px;margin:0 auto}.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px}.brand{display:flex;align-items:center;gap:10px;font-size:23px;font-weight:950;letter-spacing:.2px}.logo{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;color:#291c07;background:linear-gradient(145deg,#fff1ad,#d1a947 58%,#8f6420);box-shadow:0 6px 22px #d8ad4c44;font-weight:1000;font-size:17px;border:1px solid #fff0b0}.brand em{font-style:normal;color:var(--gold)}
-    .top-actions{display:flex;align-items:center;gap:7px}.lang,.icon-btn{border:1px solid #596783;background:#14223b;color:#f8e9be;border-radius:12px;padding:9px 11px;font-size:12px;font-weight:800}.hero{position:relative;overflow:hidden;border:1px solid #36d99a;border-radius:24px;padding:20px;margin-bottom:14px;background:linear-gradient(115deg,#07533f,#087d5b 55%,#0b433d);box-shadow:0 0 24px #20d18b45,inset 0 0 24px #ffffff12}.hero:after{content:"✕  ○";position:absolute;left:8px;bottom:-22px;font-size:78px;font-weight:1000;letter-spacing:-14px;color:#ffffff12;transform:rotate(-15deg)}.hero-row{display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:1}.hero h1{font-size:30px;margin:0 0 5px;line-height:1.2}.hero p{margin:0;color:#d9ffef;font-size:13px}.hero-mark{font-size:46px;font-weight:1000;color:#ffe7a4;text-shadow:0 3px 15px #f4d47c55;white-space:nowrap}.section-title{font-size:16px;margin:18px 4px 10px;color:#f3e4bf}.mode{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--stroke);border-radius:18px;background:linear-gradient(120deg,#172b4e,#0f1b30);padding:16px;margin:10px 0;box-shadow:0 8px 20px #0003}.mode-main{display:flex;align-items:center;gap:13px}.mode-icon{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(145deg,#ffe9a3,#d0a54b);color:#32240c;font-size:27px;font-weight:1000}.mode h2{margin:0 0 4px;font-size:18px;color:#fff0c1}.mode p{margin:0;font-size:12px;color:var(--muted);line-height:1.5}.btn{display:block;width:100%;border:1px solid #f4dc96;border-radius:15px;padding:14px 15px;margin-top:12px;font-size:16px;font-weight:900;color:#2a200d;background:linear-gradient(145deg,#fff0ad,#d2a84f);box-shadow:0 5px 16px #c79e4b25}.btn:active{transform:scale(.99)}.btn.secondary{background:linear-gradient(145deg,#1d365b,#122342);color:#f8e9bf;border-color:#967b4b}.btn.green{background:linear-gradient(145deg,#38e7a5,#078956);border-color:#a1ffda;color:#073522}.btn.disabled,.btn:disabled{opacity:.42;filter:grayscale(.4);box-shadow:none}.tiny{font-size:11px;color:var(--muted);line-height:1.55}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:15px}.stat{background:#121f37;border:1px solid #3c4a66;border-radius:13px;padding:11px 6px;text-align:center}.stat b{display:block;color:var(--gold);font-size:14px}.stat span{font-size:10px;color:var(--muted)}
-    .panel{background:linear-gradient(145deg,#162541ee,#101a2eee);border:1px solid #455777;border-radius:22px;padding:15px;margin:12px 0;box-shadow:0 12px 30px #0004}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.panel h2{font-size:18px;margin:0;color:#f7e8bb}.pill{border:1px solid #806c42;background:#43361766;color:#f3d993;border-radius:30px;padding:5px 10px;font-size:10px;white-space:nowrap}.status{border:1px solid #3b506f;background:#0d182a;border-radius:12px;text-align:center;padding:11px;font-size:13px;color:#e5eafa;min-height:42px}.status.good{color:#65edb6}.status.bad{color:#ffb1b8}.turn-row{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px}.clock{font-size:13px;color:#ffdf91;font-weight:900;direction:ltr}.players{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.player{border:1px solid #3d4c68;background:#0e192b;border-radius:13px;padding:10px}.player.active{border-color:var(--green);box-shadow:0 0 0 1px #34d99d55}.player small{display:block;color:var(--muted);font-size:10px}.player b{display:block;margin-top:4px;font-size:13px}.board{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;width:min(100%,360px);margin:15px auto 10px}.cell{aspect-ratio:1;border-radius:16px;background:linear-gradient(145deg,#263a5b,#182742);border:1px solid #5b6d8c;display:grid;place-items:center;font-size:clamp(42px,14vw,62px);font-weight:1000;color:#f5d477;margin:0;padding:0;box-shadow:inset 0 2px 6px #ffffff0a}.cell.o{color:#46e4af}.cell:disabled{opacity:1}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.actions .btn{font-size:13px;padding:12px 8px;margin-top:8px}.field-label{display:block;margin:11px 0 6px;color:#bcc8da;font-size:12px}.field{width:100%;border:1px solid #52627d;background:#0b1527;color:#fff;border-radius:12px;padding:12px;font-size:14px;direction:ltr;text-align:left}.form-grid{display:grid;grid-template-columns:1fr;gap:2px}.form-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.notice{font-size:11px;line-height:1.6;color:#aab7ca;margin:8px 2px}.hidden{display:none!important}.bottom{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 4px}.bottom button{margin:0;padding:12px 5px;font-size:12px;border-radius:13px}.footer{text-align:center;color:#71819c;font-size:10px;line-height:1.7;margin:15px 0 4px}
+    *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 50% -10%,#243d61 0,#111d30 35%,#080d16 76%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}body{padding:12px 12px calc(88px + env(safe-area-inset-bottom))}.wrap{max-width:560px;margin:0 auto}.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 auto 15px;max-width:560px}.brand{display:flex;align-items:center;gap:9px;font-size:21px;font-weight:950;letter-spacing:.2px}.logo{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;color:#291c07;background:linear-gradient(145deg,#fff1ad,#d1a947 58%,#8f6420);box-shadow:0 6px 22px #d8ad4c44;font-weight:1000;font-size:16px;border:1px solid #fff0b0}.brand em{font-style:normal;color:var(--gold)}.top-actions{display:flex;align-items:center;gap:6px}.lang,.icon-btn,.support{border:1px solid #596783;background:#14223b;color:#f8e9be;border-radius:12px;padding:9px 10px;font-size:12px;font-weight:800}.support{border-color:#268b6d;color:#a8ffdb;background:#0d493b}
+    .page{max-width:560px;margin:0 auto;min-height:calc(100vh - 150px)}.hidden{display:none!important}.hero{position:relative;overflow:hidden;border:1px solid #36d99a;border-radius:22px;padding:18px;margin-bottom:13px;background:linear-gradient(115deg,#07533f,#087d5b 55%,#0b433d);box-shadow:0 0 24px #20d18b45,inset 0 0 24px #ffffff12}.hero:after{content:"✕  ○";position:absolute;left:8px;bottom:-22px;font-size:78px;font-weight:1000;letter-spacing:-14px;color:#ffffff12;transform:rotate(-15deg)}.hero-row{display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:1}.hero h1{font-size:27px;margin:0 0 5px;line-height:1.2}.hero p{margin:0;color:#d9ffef;font-size:12px}.hero-mark{font-size:43px;font-weight:1000;color:#ffe7a4;text-shadow:0 3px 15px #f4d47c55;white-space:nowrap}.page-title{font-size:20px;margin:8px 3px 12px;color:#f3e4bf}.section-title{font-size:15px;margin:16px 4px 9px;color:#f3e4bf}.mode{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--stroke);border-radius:17px;background:linear-gradient(120deg,#172b4e,#0f1b30);padding:13px;margin:9px 0;box-shadow:0 8px 20px #0003}.mode-main{display:flex;align-items:center;gap:11px}.mode-icon{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#ffe9a3,#d0a54b);color:#32240c;font-size:25px;font-weight:1000;flex-shrink:0}.mode h2{margin:0 0 4px;font-size:16px;color:#fff0c1}.mode p{margin:0;font-size:11px;color:var(--muted);line-height:1.5}.btn{display:block;width:100%;border:1px solid #f4dc96;border-radius:14px;padding:12px 14px;margin-top:10px;font-size:14px;font-weight:900;color:#2a200d;background:linear-gradient(145deg,#fff0ad,#d2a84f);box-shadow:0 5px 16px #c79e4b25}.btn:active{transform:scale(.99)}.btn.secondary{background:linear-gradient(145deg,#1d365b,#122342);color:#f8e9bf;border-color:#967b4b}.btn.green{background:linear-gradient(145deg,#38e7a5,#078956);border-color:#a1ffda;color:#073522}.btn.disabled,.btn:disabled{opacity:.42;filter:grayscale(.4);box-shadow:none}.tiny{font-size:11px;color:var(--muted);line-height:1.55}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:13px}.stat{background:#121f37;border:1px solid #3c4a66;border-radius:13px;padding:10px 6px;text-align:center}.stat b{display:block;color:var(--gold);font-size:14px}.stat span{font-size:10px;color:var(--muted)}
+    .panel{background:linear-gradient(145deg,#162541ee,#101a2eee);border:1px solid #455777;border-radius:20px;padding:13px;margin:10px 0;box-shadow:0 12px 30px #0004}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}.panel h2{font-size:17px;margin:0;color:#f7e8bb}.pill{border:1px solid #806c42;background:#43361766;color:#f3d993;border-radius:30px;padding:5px 9px;font-size:10px;white-space:nowrap}.status{border:1px solid #3b506f;background:#0d182a;border-radius:12px;text-align:center;padding:10px;font-size:12px;color:#e5eafa;min-height:39px}.status.good{color:#65edb6}.status.bad{color:#ffb1b8}.turn-row{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px}.clock{font-size:13px;color:#ffdf91;font-weight:900;direction:ltr}.players{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:9px 0}.player{border:1px solid #3d4c68;background:#0e192b;border-radius:12px;padding:8px}.player.active{border-color:var(--green);box-shadow:0 0 0 1px #34d99d55}.player small{display:block;color:var(--muted);font-size:10px}.player b{display:block;margin-top:3px;font-size:13px}.board-wrap{overflow:auto;max-width:100%;padding:4px 0 6px}.board{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:2px;width:min(100%,520px);margin:10px auto}.cell{aspect-ratio:1;min-width:0;border-radius:5px;background:linear-gradient(145deg,#263a5b,#182742);border:1px solid #5b6d8c;display:grid;place-items:center;font-size:clamp(11px,3.8vw,20px);line-height:1;font-weight:1000;color:#f5d477;margin:0;padding:0;box-shadow:inset 0 2px 6px #ffffff0a}.cell.o{color:#46e4af}.cell:disabled{opacity:1}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.actions .btn{font-size:12px;padding:11px 8px;margin-top:7px}.field-label{display:block;margin:11px 0 6px;color:#bcc8da;font-size:12px}.field{width:100%;border:1px solid #52627d;background:#0b1527;color:#fff;border-radius:12px;padding:12px;font-size:14px;direction:ltr;text-align:left}.form-grid{display:grid;grid-template-columns:1fr;gap:2px}.form-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.notice{font-size:11px;line-height:1.65;color:#aab7ca;margin:8px 2px}.notice.warning{color:#ffdc91}.notice.success{color:#7df0bb}.stats-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.balance{background:#0d182a;border:1px solid #6f5c39;border-radius:14px;padding:12px;text-align:center}.balance strong{display:block;color:#ffdf91;font-size:23px}.balance span{font-size:11px;color:var(--muted)}.history-item{padding:9px 10px;margin-top:7px;border-radius:11px;background:#0d182a;border:1px solid #394d6e;font-size:11px;color:#dce7f8;word-break:break-word}.footer{text-align:center;color:#71819c;font-size:10px;line-height:1.7;margin:15px 0 4px}
+    .bottom{position:fixed;z-index:20;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#0a1221ee;border-top:1px solid #43516c;backdrop-filter:blur(14px)}.bottom button{margin:0;padding:10px 3px 9px;font-size:10px;border-radius:12px;box-shadow:none;white-space:nowrap}.bottom button.active{border-color:#34dda0;color:#9dffda;background:#0c4539}.nav-ico{display:block;font-size:16px;line-height:1.1;margin-bottom:3px}
     [dir="ltr"] .hero:after{left:auto;right:8px}[dir="ltr"] .field{direction:ltr;text-align:left}[dir="ltr"] .clock{direction:ltr}
   </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="top">
-    <div class="brand"><div class="logo">XO</div><div>SHAM <em>PLAY</em></div></div>
-    <div class="top-actions"><button class="lang" id="langBtn" type="button">EN</button><button class="icon-btn" id="accountBtn" type="button" aria-label="Account">♙</button></div>
-  </header>
-
-  <section class="hero">
-    <div class="hero-row"><div><h1 data-i18n="heroTitle">تحدّى الكمبيوتر!</h1><p data-i18n="heroSub">لعبة XO • مستوى سهل • بدون إنترنت</p></div><div class="hero-mark">X O</div></div>
-  </section>
-
-  <div class="section-title" data-i18n="chooseMode">اختر طريقة اللعب</div>
-  <section class="mode">
-    <div class="mode-main"><div class="mode-icon">✕</div><div><h2 data-i18n="freeTitle">اللعب المجاني</h2><p data-i18n="freeDesc">العب ضد الكمبيوتر بمستوى سهل<br>لا رسوم ولا Coins ولا نقاط</p></div></div>
-  </section>
-  <button class="btn green" id="startBtn" data-i18n="startGame">ابدأ اللعب المجاني</button>
-
-  <section class="mode" style="opacity:.8">
-    <div class="mode-main"><div class="mode-icon">♛</div><div><h2 data-i18n="paidTitle">اللعب المدفوع</h2><p data-i18n="paidDesc">سيتم تفعيله لاحقاً بعد إضافة طرق الدفع</p></div></div>
-    <span class="pill" data-i18n="soon">قريباً</span>
-  </section>
-  <button class="btn secondary disabled" disabled data-i18n="paidDisabled">اللعب المدفوع غير متاح حالياً</button>
-
-  <div class="stats">
-    <div class="stat"><b data-i18n="easyLevel">سهل</b><span data-i18n="computerLevel">مستوى الكمبيوتر</span></div>
-    <div class="stat"><b>15s</b><span data-i18n="turnTime">مؤقت الدور</span></div>
-    <div class="stat"><b data-i18n="offline">Offline</b><span data-i18n="worksOffline">يعمل دون إنترنت</span></div>
-  </div>
-
-  <section class="panel hidden" id="gamePanel">
-    <div class="panel-head"><h2 data-i18n="gameTitle">مباراة XO</h2><span class="pill" data-i18n="easy">مستوى سهل</span></div>
-    <div id="gameStatus" class="status" data-i18n="yourTurn">دورك الآن — اختر خانة</div>
-    <div class="turn-row"><span class="tiny" data-i18n="turnTimer">الوقت المتبقي لدورك</span><strong class="clock" id="clock">15s</strong></div>
-    <div class="players"><div class="player active" id="humanPlayer"><small data-i18n="you">أنت</small><b>X</b></div><div class="player" id="cpuPlayer"><small data-i18n="computer">الكمبيوتر</small><b>O</b></div></div>
-    <div class="board" id="board" aria-label="Tic Tac Toe board">
-      <button class="cell" data-i="0" aria-label="cell 1"></button><button class="cell" data-i="1" aria-label="cell 2"></button><button class="cell" data-i="2" aria-label="cell 3"></button>
-      <button class="cell" data-i="3" aria-label="cell 4"></button><button class="cell" data-i="4" aria-label="cell 5"></button><button class="cell" data-i="5" aria-label="cell 6"></button>
-      <button class="cell" data-i="6" aria-label="cell 7"></button><button class="cell" data-i="7" aria-label="cell 8"></button><button class="cell" data-i="8" aria-label="cell 9"></button>
-    </div>
-    <div class="actions"><button class="btn secondary" id="restartBtn" data-i18n="restart">إعادة المباراة</button><button class="btn secondary" id="homeBtn" data-i18n="backHome">العودة للرئيسية</button></div>
-    <p class="notice" data-i18n="gameNote">هذه مباراة محلية ضد الكمبيوتر. لا تمنح Coins أو نقاط خبرة أو ترتيباً.</p>
-  </section>
-
-  <section class="panel" id="accountPanel">
-    <div class="panel-head"><h2 data-i18n="accountTitle">حساب Sham Play</h2><span class="pill" data-i18n="optional">اختياري للعب المحلي</span></div>
-    <div id="signedIn" class="hidden">
-      <div class="status good" id="userStatus"></div>
-      <section class="panel" id="walletPanel" style="margin:12px 0 0;border-color:#967d4e">
-        <div class="panel-head"><h2 data-i18n="walletTitle">محفظة Sham Play</h2><span class="pill">USDT · TRC20</span></div>
-        <div class="status good"><span data-i18n="walletBalanceLabel">رصيدك</span> <strong id="walletBalance">0</strong> <span>Coins</span></div>
-        <p class="notice" data-i18n="walletRate">1 USDT = 1 Coin</p>
-        <label class="field-label" for="depositAddress" data-i18n="receiveAddress">عنوان الإيداع المشترك</label>
-        <input class="field" id="depositAddress" readonly value="" />
-        <button class="btn secondary" id="copyAddressBtn" type="button" data-i18n="copyAddress">نسخ العنوان</button>
-        <label class="field-label" for="depositTxid" data-i18n="txidLabel">رقم المعاملة TXID</label>
-        <input class="field" id="depositTxid" maxlength="64" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="64-character transaction ID" />
-        <button class="btn green" id="depositBtn" type="button" data-i18n="verifyDeposit" disabled>تحقق من الإيداع</button>
-        <div class="notice" id="depositStatus" role="status" aria-live="polite"></div>
-        <p class="notice" data-i18n="depositPolicy">كل TXID يمكن استخدامه مرة واحدة فقط على مستوى جميع الحسابات. أول مطالبة صحيحة تحصل على الرصيد.</p>
-        <p class="notice" data-i18n="withdrawSoon">السحب غير متاح بعد. سيبقى الرصيد تجريبياً إلى حين استكمال واختبار السحب.</p>
-      </section>
-      <button class="btn secondary" id="logoutBtn" data-i18n="logout">تسجيل الخروج</button>
-    </div>
-    <div id="authForms">
-      <label class="field-label" for="apiUrl" data-i18n="serverUrl">عنوان الخادم (Cloudflare Worker)</label>
-      <input class="field" id="apiUrl" placeholder="https://sham-play-api.example.workers.dev" autocomplete="url" />
-      <div class="form-grid"><label class="field-label" for="username" data-i18n="username">اسم المستخدم</label><input class="field" id="username" maxlength="24" autocomplete="username" /></div>
-      <div class="form-grid"><label class="field-label" for="password" data-i18n="password">كلمة المرور</label><input class="field" id="password" type="password" maxlength="128" autocomplete="current-password" /></div>
-      <div class="form-actions"><button class="btn green" id="loginBtn" data-i18n="login">دخول</button><button class="btn secondary" id="registerBtn" data-i18n="register">إنشاء حساب</button></div>
-      <div id="authStatus" class="notice" role="status" aria-live="polite"></div>
-    </div>
-    <p class="notice" data-i18n="accountNote">اللعب ضد الكمبيوتر يعمل دون إنشاء حساب. الحساب مطلوب لميزات الإنترنت والإدارة، ولا تحفظ كلمة المرور على الهاتف.</p>
-  </section>
-
-  <nav class="bottom"><button class="btn secondary" id="navHome" data-i18n="navHome">الرئيسية</button><button class="btn secondary" id="navGame" data-i18n="navGame">اللعب</button><button class="btn secondary" id="navAccount" data-i18n="navAccount">الحساب</button></nav>
-  <footer class="footer">SHAM PLAY · XO<br/><span data-i18n="footer">اللعب المجاني ضد الكمبيوتر — لا توجد Coins أو جوائز.</span></footer>
+<div class="top">
+  <div class="brand"><div class="logo">XO</div><div>SHAM <em>PLAY</em></div></div>
+  <div class="top-actions"><button class="support" id="supportBtn" type="button" data-i18n="support">الدعم</button><button class="lang" id="langBtn" type="button">EN</button><button class="icon-btn" id="accountBtn" type="button" aria-label="Account">♙</button></div>
 </div>
+<div class="wrap">
+  <main class="page" id="page-home">
+    <section class="hero"><div class="hero-row"><div><h1 data-i18n="heroTitle">تحدّى الكمبيوتر!</h1><p data-i18n="heroSub">خمسة متتالية • 15×15 • خمسة للفوز</p></div><div class="hero-mark">✕ ○</div></div></section>
+    <div class="section-title" data-i18n="chooseMode">اختر اللعبة</div>
+    <section class="mode"><div class="mode-main"><div class="mode-icon">✕</div><div><h2 data-i18n="freeTitle">اللعب المجاني</h2><p data-i18n="freeDesc">العب ضد الكمبيوتر بمستوى سهل<br>5 رموز متصلة للفوز</p></div></div></section>
+    <button class="btn green" id="startBtn" data-i18n="startGame">ابدأ اللعب</button>
+    <section class="mode" style="opacity:.8"><div class="mode-main"><div class="mode-icon">♛</div><div><h2 data-i18n="paidTitle">اللعب المدفوع</h2><p data-i18n="paidDesc">غير متاح حتى اعتماد الدفع واختباره</p></div></div><span class="pill" data-i18n="soon">قريباً</span></section>
+    <button class="btn secondary disabled" disabled data-i18n="paidDisabled">اللعب المدفوع غير متاح حالياً</button>
+    <div class="stats"><div class="stat"><b data-i18n="easyLevel">سهل</b><span data-i18n="computerLevel">مستوى الكمبيوتر</span></div><div class="stat"><b>15s</b><span data-i18n="turnTime">مؤقت الدور</span></div><div class="stat"><b>15×15</b><span data-i18n="boardSize">حجم اللوحة</span></div></div>
+    <footer class="footer">SHAM PLAY · FIVE IN A ROW<br/><span data-i18n="footer">اللعب المجاني ضد الكمبيوتر — لا توجد Coins أو جوائز.</span></footer>
+  </main>
+
+  <main class="page hidden" id="page-game">
+    <h1 class="page-title" data-i18n="gameTitle">خمسة متتالية</h1>
+    <section class="panel">
+      <div class="panel-head"><h2 data-i18n="gameTitle">خمسة متتالية</h2><span class="pill" data-i18n="easy">مستوى سهل</span></div>
+      <div id="gameStatus" class="status" data-i18n="yourTurn">دورك الآن — ضع X</div>
+      <div class="turn-row"><span class="tiny" data-i18n="turnTimer">الوقت المتبقي لدورك</span><strong class="clock" id="clock">15s</strong></div>
+      <div class="players"><div class="player active" id="humanPlayer"><small data-i18n="you">أنت</small><b>X</b></div><div class="player" id="cpuPlayer"><small data-i18n="computer">الكمبيوتر</small><b>O</b></div></div>
+      <div class="board-wrap"><div class="board" id="board" aria-label="Five in a row board"></div></div>
+      <div class="actions"><button class="btn secondary" id="restartBtn" data-i18n="restart">إعادة المباراة</button><button class="btn secondary" id="homeBtn" data-i18n="backHome">الرئيسية</button></div>
+      <p class="notice" data-i18n="gameNote">الفوز بتحقيق خمسة رموز متصلة أفقياً أو عمودياً أو قطرياً. مباراة مجانية محلية، بلا رصيد أو جوائز.</p>
+    </section>
+  </main>
+
+  <main class="page hidden" id="page-recharge">
+    <h1 class="page-title" data-i18n="rechargeTitle">شحن الرصيد</h1>
+    <section class="panel">
+      <div class="panel-head"><h2 data-i18n="walletTitle">محفظة Sham Play</h2><span class="pill" data-i18n="testMode">وضع تجريبي</span></div>
+      <div class="balance"><strong id="rechargeBalance">—</strong><span data-i18n="coinsBalance">رصيد Coins</span></div>
+      <div class="status good" id="testPaymentStatus" style="margin-top:10px" data-i18n="testModeDesc">لن يتم سحب أي أموال. هذه إضافة رصيد تجريبي للاختبار فقط.</div>
+      <button class="btn green" id="testCreditBtn" disabled data-i18n="testCredit">إضافة 20 Coins تجريبية</button>
+      <p class="notice warning" data-i18n="realPaymentOff">الدفع الحقيقي متوقف. لا ترسل USDT أو أي أموال إلى عنوان شخصي. سنربط لاحقاً مزوّد دفع مرخّصاً يدعم بلد التشغيل.</p>
+      <div id="rechargeStatus" class="notice" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <main class="page hidden" id="page-withdraw">
+    <h1 class="page-title" data-i18n="withdrawTitle">سحب الرصيد</h1>
+    <section class="panel">
+      <div class="panel-head"><h2 data-i18n="walletTitle">محفظة Sham Play</h2><span class="pill" data-i18n="testMode">وضع تجريبي</span></div>
+      <div class="balance"><strong id="withdrawBalance">—</strong><span data-i18n="coinsBalance">رصيد Coins</span></div>
+      <label class="field-label" for="withdrawAmount" data-i18n="withdrawAmount">عدد Coins للسحب</label>
+      <input class="field" id="withdrawAmount" type="number" min="10" max="1000000" step="1" inputmode="numeric" placeholder="10" />
+      <p class="notice" data-i18n="minWithdraw">الحد الأدنى للسحب: 10 Coins.</p>
+      <label class="field-label" for="withdrawDestination" data-i18n="testDestination">وجهة تجريبية (لا تضع عنوان محفظة حقيقية)</label>
+      <input class="field" id="withdrawDestination" maxlength="80" autocomplete="off" placeholder="TEST-DESTINATION-001" />
+      <button class="btn green" id="withdrawBtn" disabled data-i18n="submitWithdraw">إرسال طلب سحب تجريبي</button>
+      <div class="notice warning" data-i18n="withdrawSimulation">سيُسجّل الطلب بحالة تجريبية فقط، ولن يتم إرسال أي تحويل مالي.</div>
+      <div id="withdrawStatus" class="notice" role="status" aria-live="polite"></div>
+    </section>
+    <section class="panel"><div class="panel-head"><h2 data-i18n="withdrawHistory">طلبات السحب الأخيرة</h2><button class="btn secondary" id="refreshWithdrawals" style="width:auto;margin:0;padding:8px 10px" data-i18n="refresh">تحديث</button></div><div id="withdrawHistory" class="notice" data-i18n="historyEmpty">لا توجد طلبات بعد.</div></section>
+  </main>
+
+  <main class="page hidden" id="page-account">
+    <h1 class="page-title" data-i18n="accountTitle">حساب Sham Play</h1>
+    <section class="panel">
+      <div id="signedIn" class="hidden"><div class="status good" id="userStatus"></div><div class="balance" style="margin-top:10px"><strong id="accountBalance">—</strong><span data-i18n="coinsBalance">رصيد Coins</span></div><button class="btn secondary" id="logoutBtn" data-i18n="logout">تسجيل الخروج</button></div>
+      <div id="authForms">
+        <label class="field-label" for="apiUrl" data-i18n="serverUrl">عنوان الخادم</label><input class="field" id="apiUrl" placeholder="https://sham-play-api.example.workers.dev" autocomplete="url" />
+        <div class="form-grid"><label class="field-label" for="username" data-i18n="username">اسم المستخدم</label><input class="field" id="username" maxlength="24" autocomplete="username" /></div>
+        <div class="form-grid"><label class="field-label" for="password" data-i18n="password">كلمة المرور</label><input class="field" id="password" type="password" maxlength="128" autocomplete="current-password" /></div>
+        <div class="form-actions"><button class="btn green" id="loginBtn" data-i18n="login">دخول</button><button class="btn secondary" id="registerBtn" data-i18n="register">إنشاء حساب</button></div>
+        <div id="authStatus" class="notice" role="status" aria-live="polite"></div>
+      </div>
+      <p class="notice" data-i18n="accountNote">أنشئ حساباً لاستخدام المحفظة التجريبية وميزات الإنترنت.</p>
+    </section>
+  </main>
+</div>
+
+<nav class="bottom">
+  <button class="btn secondary active" id="navHome" data-page="home"><span class="nav-ico">⌂</span><span data-i18n="navHome">الرئيسية</span></button>
+  <button class="btn secondary" id="navGame" data-page="game"><span class="nav-ico">✕</span><span data-i18n="navGame">اللعب</span></button>
+  <button class="btn secondary" id="navRecharge" data-page="recharge"><span class="nav-ico">＋</span><span data-i18n="navRecharge">شحن</span></button>
+  <button class="btn secondary" id="navWithdraw" data-page="withdraw"><span class="nav-ico">⇧</span><span data-i18n="navWithdraw">سحب</span></button>
+  <button class="btn secondary" id="navAccount" data-page="account"><span class="nav-ico">♙</span><span data-i18n="navAccount">حسابي</span></button>
+</nav>
+
 <script>
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const cells = [...document.querySelectorAll('.cell')];
+  const BOARD_SIZE = 15;
+  const WIN_LENGTH = 5;
+  const cells = [];
   const translations = {
-    ar:{heroTitle:'تحدّى الكمبيوتر!',heroSub:'لعبة XO • مستوى سهل • بدون إنترنت',chooseMode:'اختر طريقة اللعب',freeTitle:'اللعب المجاني',freeDesc:'العب ضد الكمبيوتر بمستوى سهل<br>لا رسوم ولا Coins ولا نقاط',startGame:'ابدأ اللعب المجاني',paidTitle:'اللعب المدفوع',paidDesc:'سيتم تفعيله لاحقاً بعد إضافة طرق الدفع',soon:'قريباً',paidDisabled:'اللعب المدفوع غير متاح حالياً',easyLevel:'سهل',computerLevel:'مستوى الكمبيوتر',turnTime:'مؤقت الدور',offline:'Offline',worksOffline:'يعمل دون إنترنت',gameTitle:'مباراة XO',easy:'مستوى سهل',yourTurn:'دورك الآن — اختر خانة',turnTimer:'الوقت المتبقي لدورك',you:'أنت',computer:'الكمبيوتر',restart:'إعادة المباراة',backHome:'العودة للرئيسية',gameNote:'هذه مباراة محلية ضد الكمبيوتر. لا تمنح Coins أو نقاط خبرة أو ترتيباً.',accountTitle:'حساب Sham Play',optional:'اختياري للعب المحلي',logout:'تسجيل الخروج',serverUrl:'عنوان الخادم (Cloudflare Worker)',username:'اسم المستخدم',password:'كلمة المرور',login:'دخول',register:'إنشاء حساب',accountNote:'اللعب ضد الكمبيوتر يعمل دون إنشاء حساب. الحساب مطلوب لميزات الإنترنت والإدارة، ولا تحفظ كلمة المرور على الهاتف.',navHome:'الرئيسية',navGame:'اللعب',navAccount:'الحساب',footer:'اللعب المجاني ضد الكمبيوتر — لا توجد Coins أو جوائز.',yourWin:'أحسنت! لقد فزت.',cpuWin:'فاز الكمبيوتر. حاول مرة أخرى!',draw:'تعادل!',timeUp:'انتهى الوقت! فاز الكمبيوتر.',thinking:'الكمبيوتر يفكر...',apiMissing:'أدخل رابط الخادم أولاً.',fieldsMissing:'أدخل اسم المستخدم وكلمة المرور.',loginOk:'تم تسجيل الدخول بنجاح.',registerOk:'تم إنشاء الحساب وتسجيل الدخول.',loggedOut:'تم تسجيل الخروج.',serverErr:'تعذّر الاتصال بالخادم. تحقق من الرابط والإنترنت.',badCredentials:'تعذّر تسجيل الدخول. تحقق من البيانات.',registered:'تم إنشاء الحساب.',account:'مرحباً',computerTurn:'دور الكمبيوتر',walletTitle:'محفظة Sham Play',walletBalanceLabel:'رصيدك',walletRate:'سعر التحويل: 1 USDT = 1 Coin',receiveAddress:'عنوان الإيداع المشترك',copyAddress:'نسخ العنوان',txidLabel:'رقم المعاملة TXID',verifyDeposit:'تحقق من الإيداع وإضافة الرصيد',depositPolicy:'كل TXID يمكن استخدامه مرة واحدة فقط على مستوى جميع الحسابات. أول مطالبة صحيحة تحصل على الرصيد.',withdrawSoon:'السحب غير متاح بعد. سيبقى الرصيد تجريبياً إلى حين استكمال واختبار السحب.',walletLoading:'جارٍ تحميل المحفظة...',walletDisabled:'الإيداع مغلق حالياً أثناء الاختبار. لا ترسل أموالاً إلى العنوان قبل تفعيل الإيداع.',depositEnterTxid:'أدخل رقم المعاملة المكوّن من 64 رمزاً.',depositChecking:'جارٍ التحقق من المعاملة على شبكة TRON...',depositSuccess:'تم تأكيد الإيداع وإضافة {amount} Coin. رصيدك الجديد: {balance} Coin.',txUsed:'تم استخدام رقم المعاملة هذا من قبل.',txPending:'لم يظهر إيصال نهائي مؤكد بعد. انتظر قليلاً ثم حاول مجدداً.',txInvalid:'المعاملة غير مطابقة: تحقق من الشبكة والمبلغ وعنوان المستلم.',txFailed:'فشل تنفيذ المعاملة على الشبكة.',tronBusy:'خدمة TRON مشغولة حالياً. حاول لاحقاً.',paymentConfig:'إعدادات الدفع غير مكتملة على الخادم.',copyFailed:'تعذر النسخ تلقائياً. اضغط مطولاً على العنوان لنسخه.'} ,
-    en:{heroTitle:'Challenge the computer!',heroSub:'Tic-tac-toe • Easy level • Offline',chooseMode:'Choose a game mode',freeTitle:'Free play',freeDesc:'Play against the computer on easy level<br>No fees, Coins or points',startGame:'Start free game',paidTitle:'Paid play',paidDesc:'Will be enabled after payment methods are added',soon:'Coming soon',paidDisabled:'Paid play is currently unavailable',easyLevel:'Easy',computerLevel:'Computer level',turnTime:'Turn timer',offline:'Offline',worksOffline:'Works without internet',gameTitle:'XO Match',easy:'Easy level',yourTurn:'Your turn — choose a square',turnTimer:'Time left for your turn',you:'You',computer:'Computer',restart:'Play again',backHome:'Back to home',gameNote:'This is a local match against the computer. No Coins, XP or ranking are awarded.',accountTitle:'Sham Play account',optional:'Optional for local play',logout:'Log out',serverUrl:'Server URL (Cloudflare Worker)',username:'Username',password:'Password',login:'Log in',register:'Create account',accountNote:'You can play against the computer without an account. An account is needed for online features and administration. Your password is not saved on this phone.',navHome:'Home',navGame:'Play',navAccount:'Account',footer:'Free play against the computer — no Coins or prizes.',yourWin:'Great! You won.',cpuWin:'The computer won. Try again!',draw:'It is a draw!',timeUp:'Time is up! The computer wins.',thinking:'Computer is thinking...',apiMissing:'Enter the server URL first.',fieldsMissing:'Enter a username and password.',loginOk:'You are signed in.',registerOk:'Account created and signed in.',loggedOut:'You have logged out.',serverErr:'Could not connect to the server. Check the URL and internet.',badCredentials:'Login failed. Check your details.',registered:'Account created.',account:'Welcome',computerTurn:'Computer turn',walletTitle:'Sham Play wallet',walletBalanceLabel:'Your balance',walletRate:'Conversion rate: 1 USDT = 1 Coin',receiveAddress:'Shared deposit address',copyAddress:'Copy address',txidLabel:'Transaction ID (TXID)',verifyDeposit:'Verify deposit and credit balance',depositPolicy:'Each TXID can be used only once across all accounts. The first valid claim receives the credit.',withdrawSoon:'Withdrawals are not available yet. The balance remains experimental until withdrawals are completed and tested.',walletLoading:'Loading wallet...',walletDisabled:'Deposits are disabled during testing. Do not send funds to this address until deposits are enabled.',depositEnterTxid:'Enter a 64-character transaction ID.',depositChecking:'Checking the transaction on the TRON network...',depositSuccess:'Deposit confirmed: {amount} Coin added. New balance: {balance} Coin.',txUsed:'This transaction ID has already been used.',txPending:'No final confirmed receipt is available yet. Wait and try again.',txInvalid:'Transaction does not match: check network, token, and recipient address.',txFailed:'The transaction execution failed on the network.',tronBusy:'TRON service is busy. Please try later.',paymentConfig:'Payment configuration is incomplete on the server.',copyFailed:'Could not copy automatically. Long-press the address to copy it.'}
+    ar:{support:'الدعم',heroTitle:'تحدّى الكمبيوتر!',heroSub:'خمسة متتالية • 15×15 • خمسة للفوز',chooseMode:'اختر اللعبة',freeTitle:'اللعب المجاني',freeDesc:'العب ضد الكمبيوتر بمستوى سهل — 5 رموز متصلة للفوز',startGame:'ابدأ اللعب',paidTitle:'اللعب المدفوع',paidDesc:'غير متاح حتى اعتماد الدفع واختباره',soon:'قريباً',paidDisabled:'اللعب المدفوع غير متاح حالياً',easyLevel:'سهل',computerLevel:'مستوى الكمبيوتر',turnTime:'مؤقت الدور',boardSize:'حجم اللوحة',gameTitle:'خمسة متتالية',easy:'مستوى سهل',yourTurn:'دورك الآن — ضع X',turnTimer:'الوقت المتبقي لدورك',you:'أنت',computer:'الكمبيوتر',restart:'إعادة المباراة',backHome:'الرئيسية',gameNote:'الفوز بتحقيق خمسة رموز متصلة أفقياً أو عمودياً أو قطرياً. مباراة مجانية محلية، بلا رصيد أو جوائز.',rechargeTitle:'شحن الرصيد',withdrawTitle:'سحب الرصيد',walletTitle:'محفظة Sham Play',testMode:'وضع تجريبي',coinsBalance:'رصيد Coins',testModeDesc:'لن يتم سحب أي أموال. هذه إضافة رصيد تجريبي للاختبار فقط.' ,testCreditUsed:'لقد استخدمت رصيد الاختبار المخصص لهذا الحساب.',testCredit:'إضافة 20 Coins تجريبية مرة واحدة',realPaymentOff:'الدفع الحقيقي متوقف. لا ترسل USDT أو أي أموال إلى عنوان شخصي. سنربط لاحقاً مزوّد دفع مرخّصاً يدعم بلد التشغيل.',withdrawAmount:'عدد Coins للسحب',minWithdraw:'الحد الأدنى للسحب: 10 Coins.',testDestination:'وجهة تجريبية (لا تضع عنوان محفظة حقيقية)',submitWithdraw:'إرسال طلب سحب تجريبي',withdrawSimulation:'سيُسجّل الطلب بحالة تجريبية فقط، ولن يتم إرسال أي تحويل مالي.',withdrawHistory:'طلبات السحب الأخيرة',refresh:'تحديث',historyEmpty:'لا توجد طلبات بعد.',accountTitle:'حساب Sham Play',serverUrl:'عنوان الخادم (Cloudflare Worker)',username:'اسم المستخدم',password:'كلمة المرور',login:'دخول',register:'إنشاء حساب',logout:'تسجيل الخروج',accountNote:'أنشئ حساباً لاستخدام المحفظة التجريبية وميزات الإنترنت.',navHome:'الرئيسية',navGame:'اللعب',navRecharge:'شحن',navWithdraw:'سحب',navAccount:'حسابي',footer:'اللعب المجاني ضد الكمبيوتر — لا توجد Coins أو جوائز.',yourWin:'أحسنت! حققت خمسة متتالية.',cpuWin:'فاز الكمبيوتر. حاول مجدداً!',draw:'تعادل! امتلأت اللوحة.',timeUp:'انتهى الوقت! فاز الكمبيوتر.',thinking:'الكمبيوتر يفكر...',apiMissing:'أدخل رابط الخادم أولاً.',fieldsMissing:'أدخل اسم المستخدم وكلمة المرور.',loginOk:'تم تسجيل الدخول بنجاح.',registerOk:'تم إنشاء الحساب وتسجيل الدخول.',loggedOut:'تم تسجيل الخروج.',serverErr:'تعذّر الاتصال بالخادم. تحقق من الرابط والإنترنت.',badCredentials:'تعذّر تسجيل الدخول. تحقق من البيانات.',account:'مرحباً',walletLoading:'جارٍ تحميل المحفظة...',walletDisabled:'وضع الاختبار غير متاح حالياً على الخادم.',testCreditSuccess:'تمت إضافة {amount} Coins تجريبية. الرصيد الآن {balance}.',testCreditError:'تعذرت إضافة الرصيد التجريبي. ربما استخدمت الرصيد لمرة واحدة بالفعل.',withdrawSuccess:'تم تسجيل طلب سحب تجريبي رقم {id}. لم يتم إرسال أموال.',withdrawBadAmount:'أدخل 10 Coins على الأقل.',withdrawBadDestination:'في الاختبار، يجب أن تبدأ الوجهة بـ TEST-.',withdrawNoFunds:'رصيدك غير كافٍ.',withdrawUnavailable:'طلبات السحب التجريبية غير مفعلة على الخادم.',testDisabled:'الخادم ليس في وضع الاختبار. لم يتم تنفيذ أي حركة مالية.',withdrawRequestError:'تعذر تسجيل طلب السحب.',historyEmpty:'لا توجد طلبات بعد.',testCreditUnavailable:'الرصيد التجريبي غير متاح على هذا الخادم.',historyStatus:'طلب #{id} · {amount} Coins · {status} · {date}',accountRequired:'سجّل الدخول أولاً لاستخدام المحفظة.'},
+    en:{support:'Support',heroTitle:'Challenge the computer!',heroSub:'Five in a row • 15×15 • five to win',chooseMode:'Choose a game',freeTitle:'Free play',freeDesc:'Play the computer on easy level — connect 5 marks to win',startGame:'Start playing',paidTitle:'Paid play',paidDesc:'Unavailable until payments are approved and tested',soon:'Coming soon',paidDisabled:'Paid play is currently unavailable',easyLevel:'Easy',computerLevel:'Computer level',turnTime:'Turn timer',boardSize:'Board size',gameTitle:'Five in a row',easy:'Easy level',yourTurn:'Your turn — place X',turnTimer:'Time left for your turn',you:'You',computer:'Computer',restart:'Restart match',backHome:'Home',gameNote:'Win by connecting five marks horizontally, vertically or diagonally. Free local game; no balance or prizes.',rechargeTitle:'Recharge balance',withdrawTitle:'Withdraw balance',walletTitle:'Sham Play wallet',testMode:'Test mode',coinsBalance:'Coin balance',testModeDesc:'No money will be charged. This is a test-only credit simulation.',testCreditUsed:'The one-time test credit for this account has already been used.',testCredit:'Add 20 test Coins once',realPaymentOff:'Real payments are disabled. Do not send USDT or money to a personal address. A licensed provider for the operating country must be integrated later.',withdrawAmount:'Coins to withdraw',minWithdraw:'Minimum withdrawal: 10 Coins.',testDestination:'Test destination (do not enter a real wallet)',submitWithdraw:'Submit test withdrawal',withdrawSimulation:'This request will be recorded as a simulation only. No money will be transferred.',withdrawHistory:'Recent withdrawal requests',refresh:'Refresh',historyEmpty:'No requests yet.',accountTitle:'Sham Play account',serverUrl:'Server URL (Cloudflare Worker)',username:'Username',password:'Password',login:'Log in',register:'Create account',logout:'Log out',accountNote:'Create an account to use the test wallet and online features.',navHome:'Home',navGame:'Play',navRecharge:'Recharge',navWithdraw:'Withdraw',navAccount:'Account',footer:'Free play against the computer — no Coins or prizes.',yourWin:'Great! Five in a row — you won.',cpuWin:'The computer won. Try again!',draw:'Draw! Board is full.',timeUp:'Time is up! The computer wins.',thinking:'Computer is thinking...',apiMissing:'Enter the server URL first.',fieldsMissing:'Enter a username and password.',loginOk:'You are signed in.',registerOk:'Account created and signed in.',loggedOut:'You have logged out.',serverErr:'Could not connect to the server. Check the URL and internet.',badCredentials:'Login failed. Check your details.',account:'Welcome',walletLoading:'Loading wallet...',walletDisabled:'Test mode is unavailable on the server.',testCreditSuccess:'Added {amount} test Coins. New balance: {balance}.',testCreditError:'Could not add test credit. The one-time test credit may already have been used.',withdrawSuccess:'Test withdrawal request #{id} created. No money was sent.',withdrawBadAmount:'Enter at least 10 Coins.',withdrawBadDestination:'In test mode, destination must start with TEST-.',withdrawNoFunds:'Insufficient balance.',withdrawUnavailable:'Test withdrawals are not enabled on the server.',testDisabled:'Server is not in test mode. No financial action was performed.',withdrawRequestError:'Could not create withdrawal request.',historyEmpty:'No requests yet.',testCreditUnavailable:'Test credits are not available on this server.',historyStatus:'Request #{id} · {amount} Coins · {status} · {date}',accountRequired:'Sign in first to use the wallet.'}
   };
   let lang = localStorage.getItem('sham_lang') || 'ar';
-  let board = Array(9).fill('');
-  let finished = false;
-  let current = 'X';
-  let timer = null;
-  let cpuTimeout = null;
-  let remaining = 15;
+  let board = Array(BOARD_SIZE * BOARD_SIZE).fill('');
+  let finished = false, current = 'X', timer = null, cpuTimeout = null, remaining = 15, gameStarted = false;
   let sessionToken = localStorage.getItem('sham_token') || '';
   let usernameSignedIn = localStorage.getItem('sham_username') || '';
+  let paymentsMode = 'disabled';
+  let walletBalance = '0';
 
   function t(key){ return (translations[lang] && translations[lang][key]) || translations.en[key] || key; }
   function applyLanguage(){
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    document.querySelectorAll('[data-i18n]').forEach(el => { const val = t(el.dataset.i18n); el.innerHTML = val; });
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     $('langBtn').textContent = lang === 'ar' ? 'EN' : 'عربي';
     cells.forEach((c,i)=>c.setAttribute('aria-label',`${lang==='ar'?'الخانة':'Cell'} ${i+1}`));
   }
-  function showStatus(message, kind=''){ $('gameStatus').textContent=message; $('gameStatus').className='status '+kind; }
   function stopTimer(){ if(timer){clearInterval(timer);timer=null;} if(cpuTimeout){clearTimeout(cpuTimeout);cpuTimeout=null;} }
+  function showStatus(message, kind=''){ $('gameStatus').textContent=message; $('gameStatus').className='status '+kind; }
   function setClock(){ $('clock').textContent = `${remaining}s`; }
   function startTimer(){
     stopTimer(); remaining=15; setClock();
     timer=setInterval(()=>{ remaining-=1; setClock(); if(remaining<=0){stopTimer(); if(!finished && current==='X'){finished=true;showStatus(t('timeUp'),'bad');refreshBoard();$('clock').textContent='0s';}}},1000);
   }
-  function getWinner(b){
-    const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-    for(const [a,c,d] of lines) if(b[a] && b[a]===b[c] && b[c]===b[d]) return b[a];
-    return '';
+  function hasFive(b,index,mark){
+    const row=Math.floor(index/BOARD_SIZE), col=index%BOARD_SIZE;
+    const directions=[[0,1],[1,0],[1,1],[1,-1]];
+    for(const [dr,dc] of directions){
+      let count=1;
+      for(const sign of [-1,1]){
+        let r=row+dr*sign,c=col+dc*sign;
+        while(r>=0&&r<BOARD_SIZE&&c>=0&&c<BOARD_SIZE&&b[r*BOARD_SIZE+c]===mark){count++;r+=dr*sign;c+=dc*sign;}
+      }
+      if(count>=WIN_LENGTH)return true;
+    }
+    return false;
+  }
+  function buildBoard(){
+    const root=$('board');root.replaceChildren();cells.length=0;
+    for(let i=0;i<BOARD_SIZE*BOARD_SIZE;i++){
+      const button=document.createElement('button');button.type='button';button.className='cell';button.dataset.i=String(i);button.addEventListener('click',()=>humanMove(i));root.appendChild(button);cells.push(button);
+    }
   }
   function refreshBoard(){
     cells.forEach((cell,i)=>{cell.textContent=board[i];cell.classList.toggle('o',board[i]==='O');cell.disabled=finished || current!=='X' || !!board[i];});
-    $('humanPlayer').classList.toggle('active',!finished && current==='X');
-    $('cpuPlayer').classList.toggle('active',!finished && current==='O');
+    $('humanPlayer').classList.toggle('active',!finished&&current==='X');$('cpuPlayer').classList.toggle('active',!finished&&current==='O');
   }
-  function endGame(){
-    const winner=getWinner(board);
-    if(winner==='X'){finished=true;stopTimer();showStatus(t('yourWin'),'good');}
-    else if(winner==='O'){finished=true;stopTimer();showStatus(t('cpuWin'),'bad');}
-    else if(board.every(Boolean)){finished=true;stopTimer();showStatus(t('draw'),'good');}
-    refreshBoard();return finished;
+  function endGame(lastIndex){
+    if(lastIndex>=0&&hasFive(board,lastIndex,board[lastIndex])){
+      const winner=board[lastIndex];finished=true;stopTimer();showStatus(winner==='X'?t('yourWin'):t('cpuWin'),winner==='X'?'good':'bad');refreshBoard();return true;
+    }
+    if(board.every(Boolean)){finished=true;stopTimer();showStatus(t('draw'),'good');refreshBoard();return true;}
+    refreshBoard();return false;
   }
   function chooseEasyMove(){
-    const available=board.map((v,i)=>v? -1:i).filter(i=>i>=0);
+    const available=[];for(let i=0;i<board.length;i++)if(!board[i])available.push(i);
     if(!available.length)return -1;
-    // Intentionally simple: random legal move, with a slight preference for the centre.
-    if(board[4]==='' && Math.random()<0.25)return 4;
+    if(board.every(v=>!v))return Math.floor(BOARD_SIZE/2)*BOARD_SIZE+Math.floor(BOARD_SIZE/2);
+    // Easy opponent: mostly random legal moves, sometimes near an existing mark.
+    if(Math.random()<0.45){
+      const occupied=[];for(let i=0;i<board.length;i++)if(board[i])occupied.push(i);
+      for(let tries=0;tries<30;tries++){
+        const base=occupied[Math.floor(Math.random()*occupied.length)];const r=Math.floor(base/BOARD_SIZE)+(Math.floor(Math.random()*5)-2);const c=base%BOARD_SIZE+(Math.floor(Math.random()*5)-2);
+        if(r>=0&&r<BOARD_SIZE&&c>=0&&c<BOARD_SIZE&&!board[r*BOARD_SIZE+c])return r*BOARD_SIZE+c;
+      }
+    }
     return available[Math.floor(Math.random()*available.length)];
   }
   function cpuMove(){
-    if(finished || current!=='O')return;
-    const idx=chooseEasyMove(); if(idx<0)return;
-    board[idx]='O'; current='X'; refreshBoard();
-    if(!endGame()){showStatus(t('yourTurn'));startTimer();}
+    if(finished||current!=='O')return;const idx=chooseEasyMove();if(idx<0)return;
+    board[idx]='O';current='X';if(endGame(idx))return;showStatus(t('yourTurn'));startTimer();
   }
   function humanMove(index){
-    if(finished || current!=='X' || board[index])return;
-    stopTimer();board[index]='X';current='O';refreshBoard();
-    if(endGame())return;
-    showStatus(t('thinking'));cpuTimeout=setTimeout(()=>{cpuTimeout=null;cpuMove();},450);
+    if(finished||current!=='X'||board[index])return;stopTimer();board[index]='X';current='O';if(endGame(index))return;
+    showStatus(t('thinking'));cpuTimeout=setTimeout(()=>{cpuTimeout=null;cpuMove();},420);
   }
-  function newGame(){
-    stopTimer();board=Array(9).fill('');finished=false;current='X';showStatus(t('yourTurn'));refreshBoard();startTimer();
+  function newGame(){stopTimer();board=Array(BOARD_SIZE*BOARD_SIZE).fill('');finished=false;current='X';gameStarted=true;showStatus(t('yourTurn'));refreshBoard();startTimer();}
+  function showPage(name){
+    stopTimer();document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));$('page-'+name).classList.remove('hidden');
+    document.querySelectorAll('.bottom button').forEach(b=>b.classList.toggle('active',b.dataset.page===name));
+    if(name==='game'){if(!gameStarted)newGame();else if(!finished&&current==='X')startTimer();}
+    if(name==='recharge'||name==='withdraw'||name==='account'){
+      if(!sessionToken||!usernameSignedIn){if(name!=='account'){$('authStatus').textContent=t('accountRequired');showPage('account');return;}}
+      else loadWallet();
+    }
+    window.scrollTo(0,0);
   }
-  function showGame(){ $('gamePanel').classList.remove('hidden');$('gamePanel').scrollIntoView({behavior:'smooth',block:'start'});newGame(); }
-  function scrollTo(id){$(id).scrollIntoView({behavior:'smooth',block:'start'});}
-  cells.forEach(cell=>cell.addEventListener('click',()=>humanMove(Number(cell.dataset.i))));
-  $('startBtn').addEventListener('click',showGame);
-  $('restartBtn').addEventListener('click',newGame);
-  $('homeBtn').addEventListener('click',()=>{stopTimer();$('gamePanel').classList.add('hidden');scrollTo('startBtn');});
-  $('navHome').addEventListener('click',()=>scrollTo('startBtn'));
-  $('navGame').addEventListener('click',showGame);
-  $('navAccount').addEventListener('click',()=>scrollTo('accountPanel'));
-  $('accountBtn').addEventListener('click',()=>scrollTo('accountPanel'));
-  $('langBtn').addEventListener('click',()=>{lang=lang==='ar'?'en':'ar';localStorage.setItem('sham_lang',lang);applyLanguage();});
 
+  // API and wallet
   const apiUrlInput=$('apiUrl');apiUrlInput.value=localStorage.getItem('sham_api_url')||'';
   apiUrlInput.addEventListener('change',()=>localStorage.setItem('sham_api_url',apiUrlInput.value.trim().replace(/\/$/,'')));
   function baseUrl(){const v=apiUrlInput.value.trim().replace(/\/$/,'');if(v)localStorage.setItem('sham_api_url',v);return v;}
   async function api(path,body,token=''){
-    const base=baseUrl();if(!base)throw new Error('api-missing');
-    const headers={'Content-Type':'application/json'};if(token)headers.Authorization=`Bearer ${token}`;
-    const response=await fetch(base+path,{method:'POST',headers,body:JSON.stringify(body||{})});
-    let data={};try{data=await response.json();}catch(_e){}
+    const base=baseUrl();if(!base)throw new Error('api-missing');const headers={'Content-Type':'application/json'};if(token)headers.Authorization=`Bearer ${token}`;
+    const response=await fetch(base+path,{method:'POST',headers,body:JSON.stringify(body||{})});let data={};try{data=await response.json();}catch(_e){}
     if(!response.ok)throw new Error(data.error||'server-error');return data;
   }
   async function apiGet(path,token=''){
-    const base=baseUrl();if(!base)throw new Error('api-missing');
-    const headers={};if(token)headers.Authorization=`Bearer ${token}`;
-    const response=await fetch(base+path,{method:'GET',headers});
-    let data={};try{data=await response.json();}catch(_e){}
+    const base=baseUrl();if(!base)throw new Error('api-missing');const headers={};if(token)headers.Authorization=`Bearer ${token}`;
+    const response=await fetch(base+path,{method:'GET',headers});let data={};try{data=await response.json();}catch(_e){}
     if(!response.ok)throw new Error(data.error||'server-error');return data;
   }
+  function updateBalances(value){walletBalance=String(value||'0');['rechargeBalance','withdrawBalance','accountBalance'].forEach(id=>{if($(id))$(id).textContent=walletBalance;});}
   function accountRender(){
-    if(sessionToken && usernameSignedIn){$('signedIn').classList.remove('hidden');$('authForms').classList.add('hidden');$('userStatus').textContent=`${t('account')}: ${usernameSignedIn}`;loadWallet();}
-    else{$('signedIn').classList.add('hidden');$('authForms').classList.remove('hidden');}
+    if(sessionToken&&usernameSignedIn){$('signedIn').classList.remove('hidden');$('authForms').classList.add('hidden');$('userStatus').textContent=`${t('account')}: ${usernameSignedIn}`;loadWallet();}
+    else{$('signedIn').classList.add('hidden');$('authForms').classList.remove('hidden');updateBalances('0');}
   }
-  async function loadWallet(preserveStatus=false){
-    if(!preserveStatus)$('depositStatus').textContent=t('walletLoading');
+  async function loadWallet(){
     try{
-      const data=await apiGet('/api/wallet',sessionToken);const wallet=data.wallet||{};
-      $('walletBalance').textContent=wallet.balanceCoins||'0';$('depositAddress').value=wallet.depositAddress||'';
-      $('depositBtn').disabled=!wallet.paymentsEnabled;
-      if(!wallet.paymentsEnabled)$('depositStatus').textContent=t('walletDisabled');
-    }catch(error){$('depositStatus').textContent=error.message==='unauthorized'?t('loggedOut'):t('serverErr');}
+      const data=await apiGet('/api/wallet',sessionToken);const wallet=data.wallet||{};paymentsMode=wallet.paymentsMode||'disabled';updateBalances(wallet.balanceCoins||'0');
+      const testEnabled=paymentsMode==='test';$('testCreditBtn').disabled=!testEnabled||wallet.testCreditAvailable!==true;$('withdrawBtn').disabled=!testEnabled;
+      $('testPaymentStatus').textContent=!testEnabled?t('walletDisabled'):(wallet.testCreditAvailable?t('testModeDesc'):t('testCreditUsed'));
+      if($('page-withdraw').classList.contains('hidden')===false)loadWithdrawals();
+    }catch(error){paymentsMode='disabled';$('testCreditBtn').disabled=true;$('withdrawBtn').disabled=true;$('testPaymentStatus').textContent=t('serverErr');}
   }
-  function paymentErrorMessage(code){
-    const map={'payments-disabled':'walletDisabled','invalid-txid':'depositEnterTxid','tx-not-confirmed':'txPending','txid-used':'txUsed','tx-failed':'txFailed','tx-not-for-wallet':'txInvalid','tron-unavailable':'tronBusy','tron-rate-limited':'tronBusy','tron-api-not-configured':'paymentConfig','wallet-not-configured':'paymentConfig','payment-address-misconfigured':'paymentConfig','tron-invalid-response':'tronBusy','deposit-credit-failed':'serverErr','deposit-too-many-attempts':'tronBusy'};
-    return t(map[code]||'serverErr');
+  async function testCredit(){
+    if(paymentsMode!=='test'){$('rechargeStatus').textContent=t('testCreditUnavailable');return;}
+    $('testCreditBtn').disabled=true;$('rechargeStatus').textContent=t('walletLoading');
+    try{const data=await api('/api/test/wallet/credit',{amountCoins:20},sessionToken);updateBalances(data.wallet.balanceCoins);$('rechargeStatus').textContent=t('testCreditSuccess').replace('{amount}',data.credit.amountCoins).replace('{balance}',data.wallet.balanceCoins);await loadWallet();}
+    catch(e){$('rechargeStatus').textContent=e.message==='test-mode-disabled'?t('testCreditUnavailable'):t('testCreditError');}
+    finally{if(paymentsMode!=='test')$('testCreditBtn').disabled=true;}
   }
-  async function submitDeposit(){
-    const txid=$('depositTxid').value.trim();
-    if(!/^[0-9a-fA-F]{64}$/.test(txid)){$('depositStatus').textContent=t('depositEnterTxid');return;}
-    $('depositBtn').disabled=true;$('depositStatus').textContent=t('depositChecking');
+  async function requestWithdrawal(){
+    const amount=Number($('withdrawAmount').value);const destination=$('withdrawDestination').value.trim();
+    if(!Number.isInteger(amount)||amount<10){$('withdrawStatus').textContent=t('withdrawBadAmount');return;}
+    if(!destination.startsWith('TEST-')){$('withdrawStatus').textContent=t('withdrawBadDestination');return;}
+    if(paymentsMode!=='test'){$('withdrawStatus').textContent=t('withdrawUnavailable');return;}
+    $('withdrawBtn').disabled=true;$('withdrawStatus').textContent=t('walletLoading');
     try{
-      const data=await api('/api/wallet/deposit',{txid},sessionToken);
-      $('walletBalance').textContent=data.wallet.balanceCoins;$('depositTxid').value='';
-      $('depositStatus').textContent=t('depositSuccess').replace('{amount}',data.deposit.amountCoins).replace('{balance}',data.wallet.balanceCoins);
-    }catch(error){$('depositStatus').textContent=paymentErrorMessage(error.message);}
-    finally{await loadWallet(true);}
+      const data=await api('/api/wallet/withdraw',{amountCoins:amount,destination},sessionToken);updateBalances(data.wallet.balanceCoins);
+      $('withdrawStatus').textContent=t('withdrawSuccess').replace('{id}',data.withdrawal.id).replace('{amount}',data.withdrawal.amountCoins);$('withdrawAmount').value='';$('withdrawDestination').value='';loadWithdrawals();
+    }catch(e){if(e.message==='insufficient-balance')$('withdrawStatus').textContent=t('withdrawNoFunds');else if(e.message==='withdrawal-minimum')$('withdrawStatus').textContent=t('withdrawBadAmount');else if(e.message==='test-mode-disabled')$('withdrawStatus').textContent=t('testDisabled');else $('withdrawStatus').textContent=t('withdrawRequestError');}
+    finally{$('withdrawBtn').disabled=paymentsMode!=='test';}
+  }
+  async function loadWithdrawals(){
+    try{const data=await apiGet('/api/wallet/withdrawals',sessionToken);const root=$('withdrawHistory');root.replaceChildren();if(!data.withdrawals?.length){root.textContent=t('historyEmpty');return;}
+      for(const item of data.withdrawals){const row=document.createElement('div');row.className='history-item';row.textContent=t('historyStatus').replace('{id}',item.id).replace('{amount}',item.amountCoins).replace('{status}',item.status).replace('{date}',new Date(item.createdAt).toLocaleString(lang==='ar'?'ar':'en'));root.appendChild(row);}
+    }catch(_e){$('withdrawHistory').textContent=t('historyEmpty');}
   }
   async function authenticate(kind){
-    const username=$('username').value.trim();const password=$('password').value;
-    $('authStatus').textContent='';
-    if(!baseUrl()){$('authStatus').textContent=t('apiMissing');return;}
-    if(!username||!password){$('authStatus').textContent=t('fieldsMissing');return;}
-    try{
-      const data=await api(kind==='register'?'/api/register':'/api/login',{username,password});
-      sessionToken=data.token;usernameSignedIn=data.user.username;
-      localStorage.setItem('sham_token',sessionToken);localStorage.setItem('sham_username',usernameSignedIn);
-      $('password').value='';accountRender();$('authStatus').textContent=kind==='register'?t('registerOk'):t('loginOk');
-    }catch(error){
-      if(error.message==='api-missing')$('authStatus').textContent=t('apiMissing');
-      else if(error.message==='server-error')$('authStatus').textContent=t('serverErr');
-      else if(error.message==='invalid-credentials')$('authStatus').textContent=t('badCredentials');
-      else if(error.message==='username-taken')$('authStatus').textContent=lang==='ar'?'اسم المستخدم مستخدم بالفعل.':'That username is already in use.';
-      else if(error.message==='invalid-username')$('authStatus').textContent=lang==='ar'?'استخدم 3 إلى 24 حرفاً إنجليزياً أو رقماً أو _ فقط.':'Use 3–24 letters, numbers or underscores.';
-      else if(error.message==='invalid-password')$('authStatus').textContent=lang==='ar'?'كلمة المرور يجب ألا تقل عن 10 أحرف.':'Password must be at least 10 characters.';
-      else if(error.message==='too-many-attempts')$('authStatus').textContent=lang==='ar'?'محاولات كثيرة. حاول بعد 15 دقيقة.':'Too many attempts. Try again in 15 minutes.';
-      else $('authStatus').textContent=error.message;
-    }
+    const username=$('username').value.trim(),password=$('password').value;$('authStatus').textContent='';
+    if(!baseUrl()){$('authStatus').textContent=t('apiMissing');return;}if(!username||!password){$('authStatus').textContent=t('fieldsMissing');return;}
+    try{const data=await api(kind==='register'?'/api/register':'/api/login',{username,password});sessionToken=data.token;usernameSignedIn=data.user.username;localStorage.setItem('sham_token',sessionToken);localStorage.setItem('sham_username',usernameSignedIn);$('password').value='';accountRender();$('authStatus').textContent=kind==='register'?t('registerOk'):t('loginOk');}
+    catch(error){if(error.message==='api-missing')$('authStatus').textContent=t('apiMissing');else if(error.message==='invalid-credentials')$('authStatus').textContent=t('badCredentials');else if(error.message==='username-taken')$('authStatus').textContent=lang==='ar'?'اسم المستخدم مستخدم بالفعل.':'That username is already in use.';else if(error.message==='invalid-username')$('authStatus').textContent=lang==='ar'?'استخدم 3 إلى 24 حرفاً إنجليزياً أو رقماً أو _.':'Use 3–24 letters, numbers or underscores.';else if(error.message==='invalid-password')$('authStatus').textContent=lang==='ar'?'كلمة المرور يجب ألا تقل عن 10 أحرف.':'Password must be at least 10 characters.';else $('authStatus').textContent=t('serverErr');}
   }
+  async function logout(){try{if(sessionToken)await api('/api/logout',{},sessionToken);}catch(_e){}sessionToken='';usernameSignedIn='';localStorage.removeItem('sham_token');localStorage.removeItem('sham_username');accountRender();$('authStatus').textContent=t('loggedOut');}
+
+  buildBoard();
+  $('startBtn').addEventListener('click',()=>{newGame();showPage('game');});
+  $('restartBtn').addEventListener('click',newGame);
+  $('homeBtn').addEventListener('click',()=>showPage('home'));
+  document.querySelectorAll('.bottom button').forEach(button=>button.addEventListener('click',()=>showPage(button.dataset.page)));
+  $('accountBtn').addEventListener('click',()=>showPage('account'));
+  $('supportBtn').addEventListener('click',()=>{window.location.href='https://t.me/Nmr14725';});
+  $('langBtn').addEventListener('click',()=>{lang=lang==='ar'?'en':'ar';localStorage.setItem('sham_lang',lang);applyLanguage();});
   $('loginBtn').addEventListener('click',()=>authenticate('login'));
   $('registerBtn').addEventListener('click',()=>authenticate('register'));
-  $('logoutBtn').addEventListener('click',async()=>{
-    try{if(sessionToken)await api('/api/logout',{},sessionToken);}catch(_e){}
-    sessionToken='';usernameSignedIn='';localStorage.removeItem('sham_token');localStorage.removeItem('sham_username');accountRender();$('authStatus').textContent=t('loggedOut');
-  });
-  $('depositBtn').addEventListener('click',submitDeposit);
-  $('copyAddressBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('depositAddress').value);$('depositStatus').textContent=t('copyAddress');}catch(_e){$('depositAddress').focus();$('depositAddress').select();$('depositStatus').textContent=t('copyFailed');}});
-  applyLanguage();accountRender();refreshBoard();
+  $('logoutBtn').addEventListener('click',logout);
+  $('testCreditBtn').addEventListener('click',testCredit);
+  $('withdrawBtn').addEventListener('click',requestWithdrawal);
+  $('refreshWithdrawals').addEventListener('click',loadWithdrawals);
+
+  applyLanguage();accountRender();refreshBoard();showPage('home');
 })();
 </script>
 </body>

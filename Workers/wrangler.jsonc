@@ -5,8 +5,8 @@
   "compatibility_date": "2026-12-09",
   "observability": { "enabled": true },
   "vars": {
-    "TRON_RECEIVE_ADDRESS": "TPG5RBoRoFN5rHZcR62WTfCkXesLf6rVzN",
-    "PAYMENTS_ENABLED": "false"
+    "PAYMENTS_ENABLED": "false",
+    "PAYMENTS_MODE": "test"
   },
   "durable_objects": {
     "bindings": [

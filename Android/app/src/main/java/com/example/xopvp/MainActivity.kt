@@ -1,6 +1,8 @@
 package com.example.xopvp
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -23,13 +25,28 @@ class MainActivity : Activity() {
         webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
+            private fun openSupport(url: String): Boolean {
+                val uri = Uri.parse(url)
+                // Only this explicit support link is allowed to leave the bundled app.
+                if (uri.scheme == "https" && uri.host == "t.me" && uri.path == "/Nmr14725") {
+                    return try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        true
+                    } catch (_: Exception) {
+                        true
+                    }
+                }
+                return true
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
-            ): Boolean {
-                // The app only needs its bundled screen; do not navigate to arbitrary websites.
-                return true
-            }
+            ): Boolean = openSupport(request?.url?.toString() ?: "")
+
+            @Deprecated("Deprecated on newer Android versions; retained for API 23")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean =
+                openSupport(url ?: "")
         }
         setContentView(webView)
 

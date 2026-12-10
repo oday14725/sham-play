@@ -1,6 +1,5 @@
 import { AccountStore } from "./account-store.js";
 import { ADMIN_HTML } from "./admin-page.js";
-import { verifyUsdtDeposit } from "./tron-verifier.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -48,6 +47,15 @@ function errorResponse(error) {
     "request-too-large": [413, "request-too-large"],
     "invalid-json": [400, "invalid-json"],
     "payments-disabled": [503, "payments-disabled"],
+    "test-mode-disabled": [503, "test-mode-disabled"],
+    "test-credit-already-used": [409, "test-credit-already-used"],
+    "test-credit-already-used": [409, "test-credit-already-used"],
+    "invalid-test-credit": [400, "invalid-test-credit"],
+    "test-credit-failed": [500, "test-credit-failed"],
+    "withdrawal-minimum": [400, "withdrawal-minimum"],
+    "invalid-test-destination": [400, "invalid-test-destination"],
+    "invalid-test-withdrawal": [400, "invalid-test-withdrawal"],
+    "insufficient-balance": [409, "insufficient-balance"],
     "tron-api-not-configured": [503, "tron-api-not-configured"],
     "wallet-not-configured": [503, "wallet-not-configured"],
     "invalid-txid": [400, "invalid-txid"],
@@ -116,20 +124,34 @@ export default {
         return applySecurityHeaders(json({ user: result }));
       }
       if (request.method === "GET" && url.pathname === "/api/wallet") {
-        result = await store.walletInfo(
-          bearer(request),
-          env.TRON_RECEIVE_ADDRESS || "",
-          env.PAYMENTS_ENABLED === "true",
-        );
+        const mode = env.PAYMENTS_MODE === "test" ? "test" : "disabled";
+        result = await store.walletInfo(bearer(request), "", false, mode);
         return applySecurityHeaders(json({ wallet: result }));
       }
       if (request.method === "POST" && url.pathname === "/api/wallet/deposit") {
-        const token = bearer(request);
-        await store.consumeDepositAttempt(token);
+        // Real-money deposits are intentionally not available in v0.4.0.
+        // The legacy TRON verifier remains for isolated tests only; it is not wired to a live payment path.
+        throw new Error("payments-disabled");
+      }
+      if (request.method === "POST" && url.pathname === "/api/test/wallet/credit") {
+        if (env.PAYMENTS_MODE !== "test") throw new Error("test-mode-disabled");
         const body = await bodyJson(request);
-        const verified = await verifyUsdtDeposit(body.txid, env);
-        result = await store.creditDeposit(token, verified);
+        result = await store.testCredit(bearer(request), Number(body.amountCoins));
         return applySecurityHeaders(json(result, 201));
+      }
+      if (request.method === "POST" && url.pathname === "/api/wallet/withdraw") {
+        if (env.PAYMENTS_MODE !== "test") throw new Error("test-mode-disabled");
+        const body = await bodyJson(request);
+        result = await store.requestTestWithdrawal(bearer(request), Number(body.amountCoins), body.destination);
+        return applySecurityHeaders(json(result, 201));
+      }
+      if (request.method === "GET" && url.pathname === "/api/wallet/withdrawals") {
+        result = await store.userWithdrawals(bearer(request));
+        return applySecurityHeaders(json({ withdrawals: result }));
+      }
+      if (request.method === "GET" && url.pathname === "/api/admin/withdrawals") {
+        result = await store.adminWithdrawals(bearer(request));
+        return applySecurityHeaders(json({ withdrawals: result }));
       }
       if (request.method === "POST" && url.pathname === "/api/admin/bootstrap") {
         const body = await bodyJson(request);
