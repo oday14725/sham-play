@@ -26,10 +26,10 @@ async function sha256Hex(value) {
   return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))));
 }
 
-async function passwordHash(password, saltHex) {
+async function passwordHash(password, saltHex, iterations = PBKDF2_ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt: fromHex(saltHex), iterations: PBKDF2_ITERATIONS, hash: "SHA-256" },
+    { name: "PBKDF2", salt: fromHex(saltHex), iterations, hash: "SHA-256" },
     key,
     256,
   );
@@ -220,8 +220,25 @@ export class AccountStore extends DurableObject {
       this.recordFailedLogin(ipHash, normalized);
       throw new Error("invalid-credentials");
     }
-    const computed = await passwordHash(password, user.password_salt);
-    if (!constantTimeEqual(computed, user.password_hash) || user.banned) {
+    let computed = await passwordHash(password, user.password_salt);
+    let passwordMatches = constantTimeEqual(computed, user.password_hash);
+
+    // Backward compatibility: verify accounts created when the worker used 120000 iterations,
+    // then transparently re-hash them using the supported 100000-iteration setting.
+    if (!passwordMatches && PBKDF2_ITERATIONS === 100000) {
+      const legacyHash = await passwordHash(password, user.password_salt, 120000);
+      if (constantTimeEqual(legacyHash, user.password_hash)) {
+        const newSalt = randomHex(16);
+        const newHash = await passwordHash(password, newSalt);
+        this.ctx.storage.sql.exec(
+          "UPDATE users SET password_salt = ?, password_hash = ? WHERE id = ?",
+          newSalt, newHash, user.id,
+        );
+        passwordMatches = true;
+      }
+    }
+
+    if (!passwordMatches || user.banned) {
       this.recordFailedLogin(ipHash, normalized);
       throw new Error("invalid-credentials");
     }
