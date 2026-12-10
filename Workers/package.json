@@ -1,13 +1,13 @@
 {
   "name": "sham-play-cloudflare",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "tail": "wrangler tail",
-    "check": "node --check src/index.js && node --check src/account-store.js && node --check src/admin-page.js && node --check src/tron-verifier.js && node --check src/game-lobby.js && node --check src/game-rules.js && node --check src/game-economy.js",
+    "check": "node --check src/index.js && node --check src/account-store.js && node --check src/admin-page.js && node --check src/tron-verifier.js && node --check src/game-lobby.js && node --check src/game-rules.js && node --check src/game-tables.js",
     "test": "node --test test/*.test.js"
   },
   "devDependencies": {

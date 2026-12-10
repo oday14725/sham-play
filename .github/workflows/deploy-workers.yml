@@ -43,3 +43,16 @@ jobs:
         run: |
           test -n "$ADMIN_BOOTSTRAP_KEY" || (echo "ADMIN_BOOTSTRAP_KEY GitHub secret is missing" && exit 1)
           printf '%s' "$ADMIN_BOOTSTRAP_KEY" | npx wrangler secret put ADMIN_BOOTSTRAP_KEY
+
+      - name: Set optional TronGrid API secret
+        working-directory: Workers
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TRONGRID_API_KEY: ${{ secrets.TRONGRID_API_KEY }}
+        run: |
+          if [ -n "$TRONGRID_API_KEY" ]; then
+            printf '%s' "$TRONGRID_API_KEY" | npx wrangler secret put TRONGRID_API_KEY
+          else
+            echo "TRONGRID_API_KEY not configured; real deposit verification remains unavailable."
+          fi

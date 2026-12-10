@@ -76,10 +76,12 @@ export async function parseSolidifiedUsdtTransfer(info, expectedTxid, receiverAd
     if (normalizeLogAddress(log.address) !== contractHex) continue;
     const topics = Array.isArray(log.topics) ? log.topics.map((topic) => String(topic).toLowerCase().replace(/^0x/, "")) : [];
     if (topics.length < 3 || topics[0] !== TRANSFER_TOPIC || topics[2] !== expectedReceiverTopic) continue;
+    const sender = topics[1];
+    if (!/^0{24}[0-9a-f]{40}$/.test(sender) || sender === expectedReceiverTopic || /^0{64}$/.test(sender)) continue;
     const data = String(log.data || "").toLowerCase().replace(/^0x/, "");
     if (!/^[0-9a-f]{1,64}$/.test(data)) continue;
     totalUnits += BigInt(`0x${data}`);
-    senderTopic = topics[1];
+    senderTopic = sender;
   }
 
   if (totalUnits <= 0n) throw new Error("tx-not-for-wallet");

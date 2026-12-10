@@ -1,7 +1,7 @@
 import { AccountStore } from "./account-store.js";
 import { GameLobby } from "./game-lobby.js";
 import { ADMIN_HTML } from "./admin-page.js";
-import { getPracticeEconomyConfig } from "./game-economy.js";
+import { verifyUsdtDeposit } from "./tron-verifier.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -49,8 +49,8 @@ function errorResponse(error) {
     "request-too-large": [413, "request-too-large"],
     "invalid-json": [400, "invalid-json"],
     "payments-disabled": [503, "payments-disabled"],
+    "withdrawals-disabled": [403, "withdrawals-disabled"],
     "test-mode-disabled": [503, "test-mode-disabled"],
-    "test-credit-already-used": [409, "test-credit-already-used"],
     "test-credit-already-used": [409, "test-credit-already-used"],
     "invalid-test-credit": [400, "invalid-test-credit"],
     "test-credit-failed": [500, "test-credit-failed"],
@@ -74,6 +74,15 @@ function errorResponse(error) {
     "deposit-credit-failed": [500, "deposit-credit-failed"],
     "deposit-too-many-attempts": [429, "deposit-too-many-attempts"],
     "balance-overflow": [400, "balance-overflow"],
+    "invalid-match": [400, "invalid-match"],
+    "invalid-match-table": [400, "invalid-match-table"],
+    "match-already-processed": [409, "match-already-processed"],
+    "match-player-unavailable": [409, "match-player-unavailable"],
+    "match-settlement-not-committed": [503, "match-settlement-not-committed"],
+    "match-not-found": [404, "match-not-found"],
+    "paid-matches-disabled": [503, "paid-matches-disabled"],
+    "match-balance-check-failed": [409, "match-balance-check-failed"],
+    "settlement-pending": [503, "settlement-pending"],
   };
   const [status, message] = map[code] || [500, "server-error"];
   return json({ error: message }, status);
@@ -95,9 +104,6 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       return applySecurityHeaders(json({ ok: true, app: "Sham Play API", storage: "Durable Objects SQLite" }));
-    }
-    if (request.method === "GET" && url.pathname === "/api/game/tables") {
-      return applySecurityHeaders(json(getPracticeEconomyConfig()));
     }
     if (url.pathname === "/admin" || url.pathname === "/admin/") {
       return applySecurityHeaders(new Response(ADMIN_HTML, {
@@ -138,14 +144,26 @@ export default {
         return applySecurityHeaders(json({ user: result }));
       }
       if (request.method === "GET" && url.pathname === "/api/wallet") {
-        const mode = env.PAYMENTS_MODE === "test" ? "test" : "disabled";
-        result = await store.walletInfo(bearer(request), "", false, mode);
+        const depositConfigReady = env.PAYMENTS_ENABLED === "true" && Boolean(env.TRON_RECEIVE_ADDRESS && env.TRONGRID_API_KEY);
+        const mode = env.PAYMENTS_MODE === "live" && depositConfigReady
+          ? "live"
+          : (env.PAYMENTS_MODE === "test" ? "test" : "disabled");
+        result = await store.walletInfo(
+          bearer(request),
+          env.TRON_RECEIVE_ADDRESS || "",
+          depositConfigReady,
+          mode,
+          env.PAID_MATCHES_ENABLED === "true",
+        );
         return applySecurityHeaders(json({ wallet: result }));
       }
       if (request.method === "POST" && url.pathname === "/api/wallet/deposit") {
-        // Real-money deposits remain intentionally disabled in this prototype.
-        // The legacy TRON verifier remains for isolated tests only; it is not wired to a live payment path.
-        throw new Error("payments-disabled");
+        if (env.PAYMENTS_ENABLED !== "true" || env.PAYMENTS_MODE !== "live") throw new Error("payments-disabled");
+        const body = await bodyJson(request);
+        await store.consumeDepositAttempt(bearer(request));
+        const verified = await verifyUsdtDeposit(body.txid, env);
+        result = await store.creditDeposit(bearer(request), verified);
+        return applySecurityHeaders(json(result, 201));
       }
       if (request.method === "POST" && url.pathname === "/api/test/wallet/credit") {
         if (env.PAYMENTS_MODE !== "test") throw new Error("test-mode-disabled");
@@ -154,18 +172,13 @@ export default {
         return applySecurityHeaders(json(result, 201));
       }
       if (request.method === "POST" && url.pathname === "/api/wallet/withdraw") {
-        if (env.PAYMENTS_MODE !== "test") throw new Error("test-mode-disabled");
-        const body = await bodyJson(request);
-        result = await store.requestTestWithdrawal(bearer(request), Number(body.amountCoins), body.destination);
-        return applySecurityHeaders(json(result, 201));
+        throw new Error("withdrawals-disabled");
       }
       if (request.method === "GET" && url.pathname === "/api/wallet/withdrawals") {
-        result = await store.userWithdrawals(bearer(request));
-        return applySecurityHeaders(json({ withdrawals: result }));
+        throw new Error("withdrawals-disabled");
       }
       if (request.method === "GET" && url.pathname === "/api/admin/withdrawals") {
-        result = await store.adminWithdrawals(bearer(request));
-        return applySecurityHeaders(json({ withdrawals: result }));
+        throw new Error("withdrawals-disabled");
       }
       if (request.method === "POST" && url.pathname === "/api/admin/bootstrap") {
         const body = await bodyJson(request);

@@ -6,7 +6,7 @@ import {
   USDT_CONTRACT_ADDRESS,
 } from "../src/tron-verifier.js";
 
-const RECEIVER = "TPG5RBoRoFN5rHZcR62WTfCkXesLf6rVzN";
+const RECEIVER = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb";
 const TXID = "a".repeat(64);
 const TRANSFER_TOPIC = "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 
@@ -30,7 +30,7 @@ async function fixture(overrides = {}) {
 }
 
 test("decodes the configured TRON receive address and USDT contract", async () => {
-  assert.equal(await tronAddressHex(RECEIVER), "4191ca603035798a572fd855efb396203843de636a");
+  assert.equal(await tronAddressHex(RECEIVER), "410000000000000000000000000000000000000000");
   assert.equal(await tronAddressHex(USDT_CONTRACT_ADDRESS), "41a614f803b6fd780986a42c78ec9c7f77e6ded13c");
 });
 
@@ -49,6 +49,12 @@ test("rejects receipts that are not solidified and successful", async () => {
 test("rejects a transfer to a different recipient", async () => {
   const info = await fixture();
   info.log[0].topics[2] = `${"0".repeat(24)}${"2".repeat(40)}`;
+  await assert.rejects(() => parseSolidifiedUsdtTransfer(info, TXID, RECEIVER), /tx-not-for-wallet/);
+});
+
+test("rejects a self-transfer that does not add funds to the receive wallet", async () => {
+  const info = await fixture();
+  info.log[0].topics[1] = info.log[0].topics[2];
   await assert.rejects(() => parseSolidifiedUsdtTransfer(info, TXID, RECEIVER), /tx-not-for-wallet/);
 });
 

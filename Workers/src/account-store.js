@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { MIN_TEST_WITHDRAWAL_COINS, MAX_TEST_WITHDRAWAL_COINS } from "./game-economy.js";
+import { getPaidTable } from "./game-tables.js";
 
 const encoder = new TextEncoder();
 const PBKDF2_ITERATIONS = 120000;
@@ -127,6 +127,32 @@ export class AccountStore extends DurableObject {
       created_at TEXT NOT NULL
     )`);
     sql.exec("CREATE INDEX IF NOT EXISTS withdrawals_user_idx ON withdrawal_requests(user_id, created_at)");
+    sql.exec(`CREATE TABLE IF NOT EXISTS paid_matches (
+      id TEXT PRIMARY KEY,
+      player_x_id TEXT NOT NULL REFERENCES users(id),
+      player_o_id TEXT NOT NULL REFERENCES users(id),
+      entry_micros INTEGER NOT NULL,
+      prize_micros INTEGER NOT NULL,
+      fee_micros INTEGER NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('reserved','settled','refunded')),
+      winner_user_id TEXT REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      settled_at TEXT
+    )`);
+    sql.exec("CREATE INDEX IF NOT EXISTS paid_matches_status_idx ON paid_matches(status, created_at)");
+    sql.exec(`CREATE TABLE IF NOT EXISTS platform_wallet (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      balance_micros INTEGER NOT NULL DEFAULT 0
+    )`);
+    sql.exec("INSERT OR IGNORE INTO platform_wallet (id, balance_micros) VALUES (1, 0)");
+    sql.exec(`CREATE TABLE IF NOT EXISTS platform_ledger (
+      id TEXT PRIMARY KEY,
+      entry_type TEXT NOT NULL,
+      amount_micros INTEGER NOT NULL,
+      balance_after_micros INTEGER NOT NULL,
+      reference TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL
+    )`);
     sql.exec(`CREATE TABLE IF NOT EXISTS login_attempts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       ip_hash TEXT NOT NULL,
@@ -231,7 +257,7 @@ export class AccountStore extends DurableObject {
     return { id: user.id, username: user.username, role: user.role, balanceCoins: formatCoins(balance) };
   }
 
-  async walletInfo(token, depositAddress, paymentsEnabled, paymentsMode = "disabled") {
+  async walletInfo(token, depositAddress, paymentsEnabled, paymentsMode = "disabled", paidMatchesEnabled = false) {
     const user = await this.requireUser(token);
     const row = this.rows("SELECT balance_micros FROM users WHERE id = ?", user.id)[0];
     const balanceMicros = Number(row?.balance_micros || 0);
@@ -244,7 +270,112 @@ export class AccountStore extends DurableObject {
       paymentsMode,
       testCreditAvailable: paymentsMode === "test" && !testCreditClaimed,
       paymentsEnabled: paymentsMode === "live" && paymentsEnabled === true,
+      paidMatchesEnabled: paidMatchesEnabled === true,
+      depositRate: "1 USDT = 1 Coin",
+      coinUse: "in-game-only",
+      withdrawalsEnabled: false,
     };
+  }
+
+  async reserveMatch(matchId, playerXId, playerOId, entryCoins) {
+    if (typeof matchId !== "string" || !/^[a-f0-9-]{36}$/i.test(matchId)) throw new Error("invalid-match");
+    if (playerXId === playerOId) throw new Error("invalid-match");
+    const table = getPaidTable(entryCoins);
+    if (!table) throw new Error("invalid-match-table");
+    const entryMicros = table.entryCoins * 1_000_000;
+    const prizeMicros = table.prizeCoins * 1_000_000;
+    const feeMicros = table.feeCoins * 1_000_000;
+    const now = new Date().toISOString();
+    this.ctx.storage.transactionSync(() => {
+      const existing = this.rows("SELECT id, status FROM paid_matches WHERE id = ?", matchId)[0];
+      if (existing) {
+        if (existing.status === "reserved") return;
+        throw new Error("match-already-processed");
+      }
+      const players = this.rows(
+        "SELECT id, balance_micros, banned FROM users WHERE id IN (?, ?)",
+        playerXId, playerOId,
+      );
+      if (players.length !== 2 || players.some((player) => player.banned)) throw new Error("match-player-unavailable");
+      for (const player of players) {
+        const balance = Number(player.balance_micros || 0);
+        if (!Number.isSafeInteger(balance) || balance < entryMicros) throw new Error("insufficient-balance");
+      }
+      this.ctx.storage.sql.exec(
+        "INSERT INTO paid_matches (id, player_x_id, player_o_id, entry_micros, prize_micros, fee_micros, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'reserved', ?)",
+        matchId, playerXId, playerOId, entryMicros, prizeMicros, feeMicros, now,
+      );
+      for (const player of players) {
+        const balanceAfter = Number(player.balance_micros) - entryMicros;
+        this.ctx.storage.sql.exec("UPDATE users SET balance_micros = ? WHERE id = ?", balanceAfter, player.id);
+        this.ctx.storage.sql.exec(
+          "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'match_stake', ?, ?, ?, ?)",
+          crypto.randomUUID(), player.id, -entryMicros, balanceAfter, `match:${matchId}:stake:${player.id}`, now,
+        );
+      }
+    });
+    return { matchId, entryCoins: table.entryCoins, prizeCoins: table.prizeCoins, feeCoins: table.feeCoins };
+  }
+
+  async settleMatch(matchId, winnerUserId = null) {
+    if (typeof matchId !== "string" || !/^[a-f0-9-]{36}$/i.test(matchId)) throw new Error("invalid-match");
+    const now = new Date().toISOString();
+    let result = null;
+    this.ctx.storage.transactionSync(() => {
+      const match = this.rows("SELECT * FROM paid_matches WHERE id = ?", matchId)[0];
+      if (!match) return;
+      if (match.status !== "reserved") {
+        result = {
+          status: match.status,
+          winnerUserId: match.winner_user_id || null,
+          prizeCoins: match.status === "settled" ? formatCoins(Number(match.prize_micros)) : "0",
+          feeCoins: match.status === "settled" ? formatCoins(Number(match.fee_micros)) : "0",
+        };
+        return;
+      }
+      const xId = match.player_x_id;
+      const oId = match.player_o_id;
+      if (winnerUserId !== xId && winnerUserId !== oId) {
+        for (const userId of [xId, oId]) {
+          const current = Number(this.rows("SELECT balance_micros FROM users WHERE id = ?", userId)[0]?.balance_micros || 0);
+          const amount = Number(match.entry_micros);
+          const after = current + amount;
+          if (!Number.isSafeInteger(after)) throw new Error("balance-overflow");
+          this.ctx.storage.sql.exec("UPDATE users SET balance_micros = ? WHERE id = ?", after, userId);
+          this.ctx.storage.sql.exec(
+            "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'match_refund', ?, ?, ?, ?)",
+            crypto.randomUUID(), userId, amount, after, `match:${matchId}:refund:${userId}`, now,
+          );
+        }
+        this.ctx.storage.sql.exec("UPDATE paid_matches SET status = 'refunded', settled_at = ? WHERE id = ?", now, matchId);
+        result = { status: "refunded", winnerUserId: null, prizeCoins: "0", feeCoins: "0" };
+        return;
+      }
+      const winnerBalance = Number(this.rows("SELECT balance_micros FROM users WHERE id = ?", winnerUserId)[0]?.balance_micros || 0);
+      const prize = Number(match.prize_micros);
+      const winnerAfter = winnerBalance + prize;
+      if (!Number.isSafeInteger(winnerAfter)) throw new Error("balance-overflow");
+      this.ctx.storage.sql.exec("UPDATE users SET balance_micros = ? WHERE id = ?", winnerAfter, winnerUserId);
+      this.ctx.storage.sql.exec(
+        "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'match_prize', ?, ?, ?, ?)",
+        crypto.randomUUID(), winnerUserId, prize, winnerAfter, `match:${matchId}:prize`, now,
+      );
+      const fee = Number(match.fee_micros);
+      const platformBalance = Number(this.rows("SELECT balance_micros FROM platform_wallet WHERE id = 1")[0]?.balance_micros || 0);
+      const platformAfter = platformBalance + fee;
+      if (!Number.isSafeInteger(platformAfter)) throw new Error("balance-overflow");
+      this.ctx.storage.sql.exec("UPDATE platform_wallet SET balance_micros = ? WHERE id = 1", platformAfter);
+      this.ctx.storage.sql.exec(
+        "INSERT INTO platform_ledger (id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, 'match_fee', ?, ?, ?, ?)",
+        crypto.randomUUID(), fee, platformAfter, `match:${matchId}:fee`, now,
+      );
+      this.ctx.storage.sql.exec(
+        "UPDATE paid_matches SET status = 'settled', winner_user_id = ?, settled_at = ? WHERE id = ?",
+        winnerUserId, now, matchId,
+      );
+      result = { status: "settled", winnerUserId, prizeCoins: formatCoins(prize), feeCoins: formatCoins(fee) };
+    });
+    return result || { status: "not-found" };
   }
 
   async testCredit(token, amountCoins = 20) {
@@ -276,7 +407,7 @@ export class AccountStore extends DurableObject {
 
   async requestTestWithdrawal(token, amountCoins, destination) {
     const user = await this.requireUser(token);
-    if (!Number.isInteger(amountCoins) || amountCoins < MIN_TEST_WITHDRAWAL_COINS || amountCoins > MAX_TEST_WITHDRAWAL_COINS) throw new Error("withdrawal-minimum");
+    if (!Number.isInteger(amountCoins) || amountCoins < 10 || amountCoins > 100000) throw new Error("withdrawal-minimum");
     const safeDestination = safeText(destination, 80);
     if (!/^TEST-[A-Za-z0-9_-]{3,74}$/.test(safeDestination)) throw new Error("invalid-test-destination");
     const amountMicros = amountCoins * 1_000_000;
@@ -437,7 +568,9 @@ export class AccountStore extends DurableObject {
     const users = this.rows("SELECT COUNT(*) AS count FROM users WHERE role = 'user'")[0]?.count || 0;
     const banned = this.rows("SELECT COUNT(*) AS count FROM users WHERE banned = 1")[0]?.count || 0;
     const admins = this.rows("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'")[0]?.count || 0;
-    return { users, banned, admins };
+    const platformBalance = Number(this.rows("SELECT balance_micros FROM platform_wallet WHERE id = 1")[0]?.balance_micros || 0);
+    const pendingMatches = Number(this.rows("SELECT COUNT(*) AS count FROM paid_matches WHERE status = 'reserved'")[0]?.count || 0);
+    return { users, banned, admins, platformBalanceCoins: formatCoins(platformBalance), pendingMatches };
   }
 
   async requireAdmin(token) {
