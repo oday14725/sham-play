@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { MIN_TEST_WITHDRAWAL_COINS, MAX_TEST_WITHDRAWAL_COINS } from "./game-economy.js";
 
 const encoder = new TextEncoder();
 const PBKDF2_ITERATIONS = 120000;
@@ -275,7 +276,7 @@ export class AccountStore extends DurableObject {
 
   async requestTestWithdrawal(token, amountCoins, destination) {
     const user = await this.requireUser(token);
-    if (!Number.isInteger(amountCoins) || amountCoins < 10 || amountCoins > 100000) throw new Error("withdrawal-minimum");
+    if (!Number.isInteger(amountCoins) || amountCoins < MIN_TEST_WITHDRAWAL_COINS || amountCoins > MAX_TEST_WITHDRAWAL_COINS) throw new Error("withdrawal-minimum");
     const safeDestination = safeText(destination, 80);
     if (!/^TEST-[A-Za-z0-9_-]{3,74}$/.test(safeDestination)) throw new Error("invalid-test-destination");
     const amountMicros = amountCoins * 1_000_000;

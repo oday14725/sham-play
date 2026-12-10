@@ -1,6 +1,7 @@
 import { AccountStore } from "./account-store.js";
 import { GameLobby } from "./game-lobby.js";
 import { ADMIN_HTML } from "./admin-page.js";
+import { getPracticeEconomyConfig } from "./game-economy.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -95,6 +96,9 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       return applySecurityHeaders(json({ ok: true, app: "Sham Play API", storage: "Durable Objects SQLite" }));
     }
+    if (request.method === "GET" && url.pathname === "/api/game/tables") {
+      return applySecurityHeaders(json(getPracticeEconomyConfig()));
+    }
     if (url.pathname === "/admin" || url.pathname === "/admin/") {
       return applySecurityHeaders(new Response(ADMIN_HTML, {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
@@ -139,7 +143,7 @@ export default {
         return applySecurityHeaders(json({ wallet: result }));
       }
       if (request.method === "POST" && url.pathname === "/api/wallet/deposit") {
-        // Real-money deposits are intentionally not available in v0.4.0.
+        // Real-money deposits remain intentionally disabled in this prototype.
         // The legacy TRON verifier remains for isolated tests only; it is not wired to a live payment path.
         throw new Error("payments-disabled");
       }
