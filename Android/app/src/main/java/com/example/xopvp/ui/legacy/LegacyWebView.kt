@@ -85,5 +85,9 @@ fun LegacyWebView(target: LegacyTarget, modifier: Modifier = Modifier) {
                 )
             }
         },
+        onRelease = { webView ->
+            webView.stopLoading()
+            webView.destroy()
+        },
     )
 }
