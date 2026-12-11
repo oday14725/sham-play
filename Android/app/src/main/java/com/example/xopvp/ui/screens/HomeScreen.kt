@@ -70,8 +70,8 @@ fun HomeScreen(
             Text(if (english) "View all" else "عرض الكل", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onOpenGames))
         }
 
-        FeaturedGameCard(onClick = onOpenGames)
-        WalletCard(onOpenWallet = onOpenWallet)
+        FeaturedGameCard(english = english, onClick = onOpenGames)
+        WalletCard(english = english, onOpenWallet = onOpenWallet)
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
@@ -135,7 +135,7 @@ private fun WelcomeCard(english: Boolean, onOpenGames: () -> Unit) {
 }
 
 @Composable
-private fun FeaturedGameCard(onClick: () -> Unit) {
+private fun FeaturedGameCard(english: Boolean, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
@@ -195,7 +195,7 @@ private fun GameMarkBoard() {
 }
 
 @Composable
-private fun WalletCard(onOpenWallet: () -> Unit) {
+private fun WalletCard(english: Boolean, onOpenWallet: () -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = PanelRaised),
         shape = RoundedCornerShape(20.dp),
