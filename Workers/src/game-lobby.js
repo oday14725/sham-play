@@ -1,8 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { BOARD_SIZE, chooseEasyMove, hasFive, isBoardFull } from "./game-rules.js";
 import { getPaidTable } from "./game-tables.js";
+import { getTurnDeadline, hasTurnExpired } from "./game-timing.js";
 
-const TURN_MS = 15_000;
+const ROOM_HISTORY_MS = 7 * 24 * 60 * 60 * 1_000;
 const MAX_MESSAGE_LENGTH = 2_048;
 
 export class GameLobby extends DurableObject {
@@ -14,46 +15,25 @@ export class GameLobby extends DurableObject {
     this.connections = new Map();
     this.rooms = new Map();
     this.pendingUsers = new Set();
+    this.recoveryRetryAt = 0;
+
     this.ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS paid_room_recovery (
       room_id TEXT PRIMARY KEY,
       entry_coins INTEGER NOT NULL,
       status TEXT NOT NULL CHECK(status IN ('reserving','active','settled','refunded')),
       created_at TEXT NOT NULL
     )`);
+    this.ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS game_rooms (
+      room_id TEXT PRIMARY KEY,
+      room_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`);
+
     this.ctx.blockConcurrencyWhile(async () => {
+      await this.restoreRooms();
       await this.recoverStrandedPaidRooms();
+      await this.scheduleNextAlarm();
     });
-  }
-
-  async recoverStrandedPaidRooms() {
-    const stranded = this.rows("SELECT room_id FROM paid_room_recovery WHERE status IN ('reserving','active')");
-    if (!stranded.length) {
-      try { await this.ctx.storage.deleteAlarm(); } catch { /* no alarm was scheduled */ }
-      return;
-    }
-    let retryNeeded = false;
-    const store = this.accountStore();
-    for (const item of stranded) {
-      try {
-        // Sockets cannot survive a Durable Object restart. Refund any still-reserved match.
-        const settlement = await store.settleMatch(item.room_id, null);
-        this.ctx.storage.sql.exec(
-          "UPDATE paid_room_recovery SET status = ? WHERE room_id = ?",
-          settlement?.status === "settled" ? "settled" : "refunded",
-          item.room_id,
-        );
-      } catch {
-        retryNeeded = true;
-      }
-    }
-    if (retryNeeded) await this.ctx.storage.setAlarm(Date.now() + 30_000);
-    else {
-      try { await this.ctx.storage.deleteAlarm(); } catch { /* no alarm was scheduled */ }
-    }
-  }
-
-  async alarm() {
-    await this.recoverStrandedPaidRooms();
   }
 
   rows(sql, ...params) {
@@ -65,6 +45,136 @@ export class GameLobby extends DurableObject {
     return this.env.ACCOUNTS.get(id);
   }
 
+  roomSnapshot(room) {
+    return {
+      id: room.id,
+      board: room.board,
+      currentMark: room.currentMark,
+      status: room.status,
+      deadlineAt: room.deadlineAt,
+      lastMoveBy: room.lastMoveBy,
+      entryCoins: room.entryCoins,
+      prizeCoins: room.prizeCoins,
+      feeCoins: room.feeCoins,
+      players: {
+        X: { user: room.players.X.user, botControlled: room.players.X.botControlled },
+        O: { user: room.players.O.user, botControlled: room.players.O.botControlled },
+      },
+      settlementWinnerMark: room.settlementWinnerMark || null,
+      finishReason: room.finishReason || null,
+      settlementRetryAt: room.settlementRetryAt || 0,
+      gameOverPayload: room.gameOverPayload || null,
+      cleanupAt: room.cleanupAt || 0,
+      gameOverDelivered: room.gameOverDelivered || { X: false, O: false },
+    };
+  }
+
+  async persistRoom(room) {
+    this.ctx.storage.sql.exec(
+      `INSERT INTO game_rooms (room_id, room_json, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(room_id) DO UPDATE SET room_json = excluded.room_json, updated_at = excluded.updated_at`,
+      room.id,
+      JSON.stringify(this.roomSnapshot(room)),
+      new Date().toISOString(),
+    );
+  }
+
+  async deleteRoom(roomId) {
+    this.rooms.delete(roomId);
+    this.ctx.storage.sql.exec("DELETE FROM game_rooms WHERE room_id = ?", roomId);
+    this.ctx.storage.sql.exec(
+      "DELETE FROM paid_room_recovery WHERE room_id = ? AND status IN ('settled','refunded')",
+      roomId,
+    );
+  }
+
+  async restoreRooms() {
+    for (const row of this.rows("SELECT room_id, room_json FROM game_rooms")) {
+      try {
+        const saved = JSON.parse(row.room_json);
+        const room = {
+          ...saved,
+          timer: null,
+          players: {
+            X: { user: saved.players.X.user, connection: null, botControlled: saved.status !== "finished" },
+            O: { user: saved.players.O.user, connection: null, botControlled: saved.status !== "finished" },
+          },
+        };
+        this.rooms.set(row.room_id, room);
+        // All sockets are necessarily gone after a Durable Object restart.
+        if (room.status === "active") await this.persistRoom(room);
+      } catch {
+        // A malformed snapshot must not prevent other rooms from being restored.
+        this.ctx.storage.sql.exec("DELETE FROM game_rooms WHERE room_id = ?", row.room_id);
+      }
+    }
+  }
+
+  async recoverStrandedPaidRooms() {
+    const stranded = this.rows(
+      "SELECT room_id, status FROM paid_room_recovery WHERE status IN ('reserving','active')",
+    );
+    let retryNeeded = false;
+
+    for (const item of stranded) {
+      const room = this.rooms.get(item.room_id);
+      // An active reservation with a persisted room is a live match, not a stranded hold.
+      if (item.status === "active" && room) continue;
+
+      try {
+        // A reservation that never produced a durable match snapshot must be refunded.
+        const settlement = await this.accountStore().settleMatch(item.room_id, null);
+        const status = settlement?.status === "settled" ? "settled" : "refunded";
+        this.ctx.storage.sql.exec(
+          "UPDATE paid_room_recovery SET status = ? WHERE room_id = ?",
+          status,
+          item.room_id,
+        );
+      } catch {
+        retryNeeded = true;
+      }
+    }
+
+    this.recoveryRetryAt = retryNeeded ? Date.now() + 30_000 : 0;
+  }
+
+  async alarm() {
+    const now = Date.now();
+    await this.recoverStrandedPaidRooms();
+
+    for (const room of Array.from(this.rooms.values())) {
+      if (room.status === "active" && hasTurnExpired(room.deadlineAt, now)) {
+        const mark = room.currentMark;
+        const player = room.players[mark];
+        await this.playComputerMove(room, mark, player.botControlled ? "away" : "timeout");
+      } else if (room.status === "settling" && room.settlementRetryAt <= now) {
+        await this.finish(room, room.settlementWinnerMark, room.finishReason, true);
+      } else if (room.status === "finished" && room.cleanupAt > 0 && room.cleanupAt <= now) {
+        await this.deleteRoom(room.id);
+      }
+    }
+
+    await this.scheduleNextAlarm();
+  }
+
+  async scheduleNextAlarm() {
+    const deadlines = [];
+    for (const room of this.rooms.values()) {
+      if (room.status === "active" && Number.isFinite(room.deadlineAt)) deadlines.push(room.deadlineAt);
+      if (room.status === "settling" && room.settlementRetryAt > 0) deadlines.push(room.settlementRetryAt);
+      if (room.status === "finished" && room.cleanupAt > 0) deadlines.push(room.cleanupAt);
+    }
+    if (this.recoveryRetryAt > 0) deadlines.push(this.recoveryRetryAt);
+
+    if (!deadlines.length) {
+      try { await this.ctx.storage.deleteAlarm(); } catch { /* no alarm was scheduled */ }
+      return;
+    }
+    const next = Math.min(...deadlines);
+    await this.ctx.storage.setAlarm(Math.max(Date.now() + 50, next));
+  }
+
   async fetch(request) {
     if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("WebSocket upgrade required", { status: 426 });
@@ -73,7 +183,15 @@ export class GameLobby extends DurableObject {
     const client = pair[0];
     const server = pair[1];
     server.accept();
-    const connection = { socket: server, user: null, roomId: null, mark: null, authenticated: false, entryCoins: 0, away: false };
+    const connection = {
+      socket: server,
+      user: null,
+      roomId: null,
+      mark: null,
+      authenticated: false,
+      entryCoins: 0,
+      away: false,
+    };
     this.connections.set(server, connection);
     server.addEventListener("message", (event) => {
       this.onMessage(server, event.data).catch(() => this.close(server, 1011, "server-error"));
@@ -93,26 +211,110 @@ export class GameLobby extends DurableObject {
     this.connections.delete(socket);
   }
 
+  findRoomForUser(userId) {
+    const matches = Array.from(this.rooms.values()).filter((room) =>
+      [room.players.X.user.id, room.players.O.user.id].includes(userId),
+    );
+    return matches.find((room) => room.status === "active" || room.status === "settling") ||
+      matches.find((room) => {
+        if (room.status !== "finished") return false;
+        const mark = room.players.X.user.id === userId ? "X" : "O";
+        return room.gameOverDelivered?.[mark] !== true;
+      }) || null;
+  }
+
+  async attachToExistingMatch(connection, room) {
+    const mark = room.players.X.user.id === connection.user.id ? "X" : "O";
+    const player = room.players[mark];
+    const oldConnection = player.connection;
+
+    player.connection = connection;
+    player.botControlled = false;
+    connection.roomId = room.id;
+    connection.mark = mark;
+    connection.away = false;
+
+    if (oldConnection && oldConnection !== connection) {
+      oldConnection.roomId = null;
+      oldConnection.mark = null;
+      this.send(oldConnection.socket, { type: "error", code: "replaced-by-new-session" });
+      this.close(oldConnection.socket, 1000, "replaced-by-resumed-session");
+    }
+
+    const opponentMark = mark === "X" ? "O" : "X";
+    this.send(connection.socket, {
+      type: "match_found",
+      roomId: room.id,
+      mark,
+      opponent: room.players[opponentMark].user.username,
+      entryCoins: room.entryCoins,
+      ...(room.entryCoins > 0 ? { prizeCoins: room.prizeCoins, feeCoins: room.feeCoins } : {}),
+      resumed: true,
+    });
+
+    if (room.status === "finished") {
+      this.send(connection.socket, room.gameOverPayload || {
+        type: "game_over",
+        winnerMark: null,
+        reason: "match-finished",
+        board: room.board,
+        settlement: null,
+      });
+      connection.roomId = null;
+      connection.mark = null;
+      player.connection = null;
+      await this.persistRoom(room);
+      return;
+    }
+
+    await this.persistRoom(room);
+    this.send(connection.socket, this.statePayload(room));
+    this.broadcastState(room);
+    await this.scheduleNextAlarm();
+  }
+
+  async acknowledgeGameOver(connection, roomId) {
+    if (typeof roomId !== "string" || roomId.length > 80) return;
+    const room = this.rooms.get(roomId);
+    if (!room || room.status !== "finished") return;
+    const mark = room.players.X.user.id === connection.user.id
+      ? "X"
+      : room.players.O.user.id === connection.user.id ? "O" : null;
+    if (!mark) return;
+    room.gameOverDelivered ||= { X: false, O: false };
+    room.gameOverDelivered[mark] = true;
+    await this.persistRoom(room);
+  }
+
   async onMessage(socket, raw) {
     const connection = this.connections.get(socket);
     if (!connection) return;
-    if (typeof raw !== "string" || raw.length > MAX_MESSAGE_LENGTH) return this.close(socket, 1009, "message-too-large");
+    if (typeof raw !== "string" || raw.length > MAX_MESSAGE_LENGTH) {
+      return this.close(socket, 1009, "message-too-large");
+    }
+
     let message;
-    try { message = JSON.parse(raw); } catch { this.send(socket, { type: "error", code: "invalid-message" }); return; }
+    try { message = JSON.parse(raw); }
+    catch { this.send(socket, { type: "error", code: "invalid-message" }); return; }
 
     if (!connection.authenticated) {
-      if (message.type !== "auth" || typeof message.token !== "string" || message.token.length < 32 || message.token.length > 256) {
+      if (message.type !== "auth" || typeof message.token !== "string" ||
+          message.token.length < 32 || message.token.length > 256) {
         return this.close(socket, 1008, "authentication-required");
       }
+
       let user;
       try { user = await this.accountStore().me(message.token); }
       catch {
         this.send(socket, { type: "error", code: "unauthorized" });
         return this.close(socket, 1008, "unauthorized");
       }
+
       connection.user = { id: user.id, username: user.username };
       connection.authenticated = true;
-      this.send(socket, { type: "authenticated", username: user.username });
+      const existingRoom = this.findRoomForUser(user.id);
+      this.send(socket, { type: "authenticated", username: user.username, resumed: !!existingRoom });
+      if (existingRoom) await this.attachToExistingMatch(connection, existingRoom);
       return;
     }
 
@@ -121,6 +323,7 @@ export class GameLobby extends DurableObject {
     if (message.type === "away") return this.setAway(connection, true);
     if (message.type === "resume") return this.setAway(connection, false);
     if (message.type === "leave") return this.leave(connection, "left-match");
+    if (message.type === "game_over_received") return this.acknowledgeGameOver(connection, message.roomId);
     this.send(socket, { type: "error", code: "unknown-action" });
   }
 
@@ -128,9 +331,10 @@ export class GameLobby extends DurableObject {
     if (!connection.authenticated) return;
     if (connection.roomId) return this.send(connection.socket, { type: "error", code: "already-in-match" });
     const userId = connection.user.id;
-    const activeForUser = this.pendingUsers.has(userId) || Array.from(this.rooms.values()).some((room) =>
-      room.status !== "finished" && [room.players.X.user.id, room.players.O.user.id].includes(userId),
-    );
+    const activeForUser = this.pendingUsers.has(userId) ||
+      Array.from(this.rooms.values()).some((room) =>
+        room.status !== "finished" && [room.players.X.user.id, room.players.O.user.id].includes(userId),
+      );
     if (activeForUser) return this.send(connection.socket, { type: "error", code: "already-in-match" });
     if (!Number.isInteger(entryCoins) || (entryCoins !== 0 && !getPaidTable(entryCoins))) {
       return this.send(connection.socket, { type: "error", code: "invalid-match-table" });
@@ -144,16 +348,17 @@ export class GameLobby extends DurableObject {
       return this.send(connection.socket, { type: "queue", status: "waiting", entryCoins });
     }
 
-    // A user may only occupy one queue slot, including across multiple devices/sessions.
     const removed = this.waiting.filter((item) => item.user?.id === userId && item.socket !== connection.socket);
     this.waiting = this.waiting.filter((item) =>
       item.socket.readyState === 1 && item.user?.id !== userId,
     );
-    for (const old of removed) this.send(old.socket, { type: "error", code: "replaced-by-new-session" });
+    for (const old of removed) {
+      this.send(old.socket, { type: "error", code: "replaced-by-new-session" });
+    }
     connection.entryCoins = entryCoins;
 
     const opponentIndex = this.waiting.findIndex((item) =>
-      item.socket.readyState === 1 && item.user?.id !== connection.user.id && item.entryCoins === entryCoins,
+      item.socket.readyState === 1 && item.user?.id !== userId && item.entryCoins === entryCoins,
     );
     if (opponentIndex < 0) {
       this.waiting.push(connection);
@@ -163,10 +368,9 @@ export class GameLobby extends DurableObject {
 
     const opponent = this.waiting.splice(opponentIndex, 1)[0];
     const id = crypto.randomUUID();
-    let table = null;
+    const table = entryCoins > 0 ? getPaidTable(entryCoins) : null;
+
     if (entryCoins > 0) {
-      table = getPaidTable(entryCoins);
-      // Lock both identities in this lobby while the AccountStore atomically reserves their Coins.
       this.pendingUsers.add(opponent.user.id);
       this.pendingUsers.add(connection.user.id);
       try {
@@ -175,25 +379,27 @@ export class GameLobby extends DurableObject {
           id, entryCoins, new Date().toISOString(),
         );
         await this.accountStore().reserveMatch(id, opponent.user.id, connection.user.id, entryCoins);
-        this.ctx.storage.sql.exec("UPDATE paid_room_recovery SET status = 'active' WHERE room_id = ?", id);
+        this.ctx.storage.sql.exec(
+          "UPDATE paid_room_recovery SET status = 'active' WHERE room_id = ?",
+          id,
+        );
       } catch (error) {
-        // If reservation committed but a later step failed, release both players' holds.
         try {
           const recovery = await this.accountStore().settleMatch(id, null);
           if (["not-found", "settled", "refunded"].includes(recovery?.status)) {
             this.ctx.storage.sql.exec("DELETE FROM paid_room_recovery WHERE room_id = ?", id);
           } else {
-            await this.ctx.storage.setAlarm(Date.now() + 30_000);
+            this.recoveryRetryAt = Date.now() + 30_000;
           }
         } catch {
-          // Leave the recovery row in place; the Durable Object alarm retries.
-          await this.ctx.storage.setAlarm(Date.now() + 30_000);
+          this.recoveryRetryAt = Date.now() + 30_000;
         }
         const code = error instanceof Error && error.message === "insufficient-balance"
           ? "match-balance-check-failed"
           : (error instanceof Error ? error.message : "match-reservation-failed");
         this.send(opponent.socket, { type: "error", code });
         this.send(connection.socket, { type: "error", code });
+        await this.scheduleNextAlarm();
         return;
       } finally {
         this.pendingUsers.delete(opponent.user.id);
@@ -206,7 +412,7 @@ export class GameLobby extends DurableObject {
       board: Array(BOARD_SIZE * BOARD_SIZE).fill(""),
       currentMark: "X",
       status: "active",
-      deadlineAt: Date.now() + TURN_MS,
+      deadlineAt: getTurnDeadline(),
       lastMoveBy: null,
       entryCoins,
       prizeCoins: table?.prizeCoins || 0,
@@ -215,30 +421,38 @@ export class GameLobby extends DurableObject {
         X: { connection: opponent, user: opponent.user, botControlled: opponent.away === true },
         O: { connection, user: connection.user, botControlled: connection.away === true },
       },
-      timer: null,
+      settlementWinnerMark: null,
+      finishReason: null,
+      settlementRetryAt: 0,
+      gameOverPayload: null,
+      cleanupAt: 0,
+      gameOverDelivered: { X: false, O: false },
     };
-    opponent.roomId = id; opponent.mark = "X";
-    connection.roomId = id; connection.mark = "O";
+
+    opponent.roomId = id;
+    opponent.mark = "X";
+    connection.roomId = id;
+    connection.mark = "O";
     this.rooms.set(id, room);
-    const paidInfo = entryCoins > 0 ? { entryCoins, prizeCoins: table.prizeCoins, feeCoins: table.feeCoins } : { entryCoins: 0 };
-    this.send(opponent.socket, { type: "match_found", roomId: id, mark: "X", opponent: connection.user.username, ...paidInfo });
-    this.send(connection.socket, { type: "match_found", roomId: id, mark: "O", opponent: opponent.user.username, ...paidInfo });
-    this.scheduleTurn(room);
+    await this.persistRoom(room);
+
+    const paidInfo = entryCoins > 0
+      ? { entryCoins, prizeCoins: table.prizeCoins, feeCoins: table.feeCoins }
+      : { entryCoins: 0 };
+    this.send(opponent.socket, {
+      type: "match_found", roomId: id, mark: "X", opponent: connection.user.username, ...paidInfo,
+    });
+    this.send(connection.socket, {
+      type: "match_found", roomId: id, mark: "O", opponent: opponent.user.username, ...paidInfo,
+    });
+    await this.scheduleNextAlarm();
     this.broadcastState(room);
   }
 
-  scheduleTurn(room) {
-    if (room.timer) clearTimeout(room.timer);
-    const mark = room.currentMark;
-    const player = room.players[mark];
-    const delay = player.botControlled ? 450 : TURN_MS;
-    room.deadlineAt = Date.now() + delay;
-    room.timer = setTimeout(() => {
-      if (room.status !== "active" || room.currentMark !== mark) return;
-      // A permanently-away player is controlled on every turn. A timed-out
-      // connected player receives only this single automatic move.
-      this.playComputerMove(room, mark, player.botControlled ? "away" : "timeout").catch(() => {});
-    }, delay);
+  async scheduleTurn(room) {
+    room.deadlineAt = getTurnDeadline();
+    await this.persistRoom(room);
+    await this.scheduleNextAlarm();
   }
 
   statePayload(room) {
@@ -249,7 +463,10 @@ export class GameLobby extends DurableObject {
       currentMark: room.currentMark,
       deadlineAt: room.deadlineAt,
       players: { X: room.players.X.user.username, O: room.players.O.user.username },
-      computerControlled: { X: room.players.X.botControlled, O: room.players.O.botControlled },
+      computerControlled: {
+        X: room.players.X.botControlled,
+        O: room.players.O.botControlled,
+      },
       lastMoveBy: room.lastMoveBy,
     };
   }
@@ -262,86 +479,110 @@ export class GameLobby extends DurableObject {
 
   async makeMove(connection, index) {
     const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
-    if (!room || room.status !== "active") return this.send(connection.socket, { type: "error", code: "no-active-match" });
-    if (!Number.isInteger(index) || index < 0 || index >= room.board.length) return this.send(connection.socket, { type: "error", code: "invalid-cell" });
+    if (!room || room.status !== "active") {
+      return this.send(connection.socket, { type: "error", code: "no-active-match" });
+    }
+    if (!Number.isInteger(index) || index < 0 || index >= room.board.length) {
+      return this.send(connection.socket, { type: "error", code: "invalid-cell" });
+    }
     if (!connection.mark || connection.away || room.players[connection.mark]?.botControlled) {
       return this.send(connection.socket, { type: "error", code: "computer-playing" });
     }
-    if (Date.now() > room.deadlineAt) {
+    if (hasTurnExpired(room.deadlineAt, Date.now())) {
       await this.playComputerMove(room, room.currentMark, "timeout");
       return this.send(connection.socket, { type: "error", code: "turn-expired-auto-moved" });
     }
-    if (connection.mark !== room.currentMark) return this.send(connection.socket, { type: "error", code: "not-your-turn" });
+    if (connection.mark !== room.currentMark) {
+      return this.send(connection.socket, { type: "error", code: "not-your-turn" });
+    }
     if (room.board[index]) return this.send(connection.socket, { type: "error", code: "cell-occupied" });
-    if (room.timer) clearTimeout(room.timer);
+
     room.board[index] = connection.mark;
     room.lastMoveBy = { mark: connection.mark, actor: "player" };
-    if (hasFive(room.board, index, connection.mark)) return this.finish(room, connection.mark, "five-in-a-row");
+    if (hasFive(room.board, index, connection.mark)) {
+      return this.finish(room, connection.mark, "five-in-a-row");
+    }
     if (isBoardFull(room.board)) return this.finish(room, null, "draw");
+
     room.currentMark = room.currentMark === "X" ? "O" : "X";
-    this.scheduleTurn(room);
+    await this.scheduleTurn(room);
     this.broadcastState(room);
   }
 
   async playComputerMove(room, mark, trigger = "timeout") {
     if (!room || room.status !== "active" || room.currentMark !== mark) return;
-    if (room.timer) clearTimeout(room.timer);
     const index = chooseEasyMove(room.board);
     if (index < 0) return this.finish(room, null, "draw");
+
     room.board[index] = mark;
     room.lastMoveBy = { mark, actor: "computer", trigger };
     if (hasFive(room.board, index, mark)) return this.finish(room, mark, "five-in-a-row");
     if (isBoardFull(room.board)) return this.finish(room, null, "draw");
+
     room.currentMark = mark === "X" ? "O" : "X";
-    this.scheduleTurn(room);
+    await this.scheduleTurn(room);
     this.broadcastState(room);
   }
 
   async setAway(connection, away) {
     connection.away = away;
     const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
-    // Remember the away state while the player is still in the matchmaking queue.
     if (!room || room.status !== "active" || !connection.mark) return;
     const player = room.players[connection.mark];
     if (!player || player.connection !== connection) return;
+
     player.botControlled = away;
-    if (room.currentMark === connection.mark) this.scheduleTurn(room);
+    // Keep the current 15-second deadline; backgrounding must not grant extra time.
+    await this.persistRoom(room);
     this.broadcastState(room);
+    await this.scheduleNextAlarm();
   }
 
   async finish(room, winnerMark, reason, retrySettlement = false) {
     if (!room || (room.status !== "active" && !(retrySettlement && room.status === "settling"))) return;
-    room.status = "settling";
-    if (room.timer) clearTimeout(room.timer);
-    const winnerUserId = winnerMark ? room.players[winnerMark].user.id : null;
+
+    if (room.status === "active") {
+      room.status = "settling";
+      room.settlementWinnerMark = winnerMark;
+      room.finishReason = reason;
+    }
+    room.settlementRetryAt = Date.now() + 1_000;
+    await this.persistRoom(room);
+
+    const winnerUserId = room.settlementWinnerMark
+      ? room.players[room.settlementWinnerMark].user.id
+      : null;
     let settlement = null;
+
     if (room.entryCoins > 0) {
       try {
         settlement = await this.accountStore().settleMatch(room.id, winnerUserId);
         if (!settlement || !["settled", "refunded"].includes(settlement.status)) {
           throw new Error("match-settlement-not-committed");
         }
-      } catch (_error) {
-        // Keep the room locked while retrying. Players cannot submit moves during settlement.
-        room.timer = setTimeout(() => this.finish(room, winnerMark, reason, true).catch(() => {}), 1_000);
-        for (const mark of ["X", "O"]) this.send(room.players[mark].connection?.socket, { type: "error", code: "settlement-pending" });
+      } catch {
+        room.settlementRetryAt = Date.now() + 1_000;
+        await this.persistRoom(room);
+        for (const mark of ["X", "O"]) {
+          this.send(room.players[mark].connection?.socket, { type: "error", code: "settlement-pending" });
+        }
+        await this.scheduleNextAlarm();
         return;
       }
-      try {
-        this.ctx.storage.sql.exec(
-          "UPDATE paid_room_recovery SET status = ? WHERE room_id = ?",
-          settlement?.status === "refunded" ? "refunded" : "settled", room.id,
-        );
-      } catch {
-        // AccountStore is the source of truth; recovery can safely re-read its idempotent result.
-      }
+      this.ctx.storage.sql.exec(
+        "UPDATE paid_room_recovery SET status = ? WHERE room_id = ?",
+        settlement.status === "refunded" ? "refunded" : "settled",
+        room.id,
+      );
     }
 
     room.status = "finished";
-    const payload = {
+    room.settlementRetryAt = 0;
+    room.cleanupAt = Date.now() + ROOM_HISTORY_MS;
+    room.gameOverPayload = {
       type: "game_over",
-      winnerMark,
-      reason,
+      winnerMark: room.settlementWinnerMark,
+      reason: room.finishReason,
       board: room.board,
       settlement: settlement ? {
         status: settlement.status,
@@ -349,16 +590,18 @@ export class GameLobby extends DurableObject {
         feeCoins: settlement.feeCoins || "0",
       } : null,
     };
-    this.send(room.players.X.connection?.socket, payload);
-    this.send(room.players.O.connection?.socket, payload);
+    room.gameOverDelivered = { X: false, O: false };
     for (const mark of ["X", "O"]) {
       const playerConnection = room.players[mark].connection;
-      if (playerConnection) { playerConnection.roomId = null; playerConnection.mark = null; }
+      this.send(playerConnection?.socket, room.gameOverPayload);
+      if (playerConnection) {
+        playerConnection.roomId = null;
+        playerConnection.mark = null;
+      }
+      room.players[mark].connection = null;
     }
-    setTimeout(() => {
-      this.rooms.delete(room.id);
-      if (room.entryCoins > 0) this.ctx.storage.sql.exec("DELETE FROM paid_room_recovery WHERE room_id = ?", room.id);
-    }, 60_000);
+    await this.persistRoom(room);
+    await this.scheduleNextAlarm();
   }
 
   async leave(connection, reason) {
@@ -369,8 +612,9 @@ export class GameLobby extends DurableObject {
       if (player?.connection === connection) {
         player.botControlled = true;
         player.connection = null;
-        if (room.currentMark === connection.mark) this.scheduleTurn(room);
+        await this.persistRoom(room);
         this.broadcastState(room);
+        await this.scheduleNextAlarm();
       }
     }
     connection.roomId = null;
@@ -383,14 +627,18 @@ export class GameLobby extends DurableObject {
     if (!connection) return;
     this.connections.delete(socket);
     this.waiting = this.waiting.filter((item) => item.socket !== socket);
+
     const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
     if (room && room.status === "active" && connection.mark) {
       const player = room.players[connection.mark];
       if (player?.connection === connection) {
         player.botControlled = true;
         player.connection = null;
-        if (room.currentMark === connection.mark) this.scheduleTurn(room);
+        connection.roomId = null;
+        connection.mark = null;
+        await this.persistRoom(room);
         this.broadcastState(room);
+        await this.scheduleNextAlarm();
       }
     }
   }
