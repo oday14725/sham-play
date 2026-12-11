@@ -32,6 +32,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -134,6 +137,8 @@ fun OnlineMatchScreen(
 
     val board = remember { mutableStateListOf<String>().apply { repeat(ONLINE_BOARD_CELLS) { add("") } } }
     var socket by remember { mutableStateOf<WebSocket?>(null) }
+    var roomId by remember { mutableStateOf("") }
+    var reconnectAttempt by remember { mutableIntStateOf(0) }
     var connectionStatus by remember { mutableStateOf("connecting") }
     var queueStatus by remember { mutableStateOf(false) }
     var inMatch by remember { mutableStateOf(false) }
@@ -162,7 +167,7 @@ fun OnlineMatchScreen(
 
     BackHandler(onBack = onBack)
 
-    LaunchedEffect(session?.token, entryCoins) {
+    LaunchedEffect(session?.token, entryCoins, reconnectAttempt) {
         if (session == null) return@LaunchedEffect
         connectionStatus = "connecting"
         errorMessage = ""
@@ -183,12 +188,14 @@ fun OnlineMatchScreen(
                         when (message.optString("type")) {
                             "authenticated" -> {
                                 connectionStatus = "connected"
-                                webSocket.send(
-                                    JSONObject()
-                                        .put("type", "find_match")
-                                        .put("entryCoins", entryCoins)
-                                        .toString(),
-                                )
+                                if (!message.optBoolean("resumed", false)) {
+                                    webSocket.send(
+                                        JSONObject()
+                                            .put("type", "find_match")
+                                            .put("entryCoins", entryCoins)
+                                            .toString(),
+                                    )
+                                }
                             }
                             "queue" -> {
                                 queueStatus = message.optString("status") == "waiting"
@@ -197,6 +204,7 @@ fun OnlineMatchScreen(
                                 queueStatus = false
                                 inMatch = true
                                 gameOver = false
+                                roomId = message.optString("roomId")
                                 myMark = message.optString("mark")
                                 opponent = message.optString("opponent")
                                 prizeCoins = message.optString("prizeCoins", "0")
@@ -222,6 +230,14 @@ fun OnlineMatchScreen(
                                 inMatch = true
                             }
                             "game_over" -> {
+                                if (roomId.isNotBlank()) {
+                                    webSocket.send(
+                                        JSONObject()
+                                            .put("type", "game_over_received")
+                                            .put("roomId", roomId)
+                                            .toString(),
+                                    )
+                                }
                                 val incomingBoard = message.optJSONArray("board") ?: JSONArray()
                                 for (i in 0 until ONLINE_BOARD_CELLS) {
                                     board[i] = incomingBoard.optString(i, "")
@@ -265,22 +281,58 @@ fun OnlineMatchScreen(
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 scope.launch(Dispatchers.Main.immediate) {
-                    connectionStatus = "failed"
-                    errorMessage = if (english) "Connection lost. Please go back and retry." else "انقطع الاتصال. ارجع وحاول مرة أخرى."
-                    socket = null
+                    if (socket === webSocket && !gameOver) {
+                        connectionStatus = "reconnecting"
+                        errorMessage = if (english) "Connection interrupted. Reconnecting and restoring your match..." else "انقطع الاتصال. جارٍ إعادة الاتصال واستعادة المباراة..."
+                        socket = null
+                        launch {
+                            delay(1_500)
+                            if (!gameOver) reconnectAttempt++
+                        }
+                    }
                 }
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 scope.launch(Dispatchers.Main.immediate) {
-                    if (!gameOver) connectionStatus = "closed"
-                    socket = null
+                    if (socket === webSocket && !gameOver) {
+                        connectionStatus = "reconnecting"
+                        socket = null
+                        launch {
+                            delay(1_500)
+                            if (!gameOver) reconnectAttempt++
+                        }
+                    }
                 }
             }
         }
 
         val opened = client.newWebSocket(request, listener)
         socket = opened
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    socket?.send(JSONObject().put("type", "away").toString())
+                }
+                Lifecycle.Event.ON_START -> {
+                    val activeSocket = socket
+                    if (activeSocket == null) {
+                        if (connectionStatus != "connecting") reconnectAttempt++
+                    } else if (!activeSocket.send(JSONObject().put("type", "resume").toString())) {
+                        activeSocket.cancel()
+                        socket = null
+                        reconnectAttempt++
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     DisposableEffect(Unit) {
@@ -342,7 +394,7 @@ fun OnlineMatchScreen(
                     queueStatus -> if (english) "Searching for an opponent..." else "جارٍ البحث عن خصم..."
                     connectionStatus == "connecting" -> if (english) "Connecting..." else "جارٍ الاتصال..."
                     connectionStatus == "unauthorized" -> if (english) "Session expired. Sign in again." else "انتهت الجلسة. سجّل الدخول مجددًا."
-                    connectionStatus == "failed" -> if (english) "Connection failed." else "تعذر الاتصال."
+                    connectionStatus == "failed" || connectionStatus == "reconnecting" -> if (english) "Reconnecting and restoring match..." else "جارٍ إعادة الاتصال واستعادة المباراة..."
                     else -> if (english) "Starting matchmaking..." else "جارٍ بدء المطابقة..."
                 }
                 Text(status, color = if (gameOver && winnerMark == myMark) Emerald else GoldLight, fontSize = 13.sp, fontWeight = FontWeight.Bold)
