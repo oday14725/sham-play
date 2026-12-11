@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.xopvp.data.session.SessionStore
+import org.json.JSONObject
 
 enum class LegacyTarget(val buttonId: String) {
     LOCAL_GAME("navGame"),
@@ -64,8 +66,14 @@ fun LegacyWebView(target: LegacyTarget, modifier: Modifier = Modifier) {
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
                         if (view == null || url?.startsWith("https://appassets.androidplatform.net/") != true) return
+                        val session = SessionStore(context).load()
+                        val sessionBootstrap = session?.let {
+                            "localStorage.setItem('sham_token', ${JSONObject.quote(it.token)});" +
+                                "localStorage.setItem('sham_username', ${JSONObject.quote(it.username)});"
+                        }.orEmpty()
                         val script = """
                             (function () {
+                                $sessionBootstrap
                                 if (window.__shamComposeMounted) return;
                                 window.__shamComposeMounted = true;
                                 var style = document.createElement('style');

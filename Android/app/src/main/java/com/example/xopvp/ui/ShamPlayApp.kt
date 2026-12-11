@@ -42,6 +42,8 @@ import com.example.xopvp.ui.games.xo.GomokuScreen
 import com.example.xopvp.ui.screens.GameHubScreen
 import com.example.xopvp.ui.screens.GamesScreen
 import com.example.xopvp.ui.screens.HomeScreen
+import com.example.xopvp.ui.screens.AccountScreen
+import com.example.xopvp.ui.screens.WalletScreen
 import com.example.xopvp.ui.theme.Gold
 import com.example.xopvp.ui.theme.Ink
 import com.example.xopvp.ui.theme.Panel
@@ -104,8 +106,8 @@ fun ShamPlayApp() {
                     onOpenWallet = { route = AppRoute.WALLET },
                 )
                 AppRoute.GAMES -> GamesScreen(onOpenXo = { route = AppRoute.XO_HUB })
-                AppRoute.WALLET -> LegacyWebView(LegacyTarget.WALLET)
-                AppRoute.PROFILE -> LegacyWebView(LegacyTarget.ACCOUNT)
+                AppRoute.WALLET -> WalletScreen(onOpenAccount = { route = AppRoute.PROFILE })
+                AppRoute.PROFILE -> AccountScreen()
                 AppRoute.XO_HUB -> GameHubScreen(
                     onPlayLocal = { route = AppRoute.XO_LOCAL },
                     onPlayOnline = { route = AppRoute.XO_ONLINE },
