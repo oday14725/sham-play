@@ -3,22 +3,40 @@
   "name": "sham-play-api",
   "main": "src/index.js",
   "compatibility_date": "2026-12-09",
-  "observability": { "enabled": true },
+  "observability": {
+    "enabled": true
+  },
   "vars": {
-    "PAYMENTS_ENABLED": "false",
-    "PAYMENTS_MODE": "test",
+    "PAYMENTS_ENABLED": "true",
+    "PAYMENTS_MODE": "live",
     "PAID_MATCHES_ENABLED": "true",
-    "TRON_RECEIVE_ADDRESS": "",
+    "TRON_RECEIVE_ADDRESS": "TPG5RBoRoFN5rHZcR62WTfCkXesLf6rVzN",
     "TRON_MIN_DEPOSIT_BLOCK": "0"
   },
   "durable_objects": {
     "bindings": [
-      { "name": "ACCOUNTS", "class_name": "AccountStore" },
-      { "name": "GAME_LOBBY", "class_name": "GameLobby" }
+      {
+        "name": "ACCOUNTS",
+        "class_name": "AccountStore"
+      },
+      {
+        "name": "GAME_LOBBY",
+        "class_name": "GameLobby"
+      }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["AccountStore"] },
-    { "tag": "v2", "new_sqlite_classes": ["GameLobby"] }
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "AccountStore"
+      ]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": [
+        "GameLobby"
+      ]
+    }
   ]
 }

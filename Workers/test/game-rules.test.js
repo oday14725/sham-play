@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasFive, isBoardFull } from "../src/game-rules.js";
+import { chooseEasyMove, hasFive, isBoardFull } from "../src/game-rules.js";
 
 function board() { return Array(225).fill(""); }
 
@@ -31,4 +31,22 @@ test("does not report a win for four marks", () => {
 test("detects a full board", () => {
   assert.equal(isBoardFull(Array(225).fill("X")), true);
   assert.equal(isBoardFull(board()), false);
+});
+
+test("easy computer chooses the center on an empty board", () => {
+  assert.equal(chooseEasyMove(board(), () => 0.99), 7 * 15 + 7);
+});
+
+test("easy computer always chooses a legal empty cell", () => {
+  const b = board();
+  b[112] = "X";
+  b[113] = "O";
+  const index = chooseEasyMove(b, () => 0.99);
+  assert.ok(Number.isInteger(index));
+  assert.ok(index >= 0 && index < b.length);
+  assert.equal(b[index], "");
+});
+
+test("easy computer reports no move on a full board", () => {
+  assert.equal(chooseEasyMove(Array(225).fill("X")), -1);
 });

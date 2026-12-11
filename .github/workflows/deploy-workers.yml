@@ -27,6 +27,33 @@ jobs:
         working-directory: Workers
         run: npm install --no-audit --no-fund
 
+      - name: Validate live deposit settings and TronGrid API access
+        working-directory: Workers
+        env:
+          TRONGRID_API_KEY: ${{ secrets.TRONGRID_API_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { tronAddressHex } from './src/tron-verifier.js';
+          const config = JSON.parse(fs.readFileSync('./wrangler.jsonc', 'utf8'));
+          if (config.vars?.PAYMENTS_ENABLED !== 'true' || config.vars?.PAYMENTS_MODE !== 'live') {
+            console.log('Live deposits are disabled; TronGrid preflight is skipped.');
+            process.exit(0);
+          }
+          if (!process.env.TRONGRID_API_KEY) throw new Error('TRONGRID_API_KEY GitHub Actions secret is required for live deposits.');
+          await tronAddressHex(config.vars?.TRON_RECEIVE_ADDRESS || '');
+          const response = await fetch('https://api.trongrid.io/walletsolidity/getnowblock', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'TRON-PRO-API-KEY': process.env.TRONGRID_API_KEY },
+            body: '{}',
+          });
+          if (!response.ok) throw new Error(`TronGrid preflight failed: HTTP ${response.status}`);
+          const payload = await response.json();
+          const height = Number(payload?.block_header?.raw_data?.number);
+          if (!Number.isSafeInteger(height) || height <= 0) throw new Error('TronGrid returned an invalid solidified block.');
+          console.log(`TRON address checksum valid; TronGrid API reachable; solidified block ${height}.`);
+          NODE
+
       - name: Deploy Worker and Durable Object
         working-directory: Workers
         env:
@@ -44,7 +71,7 @@ jobs:
           test -n "$ADMIN_BOOTSTRAP_KEY" || (echo "ADMIN_BOOTSTRAP_KEY GitHub secret is missing" && exit 1)
           printf '%s' "$ADMIN_BOOTSTRAP_KEY" | npx wrangler secret put ADMIN_BOOTSTRAP_KEY
 
-      - name: Set optional TronGrid API secret
+      - name: Set TronGrid API secret when configured
         working-directory: Workers
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

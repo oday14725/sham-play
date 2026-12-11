@@ -146,7 +146,17 @@ export default {
         return applySecurityHeaders(json({ user: result }));
       }
       if (request.method === "GET" && url.pathname === "/api/wallet") {
-        const minDepositBlock = Number(env.TRON_MIN_DEPOSIT_BLOCK);
+        const token = bearer(request);
+        await store.me(token);
+        let minDepositBlock = Number(env.TRON_MIN_DEPOSIT_BLOCK);
+        if (env.PAYMENTS_ENABLED === "true" && env.PAYMENTS_MODE === "live"
+          && env.TRON_RECEIVE_ADDRESS && env.TRONGRID_API_KEY) {
+          try {
+            minDepositBlock = await store.getOrInitializeTronDepositStartBlock();
+          } catch {
+            minDepositBlock = 0;
+          }
+        }
         const depositConfigReady = env.PAYMENTS_ENABLED === "true"
           && Boolean(env.TRON_RECEIVE_ADDRESS && env.TRONGRID_API_KEY)
           && Number.isSafeInteger(minDepositBlock) && minDepositBlock > 0;
@@ -154,7 +164,7 @@ export default {
           ? "live"
           : (env.PAYMENTS_MODE === "test" ? "test" : "disabled");
         result = await store.walletInfo(
-          bearer(request),
+          token,
           env.TRON_RECEIVE_ADDRESS || "",
           depositConfigReady,
           mode,
@@ -164,10 +174,16 @@ export default {
       }
       if (request.method === "POST" && url.pathname === "/api/wallet/deposit") {
         if (env.PAYMENTS_ENABLED !== "true" || env.PAYMENTS_MODE !== "live") throw new Error("payments-disabled");
+        const token = bearer(request);
+        await store.me(token);
+        const firstAcceptedBlock = await store.getOrInitializeTronDepositStartBlock();
         const body = await bodyJson(request);
-        await store.consumeDepositAttempt(bearer(request));
-        const verified = await verifyUsdtDeposit(body.txid, env);
-        result = await store.creditDeposit(bearer(request), verified);
+        await store.consumeDepositAttempt(token);
+        const verified = await verifyUsdtDeposit(body.txid, {
+          ...env,
+          TRON_MIN_DEPOSIT_BLOCK: String(firstAcceptedBlock),
+        });
+        result = await store.creditDeposit(token, verified);
         return applySecurityHeaders(json(result, 201));
       }
       if (request.method === "POST" && url.pathname === "/api/test/wallet/credit") {

@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { getPaidTable } from "./game-tables.js";
 
 const encoder = new TextEncoder();
-const PBKDF2_ITERATIONS = 100000;
+const PBKDF2_ITERATIONS = 120000;
 const SESSION_DAYS = 30;
 
 function formatCoins(micros) {
@@ -26,10 +26,10 @@ async function sha256Hex(value) {
   return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))));
 }
 
-async function passwordHash(password, saltHex, iterations = PBKDF2_ITERATIONS) {
+async function passwordHash(password, saltHex) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt: fromHex(saltHex), iterations, hash: "SHA-256" },
+    { name: "PBKDF2", salt: fromHex(saltHex), iterations: PBKDF2_ITERATIONS, hash: "SHA-256" },
     key,
     256,
   );
@@ -99,6 +99,11 @@ export class AccountStore extends DurableObject {
       created_at TEXT NOT NULL
     )`);
     sql.exec("CREATE INDEX IF NOT EXISTS deposits_user_idx ON deposits(user_id, created_at)");
+    sql.exec(`CREATE TABLE IF NOT EXISTS payment_config (
+      config_key TEXT PRIMARY KEY,
+      config_value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`);
     sql.exec(`CREATE TABLE IF NOT EXISTS deposit_attempts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id TEXT NOT NULL REFERENCES users(id),
@@ -165,6 +170,70 @@ export class AccountStore extends DurableObject {
     return this.ctx.storage.sql.exec(sql, ...params).toArray();
   }
 
+  async getOrInitializeTronDepositStartBlock() {
+    const key = "tron_min_deposit_block";
+    const savedValue = this.rows(
+      "SELECT config_value FROM payment_config WHERE config_key = ?", key,
+    )[0]?.config_value;
+    const savedBlock = Number(savedValue);
+    if (Number.isSafeInteger(savedBlock) && savedBlock > 0) return savedBlock;
+
+    const configuredBlock = Number(this.env.TRON_MIN_DEPOSIT_BLOCK);
+    if (Number.isSafeInteger(configuredBlock) && configuredBlock > 0) {
+      this.ctx.storage.transactionSync(() => {
+        this.ctx.storage.sql.exec(
+          "INSERT OR IGNORE INTO payment_config (config_key, config_value, updated_at) VALUES (?, ?, ?)",
+          key, String(configuredBlock), new Date().toISOString(),
+        );
+      });
+      const persisted = Number(this.rows(
+        "SELECT config_value FROM payment_config WHERE config_key = ?", key,
+      )[0]?.config_value);
+      if (Number.isSafeInteger(persisted) && persisted > 0) return persisted;
+    }
+
+    if (!this.env.TRONGRID_API_KEY) throw new Error("tron-api-not-configured");
+    let response;
+    try {
+      response = await fetch("https://api.trongrid.io/walletsolidity/getnowblock", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "TRON-PRO-API-KEY": this.env.TRONGRID_API_KEY,
+        },
+        body: "{}",
+      });
+    } catch {
+      throw new Error("tron-unavailable");
+    }
+    if (response.status === 429) throw new Error("tron-rate-limited");
+    if (!response.ok) throw new Error("tron-unavailable");
+    let payload;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new Error("tron-invalid-response");
+    }
+    const latestSolidifiedBlock = Number(payload?.block_header?.raw_data?.number);
+    if (!Number.isSafeInteger(latestSolidifiedBlock) || latestSolidifiedBlock <= 0) {
+      throw new Error("tron-invalid-response");
+    }
+    const firstAcceptedBlock = latestSolidifiedBlock + 1;
+
+    // Persist once only. Later deploys and retries reuse the original boundary.
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO payment_config (config_key, config_value, updated_at) VALUES (?, ?, ?)",
+        key, String(firstAcceptedBlock), new Date().toISOString(),
+      );
+    });
+    const finalValue = Number(this.rows(
+      "SELECT config_value FROM payment_config WHERE config_key = ?", key,
+    )[0]?.config_value);
+    if (!Number.isSafeInteger(finalValue) || finalValue <= 0) throw new Error("deposit-block-boundary-required");
+    return finalValue;
+  }
+
   async createSession(userId) {
     const token = randomHex(32);
     const tokenHash = await sha256Hex(token);
@@ -220,25 +289,8 @@ export class AccountStore extends DurableObject {
       this.recordFailedLogin(ipHash, normalized);
       throw new Error("invalid-credentials");
     }
-    let computed = await passwordHash(password, user.password_salt);
-    let passwordMatches = constantTimeEqual(computed, user.password_hash);
-
-    // Backward compatibility: verify accounts created when the worker used 120000 iterations,
-    // then transparently re-hash them using the supported 100000-iteration setting.
-    if (!passwordMatches && PBKDF2_ITERATIONS === 100000) {
-      const legacyHash = await passwordHash(password, user.password_salt, 120000);
-      if (constantTimeEqual(legacyHash, user.password_hash)) {
-        const newSalt = randomHex(16);
-        const newHash = await passwordHash(password, newSalt);
-        this.ctx.storage.sql.exec(
-          "UPDATE users SET password_salt = ?, password_hash = ? WHERE id = ?",
-          newSalt, newHash, user.id,
-        );
-        passwordMatches = true;
-      }
-    }
-
-    if (!passwordMatches || user.banned) {
+    const computed = await passwordHash(password, user.password_salt);
+    if (!constantTimeEqual(computed, user.password_hash) || user.banned) {
       this.recordFailedLogin(ipHash, normalized);
       throw new Error("invalid-credentials");
     }

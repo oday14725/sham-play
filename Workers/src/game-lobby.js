@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { BOARD_SIZE, hasFive, isBoardFull } from "./game-rules.js";
+import { BOARD_SIZE, chooseEasyMove, hasFive, isBoardFull } from "./game-rules.js";
 import { getPaidTable } from "./game-tables.js";
 
 const TURN_MS = 15_000;
@@ -73,7 +73,7 @@ export class GameLobby extends DurableObject {
     const client = pair[0];
     const server = pair[1];
     server.accept();
-    const connection = { socket: server, user: null, roomId: null, mark: null, authenticated: false, entryCoins: 0 };
+    const connection = { socket: server, user: null, roomId: null, mark: null, authenticated: false, entryCoins: 0, away: false };
     this.connections.set(server, connection);
     server.addEventListener("message", (event) => {
       this.onMessage(server, event.data).catch(() => this.close(server, 1011, "server-error"));
@@ -118,7 +118,9 @@ export class GameLobby extends DurableObject {
 
     if (message.type === "find_match") return this.findMatch(connection, Number(message.entryCoins || 0));
     if (message.type === "move") return this.makeMove(connection, message.index);
-    if (message.type === "leave") return this.leave(connection, "conceded");
+    if (message.type === "away") return this.setAway(connection, true);
+    if (message.type === "resume") return this.setAway(connection, false);
+    if (message.type === "leave") return this.leave(connection, "left-match");
     this.send(socket, { type: "error", code: "unknown-action" });
   }
 
@@ -205,12 +207,13 @@ export class GameLobby extends DurableObject {
       currentMark: "X",
       status: "active",
       deadlineAt: Date.now() + TURN_MS,
+      lastMoveBy: null,
       entryCoins,
       prizeCoins: table?.prizeCoins || 0,
       feeCoins: table?.feeCoins || 0,
       players: {
-        X: { connection: opponent, user: opponent.user },
-        O: { connection, user: connection.user },
+        X: { connection: opponent, user: opponent.user, botControlled: opponent.away === true },
+        O: { connection, user: connection.user, botControlled: connection.away === true },
       },
       timer: null,
     };
@@ -226,13 +229,16 @@ export class GameLobby extends DurableObject {
 
   scheduleTurn(room) {
     if (room.timer) clearTimeout(room.timer);
-    room.deadlineAt = Date.now() + TURN_MS;
+    const mark = room.currentMark;
+    const player = room.players[mark];
+    const delay = player.botControlled ? 450 : TURN_MS;
+    room.deadlineAt = Date.now() + delay;
     room.timer = setTimeout(() => {
-      if (room.status !== "active") return;
-      const loser = room.currentMark;
-      const winner = loser === "X" ? "O" : "X";
-      this.finish(room, winner, "timeout").catch(() => {});
-    }, TURN_MS + 50);
+      if (room.status !== "active" || room.currentMark !== mark) return;
+      // A permanently-away player is controlled on every turn. A timed-out
+      // connected player receives only this single automatic move.
+      this.playComputerMove(room, mark, player.botControlled ? "away" : "timeout").catch(() => {});
+    }, delay);
   }
 
   statePayload(room) {
@@ -243,6 +249,8 @@ export class GameLobby extends DurableObject {
       currentMark: room.currentMark,
       deadlineAt: room.deadlineAt,
       players: { X: room.players.X.user.username, O: room.players.O.user.username },
+      computerControlled: { X: room.players.X.botControlled, O: room.players.O.botControlled },
+      lastMoveBy: room.lastMoveBy,
     };
   }
 
@@ -256,17 +264,48 @@ export class GameLobby extends DurableObject {
     const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
     if (!room || room.status !== "active") return this.send(connection.socket, { type: "error", code: "no-active-match" });
     if (!Number.isInteger(index) || index < 0 || index >= room.board.length) return this.send(connection.socket, { type: "error", code: "invalid-cell" });
+    if (!connection.mark || connection.away || room.players[connection.mark]?.botControlled) {
+      return this.send(connection.socket, { type: "error", code: "computer-playing" });
+    }
     if (Date.now() > room.deadlineAt) {
-      const winner = room.currentMark === "X" ? "O" : "X";
-      return this.finish(room, winner, "timeout");
+      await this.playComputerMove(room, room.currentMark, "timeout");
+      return this.send(connection.socket, { type: "error", code: "turn-expired-auto-moved" });
     }
     if (connection.mark !== room.currentMark) return this.send(connection.socket, { type: "error", code: "not-your-turn" });
     if (room.board[index]) return this.send(connection.socket, { type: "error", code: "cell-occupied" });
+    if (room.timer) clearTimeout(room.timer);
     room.board[index] = connection.mark;
+    room.lastMoveBy = { mark: connection.mark, actor: "player" };
     if (hasFive(room.board, index, connection.mark)) return this.finish(room, connection.mark, "five-in-a-row");
     if (isBoardFull(room.board)) return this.finish(room, null, "draw");
     room.currentMark = room.currentMark === "X" ? "O" : "X";
     this.scheduleTurn(room);
+    this.broadcastState(room);
+  }
+
+  async playComputerMove(room, mark, trigger = "timeout") {
+    if (!room || room.status !== "active" || room.currentMark !== mark) return;
+    if (room.timer) clearTimeout(room.timer);
+    const index = chooseEasyMove(room.board);
+    if (index < 0) return this.finish(room, null, "draw");
+    room.board[index] = mark;
+    room.lastMoveBy = { mark, actor: "computer", trigger };
+    if (hasFive(room.board, index, mark)) return this.finish(room, mark, "five-in-a-row");
+    if (isBoardFull(room.board)) return this.finish(room, null, "draw");
+    room.currentMark = mark === "X" ? "O" : "X";
+    this.scheduleTurn(room);
+    this.broadcastState(room);
+  }
+
+  async setAway(connection, away) {
+    connection.away = away;
+    const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
+    // Remember the away state while the player is still in the matchmaking queue.
+    if (!room || room.status !== "active" || !connection.mark) return;
+    const player = room.players[connection.mark];
+    if (!player || player.connection !== connection) return;
+    player.botControlled = away;
+    if (room.currentMark === connection.mark) this.scheduleTurn(room);
     this.broadcastState(room);
   }
 
@@ -325,13 +364,18 @@ export class GameLobby extends DurableObject {
   async leave(connection, reason) {
     this.waiting = this.waiting.filter((item) => item.socket !== connection.socket);
     const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
-    if (room && room.status === "active") {
-      const winner = connection.mark === "X" ? "O" : "X";
-      await this.finish(room, winner, reason);
+    if (room && room.status === "active" && connection.mark) {
+      const player = room.players[connection.mark];
+      if (player?.connection === connection) {
+        player.botControlled = true;
+        player.connection = null;
+        if (room.currentMark === connection.mark) this.scheduleTurn(room);
+        this.broadcastState(room);
+      }
     }
     connection.roomId = null;
     connection.mark = null;
-    this.send(connection.socket, { type: "left" });
+    this.send(connection.socket, { type: "left", reason });
   }
 
   async onClose(socket) {
@@ -340,9 +384,14 @@ export class GameLobby extends DurableObject {
     this.connections.delete(socket);
     this.waiting = this.waiting.filter((item) => item.socket !== socket);
     const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
-    if (room && room.status === "active") {
-      const winner = connection.mark === "X" ? "O" : "X";
-      await this.finish(room, winner, "disconnected");
+    if (room && room.status === "active" && connection.mark) {
+      const player = room.players[connection.mark];
+      if (player?.connection === connection) {
+        player.botControlled = true;
+        player.connection = null;
+        if (room.currentMark === connection.mark) this.scheduleTurn(room);
+        this.broadcastState(room);
+      }
     }
   }
 }
