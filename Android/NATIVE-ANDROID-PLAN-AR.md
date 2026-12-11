@@ -24,7 +24,18 @@
 ## ملاحظة انتقالية
 ملف Android/app/src/main/assets/index.html محفوظ كما هو. تستخدمه شاشات اللعب والمحفظة والحساب مؤقتًا عبر WebView، حتى يتم نقل كل وظيفة إلى Kotlin واختبارها بشكل منفصل. لا يعني ظهور الشطرنج في الكتالوج أن قواعده أو المطابقة قد نُفذت بعد.
 
+## متطلبات SDK
+الواجهة الأصلية تستخدم AndroidX Activity وCore اللتين تتطلبان Android SDK Platform 35. أبقينا targetSdk على 34 حاليًا لتجنب تغيير سلوك النظام وقت التشغيل.
+ثبّت الحزم التالية داخل Termux:
+```bash
+sdkmanager "platforms;android-35" "build-tools;35.0.0"
+```
+
 ## البناء في Termux
-انتقل إلى مجلد المشروع ثم حدّث الفرع بعد دمجه في main:
-- `git pull --ff-only origin main`
-- `bash build-termux.sh`
+بعد دمج الفرع في main:
+```bash
+git pull --ff-only origin main
+export ANDROID_HOME="$HOME/lib/android-sdk-9123335"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+bash build-termux.sh
+```

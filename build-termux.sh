@@ -20,9 +20,11 @@ if [[ -z "${ANDROID_HOME:-}" && -z "${ANDROID_SDK_ROOT:-}" ]]; then
 fi
 
 SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-if [[ ! -f "$SDK_DIR/platforms/android-34/android.jar" ]]; then
-  echo "[ERROR] لم يتم العثور على Android SDK Platform 34 في: $SDK_DIR/platforms/android-34/android.jar"
-  echo "ثبّت platforms;android-34 عبر sdkmanager، أو صحّح ANDROID_HOME / ANDROID_SDK_ROOT."
+if [[ ! -f "$SDK_DIR/platforms/android-35/android.jar" || ! -d "$SDK_DIR/build-tools/35.0.0" ]]; then
+  echo "[ERROR] يلزم تثبيت Android SDK Platform 35 و Build Tools 35.0.0."
+  echo "نفّذ الأمر التالي داخل Termux:"
+  echo 'sdkmanager "platforms;android-35" "build-tools;35.0.0"'
+  echo "ثم أعد تشغيل هذا السكربت."
   exit 1
 fi
 
