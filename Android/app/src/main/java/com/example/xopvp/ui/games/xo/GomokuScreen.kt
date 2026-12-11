@@ -137,11 +137,8 @@ fun GomokuScreen(onBack: () -> Unit) {
             }
             if (!nearExisting) continue
 
-            board[index] = 'O'
             val own = linePotential(row, col, 'O')
-            board[index] = 'X'
             val block = linePotential(row, col, 'X')
-            board[index] = '.'
 
             val centerBias = BOARD_SIZE - (kotlin.math.abs(row - 7) + kotlin.math.abs(col - 7))
             val score = max(own, (block * 11) / 10) + centerBias
