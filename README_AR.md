@@ -1,6 +1,9 @@
-# Sham Play — الإصدار v0.6.2
+# Sham Play — الإصدار v0.6.3
 
 يتضمن هذا الإصدار استمرار المباراة بواسطة الكمبيوتر السهل عند انتهاء مهلة اللاعب أو انتقاله إلى صفحة أخرى، وإعداد شحن USDT عبر شبكة TRON TRC20.
+
+## ما الجديد في v0.6.3؟
+- تحسين رسائل الشحن وألوان النجاح والخطأ، مع تمييز TXID غير الموجود عن المعاملة قيد التأكيد. راجع `RELEASE-v0.6.3-AR.md`.
 
 ## ما الجديد في v0.6.2؟
 
@@ -18,7 +21,8 @@
 - `Workers/`: Cloudflare Worker + Durable Objects + SQLite للحسابات والمحفظة والمباريات.
 - `.github/workflows/deploy-workers.yml`: نشر Worker تلقائياً من GitHub Actions.
 - `Workers/README_AR.md`: إعداد Cloudflare وGitHub والدفع والاختبار.
-- `RELEASE-v0.6.2-AR.md`: ملاحظات هذا الإصدار وخطوات تحديث النسخة المحلية.
+- `RELEASE-v0.6.3-AR.md`: ملاحظات تحسين رسائل الشحن وخطوات التحديث.
+- `RELEASE-v0.6.2-AR.md`: ملاحظات إعداد اللعب الآلي والشحن الحي.
 - `build-termux.sh`: بناء APK من خلال Termux.
 
 ## الطاولات والمباريات
@@ -45,7 +49,7 @@
 
 ```bash
 mkdir -p ~/sham_play_android
-unzip -o ~/storage/shared/Download/sham-play-v0.6.2-live.zip -d ~/sham_play_android
+unzip -o ~/storage/shared/Download/sham-play-v0.6.3-messages.zip -d ~/sham_play_android
 cd ~/sham_play_android/sham-play
 export ANDROID_HOME="$HOME/lib/android-sdk-9123335"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
@@ -63,8 +67,8 @@ output/Sham-Play-debug.apk
 
 ## الاختبارات المنفذة على المصدر
 
-- `node --test test/*.test.js` داخل `Workers/`: 21 اختباراً ناجحاً.
+- `node --test test/*.test.js` داخل `Workers/`: 22 اختباراً ناجحاً.
 - `npm run check` داخل `Workers/`: فحص صياغة ملفات Worker نجح.
-- تم فحص JavaScript المضمن في واجهة HTML منفصلاً.
+- تم فحص JavaScript المضمن في واجهة HTML منفصلاً باستخدام `node --check`.
 
 تم تشغيل 21 اختبار مصدر بنجاح محلياً، كما نجح فحص صياغة ملفات Worker وJavaScript الواجهة. لم يتم نشر Worker إلى حساب Cloudflare الخاص بك أو بناء APK أو تجربة تحويل حقيقي في هذه البيئة؛ يجب إكمال هذه الخطوات بعد التحديث.

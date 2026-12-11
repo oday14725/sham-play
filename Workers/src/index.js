@@ -62,6 +62,7 @@ function errorResponse(error) {
     "deposit-block-boundary-required": [503, "deposit-configuration-incomplete"],
     "wallet-not-configured": [503, "wallet-not-configured"],
     "invalid-txid": [400, "invalid-txid"],
+    "tx-not-found": [404, "tx-not-found"],
     "tx-not-confirmed": [409, "tx-not-confirmed"],
     "tx-before-deposits-enabled": [409, "tx-before-deposits-enabled"],
     "tx-failed": [400, "tx-failed"],

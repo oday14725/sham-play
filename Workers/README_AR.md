@@ -1,4 +1,4 @@
-# Sham Play Worker — v0.6.2
+# Sham Play Worker — v0.6.3
 
 الخادم يستخدم Cloudflare Workers وDurable Objects مع SQLite. يتولى `AccountStore` الحسابات والجلسات وأرصدة Coins ودفتر القيود، ويتولى `GameLobby` المطابقة العامة والمباريات عبر WebSocket.
 

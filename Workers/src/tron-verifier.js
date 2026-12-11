@@ -62,8 +62,13 @@ export async function parseSolidifiedUsdtTransfer(info, expectedTxid, receiverAd
   const txid = String(expectedTxid || "").toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(txid)) throw new Error("invalid-txid");
   if (!info || String(info.id || "").toLowerCase() !== txid) throw new Error("tx-not-confirmed");
-  if (String(info.result || "").toUpperCase() === "FAILED") throw new Error("tx-failed");
-  if (String(info.receipt?.result || "").toUpperCase() !== "SUCCESS") throw new Error("tx-not-confirmed");
+  if (String(info.result || "").toUpperCase() === "FAILED"
+    || String(info.receipt?.result || "").toUpperCase() === "FAILED") {
+    throw new Error("tx-failed");
+  }
+  if (String(info.receipt?.result || "").toUpperCase() !== "SUCCESS") {
+    throw new Error("tx-not-confirmed");
+  }
 
   const receiverHex = await tronAddressHex(receiverAddress);
   const contractHex = await tronAddressHex(USDT_CONTRACT_ADDRESS);
@@ -111,26 +116,43 @@ export async function verifyUsdtDeposit(txid, env) {
     throw new Error("deposit-block-boundary-required");
   }
 
-  let response;
-  try {
-    response = await fetch("https://api.trongrid.io/walletsolidity/gettransactioninfobyid", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "TRON-PRO-API-KEY": env.TRONGRID_API_KEY,
-      },
-      body: JSON.stringify({ value: normalizedTxid }),
-    });
-  } catch (_error) {
-    throw new Error("tron-unavailable");
+  async function tronGridPost(path) {
+    let response;
+    try {
+      response = await fetch(`https://api.trongrid.io${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "TRON-PRO-API-KEY": env.TRONGRID_API_KEY,
+        },
+        body: JSON.stringify({ value: normalizedTxid }),
+      });
+    } catch (_error) {
+      throw new Error("tron-unavailable");
+    }
+    if (response.status === 429) throw new Error("tron-rate-limited");
+    if (!response.ok) throw new Error("tron-unavailable");
+    try {
+      const payload = await response.json();
+      if (payload && typeof payload.Error === "string" && payload.Error) {
+        throw new Error("tron-unavailable");
+      }
+      return payload;
+    } catch (error) {
+      if (error instanceof Error && error.message === "tron-unavailable") throw error;
+      throw new Error("tron-invalid-response");
+    }
   }
-  if (response.status === 429) throw new Error("tron-rate-limited");
-  if (!response.ok) throw new Error("tron-unavailable");
-  let info;
-  try {
-    info = await response.json();
-  } catch (_error) {
-    throw new Error("tron-invalid-response");
+
+  const info = await tronGridPost("/walletsolidity/gettransactioninfobyid");
+  if (!info || String(info.id || "").toLowerCase() !== normalizedTxid) {
+    // Solidity-node lookup can be empty both when a TXID is unknown and while
+    // a known transaction is still waiting for solidification. Query the
+    // regular node to distinguish these two cases for a truthful UI message.
+    const transaction = await tronGridPost("/wallet/gettransactionbyid");
+    const foundTxid = String(transaction?.txID || transaction?.txid || transaction?.id || "").toLowerCase();
+    if (foundTxid !== normalizedTxid) throw new Error("tx-not-found");
+    throw new Error("tx-not-confirmed");
   }
   return parseSolidifiedUsdtTransfer(info, normalizedTxid, env.TRON_RECEIVE_ADDRESS, minBlockNumber);
 }

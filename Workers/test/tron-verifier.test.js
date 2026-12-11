@@ -44,7 +44,7 @@ test("credits the exact confirmed USDT transfer amount in micro-units", async ()
 
 test("rejects receipts that are not solidified and successful", async () => {
   const info = await fixture({ receipt: { result: "FAILED" } });
-  await assert.rejects(() => parseSolidifiedUsdtTransfer(info, TXID, RECEIVER), /tx-not-confirmed/);
+  await assert.rejects(() => parseSolidifiedUsdtTransfer(info, TXID, RECEIVER), /tx-failed/);
 });
 
 test("rejects a transfer to a different recipient", async () => {
@@ -94,3 +94,39 @@ test("requires an explicit positive deposit start block for live verification", 
 test("rejects malformed transaction IDs", async () => {
   await assert.rejects(async () => parseSolidifiedUsdtTransfer(await fixture(), "bad-id", RECEIVER), /invalid-txid/);
 });
+
+test("distinguishes an unknown TXID from a transaction still awaiting solidification", async () => {
+  const originalFetch = globalThis.fetch;
+  const env = {
+    PAYMENTS_ENABLED: "true",
+    TRON_MIN_DEPOSIT_BLOCK: "1",
+    TRONGRID_API_KEY: "test-key",
+    TRON_RECEIVE_ADDRESS: RECEIVER,
+  };
+  try {
+    globalThis.fetch = async (url) => {
+      if (String(url).endsWith("/walletsolidity/gettransactioninfobyid")) {
+        return new Response("{}", { status: 200 });
+      }
+      if (String(url).endsWith("/wallet/gettransactionbyid")) {
+        return new Response("{}", { status: 200 });
+      }
+      throw new Error("unexpected URL");
+    };
+    await assert.rejects(() => verifyUsdtDeposit(TXID, env), /tx-not-found/);
+
+    globalThis.fetch = async (url) => {
+      if (String(url).endsWith("/walletsolidity/gettransactioninfobyid")) {
+        return new Response("{}", { status: 200 });
+      }
+      if (String(url).endsWith("/wallet/gettransactionbyid")) {
+        return new Response(JSON.stringify({ txID: TXID, raw_data: {} }), { status: 200 });
+      }
+      throw new Error("unexpected URL");
+    };
+    await assert.rejects(() => verifyUsdtDeposit(TXID, env), /tx-not-confirmed/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
