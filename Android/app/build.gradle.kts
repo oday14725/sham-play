@@ -20,7 +20,7 @@ android {
         applicationId = "com.example.xopvp"
         minSdk = 23
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.6.3"
+        versionCode = 10
+        versionName = "0.6.4"
     }
 }

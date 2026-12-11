@@ -1,6 +1,14 @@
-# Sham Play — الإصدار v0.6.3
+# Sham Play — الإصدار v0.6.4
 
-يتضمن هذا الإصدار استمرار المباراة بواسطة الكمبيوتر السهل عند انتهاء مهلة اللاعب أو انتقاله إلى صفحة أخرى، وإعداد شحن USDT عبر شبكة TRON TRC20.
+يتضمن هذا الإصدار هوية بصرية زرقاء وموفية جديدة، وصورة رئيسية أصلية للعبة XO، وتطويراً بصرياً لرقعة اللعب 15×15 مع الحفاظ على وظائف اللعب والمطابقة والمحفظة والشحن.
+
+## ما الجديد في v0.6.4؟
+- إعادة تصميم الواجهة بالأزرق الملكي والموف والتركواز.
+- إضافة صورة XO ثلاثية الأبعاد للشاشة الرئيسية.
+- إعادة تصميم بطاقات اللعب والأزرار وشريط التنقل والمحفظة.
+- تحسين رقعة 15×15 وتمييز X بالأزرق السماوي وO بالموف.
+- الحفاظ على معرّفات عناصر الواجهة المستخدمة في ربط وظائف التطبيق.
+- راجع `RELEASE-v0.6.4-AR.md`.
 
 ## ما الجديد في v0.6.3؟
 - تحسين رسائل الشحن وألوان النجاح والخطأ، مع تمييز TXID غير الموجود عن المعاملة قيد التأكيد. راجع `RELEASE-v0.6.3-AR.md`.
@@ -21,6 +29,7 @@
 - `Workers/`: Cloudflare Worker + Durable Objects + SQLite للحسابات والمحفظة والمباريات.
 - `.github/workflows/deploy-workers.yml`: نشر Worker تلقائياً من GitHub Actions.
 - `Workers/README_AR.md`: إعداد Cloudflare وGitHub والدفع والاختبار.
+- `RELEASE-v0.6.4-AR.md`: الهوية البصرية الجديدة وخطوات التحديث.
 - `RELEASE-v0.6.3-AR.md`: ملاحظات تحسين رسائل الشحن وخطوات التحديث.
 - `RELEASE-v0.6.2-AR.md`: ملاحظات إعداد اللعب الآلي والشحن الحي.
 - `build-termux.sh`: بناء APK من خلال Termux.
@@ -49,7 +58,7 @@
 
 ```bash
 mkdir -p ~/sham_play_android
-unzip -o ~/storage/shared/Download/sham-play-v0.6.3-messages.zip -d ~/sham_play_android
+unzip -o ~/storage/shared/Download/sham-play-v0.6.4-ui.zip -d ~/sham_play_android
 cd ~/sham_play_android/sham-play
 export ANDROID_HOME="$HOME/lib/android-sdk-9123335"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
@@ -71,4 +80,4 @@ output/Sham-Play-debug.apk
 - `npm run check` داخل `Workers/`: فحص صياغة ملفات Worker نجح.
 - تم فحص JavaScript المضمن في واجهة HTML منفصلاً باستخدام `node --check`.
 
-تم تشغيل 21 اختبار مصدر بنجاح محلياً، كما نجح فحص صياغة ملفات Worker وJavaScript الواجهة. لم يتم نشر Worker إلى حساب Cloudflare الخاص بك أو بناء APK أو تجربة تحويل حقيقي في هذه البيئة؛ يجب إكمال هذه الخطوات بعد التحديث.
+تم تشغيل 22 اختبار مصدر بنجاح محلياً، كما نجح فحص صياغة ملفات Worker وJavaScript الواجهة بعد تحديث التصميم. لم يتم نشر Worker إلى حساب Cloudflare الخاص بك أو بناء APK أو تجربة تحويل حقيقي في هذه البيئة؛ يجب إكمال هذه الخطوات بعد التحديث.
