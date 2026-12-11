@@ -34,31 +34,31 @@ import com.example.xopvp.ui.theme.TextMuted
 import com.example.xopvp.ui.theme.TextPrimary
 
 @Composable
-fun GamesScreen(onOpenXo: () -> Unit) {
+fun GamesScreen(english: Boolean = false, onOpenXo: () -> Unit) {
     Column(
         modifier = Modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("مركز الألعاب", color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
-        Text("كل لعبة لها تجربة وقواعد ومباريات خاصة بها.", color = TextMuted, fontSize = 13.sp)
+        Text(if (english) "Games" else "مركز الألعاب", color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+        Text(if (english) "Each game has its own experience, rules and matches." else "كل لعبة لها تجربة وقواعد ومباريات خاصة بها.", color = TextMuted, fontSize = 13.sp)
         GameCatalogCard(
             symbol = "X O",
-            title = "خمسة متتالية",
-            description = "لعبة Sham Play الحالية. العب محليًا أو أونلاين أو على Coins.",
-            state = "متاحة الآن",
+            title = if (english) "Five in a Row" else "خمسة متتالية",
+            description = if (english) "The current Sham Play game. Play locally, online or for Coins." else "لعبة Sham Play الحالية. العب محليًا أو أونلاين أو على Coins.",
+            state = if (english) "Available now" else "متاحة الآن",
             enabled = true,
             onClick = onOpenXo,
         )
         GameCatalogCard(
             symbol = "♟",
-            title = "الشطرنج",
-            description = "مخطط لها بمحرك قواعد حقيقي، مباريات، وسجل نقلات.",
-            state = "قيد التطوير",
+            title = if (english) "Chess" else "الشطرنج",
+            description = if (english) "Planned with a real rules engine, matches and move history." else "مخطط لها بمحرك قواعد حقيقي، مباريات، وسجل نقلات.",
+            state = if (english) "In development" else "قيد التطوير",
             enabled = false,
             onClick = {},
         )
         Text(
-            "سيظهر هنا كل عنوان جديد تتم إضافته إلى منصة Sham Play.",
+            if (english) "New games will appear here as they are added to Sham Play." else "سيظهر هنا كل عنوان جديد تتم إضافته إلى منصة Sham Play.",
             color = TextMuted,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 8.dp),
@@ -114,6 +114,7 @@ private fun GameCatalogCard(
 
 @Composable
 fun GameHubScreen(
+    english: Boolean = false,
     onPlayLocal: () -> Unit,
     onPlayOnline: () -> Unit,
     onPlayPaid: () -> Unit,
@@ -131,13 +132,13 @@ fun GameHubScreen(
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("SHAM PLAY • XO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Text("خمسة متتالية", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 25.sp)
-                Text("اختر طريقة اللعب. ستُفتح اللعبة الحالية مع الاحتفاظ بنظامها وقواعدها.", color = TextMuted, fontSize = 12.sp)
+                Text(if (english) "Five in a Row" else "خمسة متتالية", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 25.sp)
+                Text(if (english) "Choose a game mode to play." else "اختر طريقة اللعب. ستُفتح اللعبة الحالية مع الاحتفاظ بنظامها وقواعدها.", color = TextMuted, fontSize = 12.sp)
             }
         }
-        ModeCard("العب ضد الكمبيوتر", "مباراة مجانية للتدرب", "ابدأ", onPlayLocal)
-        ModeCard("العب أونلاين ضد لاعب", "ابحث عن خصم عبر الإنترنت", "العب أونلاين", onPlayOnline)
-        ModeCard("مباريات Coins", "اختر طاولة ونافس لاعبًا آخر", "عرض الطاولات", onPlayPaid)
+        ModeCard(if (english) "Play vs computer" else "العب ضد الكمبيوتر", if (english) "A free practice match" else "مباراة مجانية للتدرب", if (english) "Start" else "ابدأ", onPlayLocal)
+        ModeCard(if (english) "Play online" else "العب أونلاين ضد لاعب", if (english) "Find an opponent online" else "ابحث عن خصم عبر الإنترنت", if (english) "Play online" else "العب أونلاين", onPlayOnline)
+        ModeCard(if (english) "Coin matches" else "مباريات Coins", if (english) "Choose a table and compete" else "اختر طاولة ونافس لاعبًا آخر", if (english) "View tables" else "عرض الطاولات", onPlayPaid)
     }
 }
 

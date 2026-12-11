@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 @Composable
-fun AccountScreen() {
+fun AccountScreen(english: Boolean = false) {
     val context = LocalContext.current.applicationContext
     val store = remember { SessionStore(context) }
     val scope = rememberCoroutineScope()
@@ -66,7 +66,7 @@ fun AccountScreen() {
                 if (error is ShamApiException && error.httpStatus == 401) {
                     store.clear()
                     session = null
-                    message = "انتهت الجلسة. سجّل الدخول مرة أخرى."
+                    message = if (english) "Session expired. Please sign in again." else "انتهت الجلسة. سجّل الدخول مرة أخرى."
                     success = false
                 }
             }
@@ -79,8 +79,8 @@ fun AccountScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("حساب Sham Play", color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
-        Text("حسابك يحفظ رصيدك وطلباتك ومبارياتك.", color = TextMuted, fontSize = 13.sp)
+        Text(if (english) "Sham Play account" else "حساب Sham Play", color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+        Text(if (english) "Your account keeps your balance, requests and matches." else "حسابك يحفظ رصيدك وطلباتك ومبارياتك.", color = TextMuted, fontSize = 13.sp)
 
         if (session != null) {
             Card(
@@ -92,18 +92,18 @@ fun AccountScreen() {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text("أهلًا ${session!!.username}", color = Emerald, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("تم تسجيل الدخول. يمكنك الآن استخدام المحفظة ومباريات الإنترنت.", color = TextMuted, fontSize = 13.sp)
+                    Text(if (english) "You are signed in and can use the wallet and online matches." else "تم تسجيل الدخول. يمكنك الآن استخدام المحفظة ومباريات الإنترنت.", color = TextMuted, fontSize = 13.sp)
                     OutlinedButton(
                         onClick = {
                             val old = session
                             session = null
                             store.clear()
-                            message = "تم تسجيل الخروج من ${old?.username ?: "الحساب"}."
+                            message = if (english) "Signed out from ${old?.username ?: "account"}." else "تم تسجيل الخروج من ${old?.username ?: "الحساب"}."
                             success = true
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("تسجيل الخروج", color = Gold)
+                        Text(if (english) "Sign out" else "تسجيل الخروج", color = Gold)
                     }
                 }
             }
@@ -117,7 +117,7 @@ fun AccountScreen() {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        if (isRegister) "إنشاء حساب جديد" else "تسجيل الدخول",
+                        if (isRegister) { if (english) "Create account" else "إنشاء حساب جديد" } else { if (english) "Sign in" else "تسجيل الدخول" },
                         color = TextPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -125,7 +125,7 @@ fun AccountScreen() {
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
-                        label = { Text("اسم المستخدم") },
+                        label = { Text(if (english) "Username" else "اسم المستخدم") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
@@ -133,7 +133,7 @@ fun AccountScreen() {
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("كلمة المرور") },
+                        label = { Text(if (english) "Password" else "كلمة المرور") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
@@ -159,10 +159,10 @@ fun AccountScreen() {
                                     store.save(saved)
                                     session = saved
                                     password = ""
-                                    message = if (isRegister) "تم إنشاء الحساب وتسجيل الدخول." else "تم تسجيل الدخول بنجاح."
+                                    message = if (english) { if (isRegister) "Account created and signed in." else "Signed in successfully." } else { if (isRegister) "تم إنشاء الحساب وتسجيل الدخول." else "تم تسجيل الدخول بنجاح." }
                                     success = true
                                 } catch (error: Exception) {
-                                    message = accountError(error)
+                                    message = accountError(error, english)
                                     success = false
                                 } finally {
                                     busy = false
@@ -174,9 +174,9 @@ fun AccountScreen() {
                     ) {
                         Text(
                             when {
-                                busy -> "جارٍ الاتصال..."
-                                isRegister -> "إنشاء الحساب"
-                                else -> "دخول"
+                                busy -> if (english) "Connecting..." else "جارٍ الاتصال..."
+                                isRegister -> if (english) "Create account" else "إنشاء الحساب"
+                                else -> if (english) "Sign in" else "دخول"
                             },
                             fontWeight = FontWeight.Bold,
                         )
@@ -189,7 +189,7 @@ fun AccountScreen() {
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            if (isRegister) "لديك حساب؟ سجّل الدخول" else "ليس لديك حساب؟ أنشئ حسابًا",
+                            if (isRegister) { if (english) "Already have an account? Sign in" else "لديك حساب؟ سجّل الدخول" } else { if (english) "New here? Create an account" else "ليس لديك حساب؟ أنشئ حسابًا" },
                             color = Gold,
                         )
                     }
@@ -202,14 +202,24 @@ fun AccountScreen() {
 
         Spacer(Modifier.height(8.dp))
         Text(
-            "يتم حفظ رمز الجلسة مشفرًا باستخدام Android Keystore على هذا الجهاز.",
+            if (english) "Your session token is encrypted with Android Keystore on this device." else "يتم حفظ رمز الجلسة مشفرًا باستخدام Android Keystore على هذا الجهاز.",
             color = TextMuted,
             fontSize = 11.sp,
         )
     }
 }
 
-private fun accountError(error: Exception): String = when (error) {
+private fun accountError(error: Exception, english: Boolean): String = if (english) when (error) {
+    is ShamApiException -> when (error.code) {
+        "invalid-credentials" -> "Incorrect username or password."
+        "username-taken" -> "That username is already taken."
+        "invalid-username" -> "Use 3–24 English letters, numbers or underscores."
+        "invalid-password" -> "Password must be 10–128 characters."
+        "too-many-attempts" -> "Too many attempts. Please try again later."
+        else -> "Could not complete the request: ${error.code}"
+    }
+    else -> "Could not connect. Check your internet connection."
+} else when (error) {
     is ShamApiException -> when (error.code) {
         "invalid-credentials" -> "اسم المستخدم أو كلمة المرور غير صحيحين."
         "username-taken" -> "اسم المستخدم مستخدم بالفعل."

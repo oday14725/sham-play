@@ -3,6 +3,7 @@ package com.example.xopvp.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.CompositionLocalProvider
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -25,24 +26,30 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.xopvp.ui.legacy.LegacyTarget
-import com.example.xopvp.ui.legacy.LegacyWebView
 import com.example.xopvp.ui.games.xo.GomokuScreen
+import com.example.xopvp.ui.games.xo.OnlineMatchScreen
+import com.example.xopvp.ui.games.xo.PaidMatchSetup
+import com.example.xopvp.ui.screens.AccountScreen
 import com.example.xopvp.ui.screens.GameHubScreen
 import com.example.xopvp.ui.screens.GamesScreen
 import com.example.xopvp.ui.screens.HomeScreen
-import com.example.xopvp.ui.screens.AccountScreen
 import com.example.xopvp.ui.screens.WalletScreen
 import com.example.xopvp.ui.theme.Gold
 import com.example.xopvp.ui.theme.Ink
@@ -51,7 +58,7 @@ import com.example.xopvp.ui.theme.TextMuted
 import com.example.xopvp.ui.theme.TextPrimary
 
 private enum class AppRoute {
-    HOME, GAMES, WALLET, PROFILE, XO_HUB, XO_LOCAL, XO_ONLINE, XO_PAID
+    HOME, GAMES, WALLET, PROFILE, XO_HUB, XO_LOCAL, XO_ONLINE, XO_PAID_SETUP, XO_PAID_MATCH
 }
 
 private val AppRoute.isMainTab: Boolean
@@ -62,60 +69,89 @@ private val AppRoute.isMainTab: Boolean
 
 @Composable
 fun ShamPlayApp() {
+    val context = LocalContext.current
+    val languagePrefs = context.getSharedPreferences("sham_play_preferences", android.content.Context.MODE_PRIVATE)
+    var english by rememberSaveable { mutableStateOf(languagePrefs.getBoolean("english", false)) }
     var route by rememberSaveable { mutableStateOf(AppRoute.HOME) }
+    var selectedEntryCoins by rememberSaveable { mutableIntStateOf(2) }
 
-    BackHandler(enabled = !route.isMainTab) {
-        route = if (route == AppRoute.XO_LOCAL || route == AppRoute.XO_ONLINE || route == AppRoute.XO_PAID) {
-            AppRoute.XO_HUB
-        } else {
-            AppRoute.GAMES
+    fun backFromGame() {
+        route = when (route) {
+            AppRoute.XO_LOCAL, AppRoute.XO_ONLINE, AppRoute.XO_PAID_MATCH -> AppRoute.XO_HUB
+            AppRoute.XO_PAID_SETUP -> AppRoute.XO_HUB
+            else -> AppRoute.GAMES
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = Ink,
-        topBar = {
-            AppTopBar(
-                route = route,
-                onBack = {
-                    route = if (route == AppRoute.XO_LOCAL || route == AppRoute.XO_ONLINE || route == AppRoute.XO_PAID) {
-                        AppRoute.XO_HUB
-                    } else {
-                        AppRoute.GAMES
-                    }
-                },
-                onWallet = { route = AppRoute.WALLET },
-                onProfile = { route = AppRoute.PROFILE },
-            )
-        },
-        bottomBar = {
-            if (route.isMainTab) {
-                MainBottomBar(route = route, onSelect = { route = it })
-            }
-        },
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize(),
-        ) {
-            when (route) {
-                AppRoute.HOME -> HomeScreen(
-                    onOpenGames = { route = AppRoute.GAMES },
-                    onOpenWallet = { route = AppRoute.WALLET },
+    BackHandler(enabled = !route.isMainTab) { backFromGame() }
+
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (english) LayoutDirection.Ltr else LayoutDirection.Rtl,
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Ink,
+            topBar = {
+                AppTopBar(
+                    route = route,
+                    english = english,
+                    onBack = ::backFromGame,
+                    onWallet = { route = AppRoute.WALLET },
+                    onProfile = { route = AppRoute.PROFILE },
+                    onToggleLanguage = {
+                        english = !english
+                        languagePrefs.edit().putBoolean("english", english).apply()
+                    },
                 )
-                AppRoute.GAMES -> GamesScreen(onOpenXo = { route = AppRoute.XO_HUB })
-                AppRoute.WALLET -> WalletScreen(onOpenAccount = { route = AppRoute.PROFILE })
-                AppRoute.PROFILE -> AccountScreen()
-                AppRoute.XO_HUB -> GameHubScreen(
-                    onPlayLocal = { route = AppRoute.XO_LOCAL },
-                    onPlayOnline = { route = AppRoute.XO_ONLINE },
-                    onPlayPaid = { route = AppRoute.XO_PAID },
-                )
-                AppRoute.XO_LOCAL -> GomokuScreen(onBack = { route = AppRoute.XO_HUB })
-                AppRoute.XO_ONLINE -> LegacyWebView(LegacyTarget.ONLINE_GAME)
-                AppRoute.XO_PAID -> LegacyWebView(LegacyTarget.PAID_TABLES)
+            },
+            bottomBar = {
+                if (route.isMainTab) {
+                    MainBottomBar(route = route, english = english, onSelect = { route = it })
+                }
+            },
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize(),
+            ) {
+                when (route) {
+                    AppRoute.HOME -> HomeScreen(
+                        english = english,
+                        onOpenGames = { route = AppRoute.GAMES },
+                        onOpenWallet = { route = AppRoute.WALLET },
+                    )
+                    AppRoute.GAMES -> GamesScreen(english = english, onOpenXo = { route = AppRoute.XO_HUB })
+                    AppRoute.WALLET -> WalletScreen(english = english, onOpenAccount = { route = AppRoute.PROFILE })
+                    AppRoute.PROFILE -> AccountScreen(english = english)
+                    AppRoute.XO_HUB -> GameHubScreen(
+                        english = english,
+                        onPlayLocal = { route = AppRoute.XO_LOCAL },
+                        onPlayOnline = { route = AppRoute.XO_ONLINE },
+                        onPlayPaid = { route = AppRoute.XO_PAID_SETUP },
+                    )
+                    AppRoute.XO_LOCAL -> GomokuScreen(onBack = { route = AppRoute.XO_HUB }, english = english)
+                    AppRoute.XO_ONLINE -> OnlineMatchScreen(
+                        entryCoins = 0,
+                        english = english,
+                        onBack = { route = AppRoute.XO_HUB },
+                        onOpenAccount = { route = AppRoute.PROFILE },
+                    )
+                    AppRoute.XO_PAID_SETUP -> PaidMatchSetup(
+                        english = english,
+                        onBack = { route = AppRoute.XO_HUB },
+                        onChoose = {
+                            selectedEntryCoins = it
+                            route = AppRoute.XO_PAID_MATCH
+                        },
+                    )
+                    AppRoute.XO_PAID_MATCH -> OnlineMatchScreen(
+                        entryCoins = selectedEntryCoins,
+                        english = english,
+                        onBack = { route = AppRoute.XO_PAID_SETUP },
+                        onOpenAccount = { route = AppRoute.PROFILE },
+                    )
+                }
             }
         }
     }
@@ -124,16 +160,18 @@ fun ShamPlayApp() {
 @Composable
 private fun AppTopBar(
     route: AppRoute,
+    english: Boolean,
     onBack: () -> Unit,
     onWallet: () -> Unit,
     onProfile: () -> Unit,
+    onToggleLanguage: () -> Unit,
 ) {
     Surface(color = Ink) {
         androidx.compose.foundation.layout.Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -157,46 +195,54 @@ private fun AppTopBar(
                     }
                 }
                 androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onToggleLanguage) {
+                        Text(if (english) "عربي" else "EN", color = Gold, fontWeight = FontWeight.Bold)
+                    }
                     IconButton(onClick = onWallet) {
-                        Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "المحفظة", tint = Gold)
+                        Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = if (english) "Wallet" else "المحفظة", tint = Gold)
                     }
                     IconButton(onClick = onProfile) {
-                        Icon(Icons.Outlined.AccountCircle, contentDescription = "حسابي", tint = TextPrimary)
+                        Icon(Icons.Outlined.AccountCircle, contentDescription = if (english) "Account" else "حسابي", tint = TextPrimary)
                     }
                 }
             } else {
                 androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = "رجوع", tint = Gold)
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = if (english) "Back" else "رجوع", tint = Gold)
                     }
                     androidx.compose.foundation.layout.Column {
-                        Text(route.title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text(route.title(english), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         Text("SHAM PLAY", color = TextMuted, fontSize = 9.sp, letterSpacing = 1.sp)
                     }
                 }
-                Surface(shape = CircleShape, color = Panel) {
-                    Text("XO", color = Gold, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onToggleLanguage) {
+                        Text(if (english) "عربي" else "EN", color = Gold, fontWeight = FontWeight.Bold)
+                    }
+                    Surface(shape = CircleShape, color = Panel) {
+                        Text("XO", color = Gold, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                    }
                 }
             }
         }
     }
 }
 
-private val AppRoute.title: String
-    get() = when (this) {
-        AppRoute.HOME -> "الرئيسية"
-        AppRoute.GAMES -> "مركز الألعاب"
-        AppRoute.WALLET -> "المحفظة"
-        AppRoute.PROFILE -> "حسابي"
-        AppRoute.XO_HUB -> "خمسة متتالية"
-        AppRoute.XO_LOCAL -> "اللعب المجاني"
-        AppRoute.XO_ONLINE -> "اللعب أونلاين"
-        AppRoute.XO_PAID -> "مباريات Coins"
-    }
+private fun AppRoute.title(english: Boolean): String = when (this) {
+    AppRoute.HOME -> if (english) "Home" else "الرئيسية"
+    AppRoute.GAMES -> if (english) "Games" else "مركز الألعاب"
+    AppRoute.WALLET -> if (english) "Wallet" else "المحفظة"
+    AppRoute.PROFILE -> if (english) "Account" else "حسابي"
+    AppRoute.XO_HUB -> if (english) "Five in a Row" else "خمسة متتالية"
+    AppRoute.XO_LOCAL -> if (english) "Play vs computer" else "اللعب المجاني"
+    AppRoute.XO_ONLINE -> if (english) "Online match" else "اللعب أونلاين"
+    AppRoute.XO_PAID_SETUP, AppRoute.XO_PAID_MATCH -> if (english) "Coin matches" else "مباريات Coins"
+}
 
 @Composable
 private fun MainBottomBar(
     route: AppRoute,
+    english: Boolean,
     onSelect: (AppRoute) -> Unit,
 ) {
     Surface(color = Panel) {
@@ -205,10 +251,10 @@ private fun MainBottomBar(
             modifier = Modifier.navigationBarsPadding(),
         ) {
             val items = listOf(
-                Triple(AppRoute.HOME, "الرئيسية", Icons.Outlined.Home),
-                Triple(AppRoute.GAMES, "الألعاب", Icons.Outlined.SportsEsports),
-                Triple(AppRoute.WALLET, "المحفظة", Icons.Outlined.AccountBalanceWallet),
-                Triple(AppRoute.PROFILE, "حسابي", Icons.Outlined.PersonOutline),
+                Triple(AppRoute.HOME, if (english) "Home" else "الرئيسية", Icons.Outlined.Home),
+                Triple(AppRoute.GAMES, if (english) "Games" else "الألعاب", Icons.Outlined.SportsEsports),
+                Triple(AppRoute.WALLET, if (english) "Wallet" else "المحفظة", Icons.Outlined.AccountBalanceWallet),
+                Triple(AppRoute.PROFILE, if (english) "Account" else "حسابي", Icons.Outlined.PersonOutline),
             )
             items.forEach { (itemRoute, label, icon) ->
                 NavigationBarItem(

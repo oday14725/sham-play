@@ -47,14 +47,14 @@ import com.example.xopvp.ui.theme.PanelRaised
 import com.example.xopvp.ui.theme.TextMuted
 import com.example.xopvp.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
-import kotlin.math.max
+import kotlin.random.Random
 
 private const val BOARD_SIZE = 15
 private const val WIN_LENGTH = 5
 private val DIRECTIONS = listOf(0 to 1, 1 to 0, 1 to 1, 1 to -1)
 
 @Composable
-fun GomokuScreen(onBack: () -> Unit) {
+fun GomokuScreen(onBack: () -> Unit, english: Boolean = false) {
     val board = remember { mutableStateListOf<Char>().apply { repeat(BOARD_SIZE * BOARD_SIZE) { add('.') } } }
     var currentMark by remember { mutableStateOf('X') }
     var isThinking by remember { mutableStateOf(false) }
@@ -86,11 +86,11 @@ fun GomokuScreen(onBack: () -> Unit) {
         return false
     }
 
-    fun linePotential(row: Int, col: Int, mark: Char): Int {
-        var total = 0
+    fun wouldWin(index: Int, mark: Char): Boolean {
+        val row = index / BOARD_SIZE
+        val col = index % BOARD_SIZE
         for ((dr, dc) in DIRECTIONS) {
             var count = 1
-            var openEnds = 0
             for (sign in listOf(-1, 1)) {
                 var r = row + dr * sign
                 var c = col + dc * sign
@@ -101,53 +101,39 @@ fun GomokuScreen(onBack: () -> Unit) {
                     r += dr * sign
                     c += dc * sign
                 }
-                if (r in 0 until BOARD_SIZE && c in 0 until BOARD_SIZE &&
-                    board[r * BOARD_SIZE + c] == '.'
-                ) openEnds++
             }
-            val value = when {
-                count >= 5 -> 100_000
-                count == 4 && openEnds == 2 -> 16_000
-                count == 4 -> 4_000
-                count == 3 && openEnds == 2 -> 1_400
-                count == 3 -> 350
-                count == 2 && openEnds == 2 -> 110
-                count == 2 -> 35
-                else -> 4
-            }
-            total += value
+            if (count >= WIN_LENGTH) return true
         }
-        return total
+        return false
     }
 
+    // Deliberately easy opponent: it often chooses a random nearby cell and only
+    // notices an immediate human win in roughly one move out of three.
     fun chooseComputerMove(): Int {
         val occupied = board.indices.filter { board[it] != '.' }
         if (occupied.isEmpty()) return (BOARD_SIZE / 2) * BOARD_SIZE + (BOARD_SIZE / 2)
 
-        var bestIndex = -1
-        var bestScore = Int.MIN_VALUE
-        for (index in board.indices) {
-            if (board[index] != '.') continue
+        val candidates = board.indices.filter { index ->
+            if (board[index] != '.') return@filter false
             val row = index / BOARD_SIZE
             val col = index % BOARD_SIZE
-            val nearExisting = occupied.any { old ->
+            occupied.any { old ->
                 val oldRow = old / BOARD_SIZE
                 val oldCol = old % BOARD_SIZE
                 kotlin.math.abs(row - oldRow) <= 2 && kotlin.math.abs(col - oldCol) <= 2
             }
-            if (!nearExisting) continue
-
-            val own = linePotential(row, col, 'O')
-            val block = linePotential(row, col, 'X')
-
-            val centerBias = BOARD_SIZE - (kotlin.math.abs(row - 7) + kotlin.math.abs(col - 7))
-            val score = max(own, (block * 11) / 10) + centerBias
-            if (score > bestScore) {
-                bestScore = score
-                bestIndex = index
-            }
         }
-        return if (bestIndex >= 0) bestIndex else board.indexOfFirst { it == '.' }
+        if (candidates.isEmpty()) return board.indexOfFirst { it == '.' }
+
+        val immediateBlocks = candidates.filter { wouldWin(it, 'X') }
+        if (immediateBlocks.isNotEmpty() && Random.nextFloat() < 0.35f) {
+            return immediateBlocks.random()
+        }
+        val ownWins = candidates.filter { wouldWin(it, 'O') }
+        if (ownWins.isNotEmpty() && Random.nextFloat() < 0.25f) {
+            return ownWins.random()
+        }
+        return candidates.random()
     }
 
     fun finishTurn(index: Int, mark: Char) {
@@ -193,15 +179,15 @@ fun GomokuScreen(onBack: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Text("خمسة متتالية", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+                Text(if (english) "Five in a Row" else "خمسة متتالية", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
                 Text(
                     when {
-                        winner == 'X' -> "أحسنت! فزت بالمباراة."
-                        winner == 'O' -> "فاز الكمبيوتر. حاول مرة أخرى."
-                        draw -> "تعادل! امتلأت اللوحة."
-                        isThinking -> "الكمبيوتر يفكر..."
-                        currentMark == 'X' -> "دورك الآن — ضع X"
-                        else -> "دور الكمبيوتر"
+                        winner == 'X' -> if (english) "Great! You won the match." else "أحسنت! فزت بالمباراة."
+                        winner == 'O' -> if (english) "The computer won. Try again." else "فاز الكمبيوتر. حاول مرة أخرى."
+                        draw -> if (english) "Draw! The board is full." else "تعادل! امتلأت اللوحة."
+                        isThinking -> if (english) "Computer thinking..." else "الكمبيوتر يفكر..."
+                        currentMark == 'X' -> if (english) "Your turn — place X" else "دورك الآن — ضع X"
+                        else -> if (english) "Computer turn" else "دور الكمبيوتر"
                     },
                     color = if (winner == 'X') Emerald else GoldLight,
                     fontWeight = FontWeight.SemiBold,
@@ -216,12 +202,12 @@ fun GomokuScreen(onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
-                Text("أنت  X", color = GoldLight, fontWeight = FontWeight.Bold)
-                Text("ابدأ المباراة", color = TextMuted, fontSize = 10.sp)
+                Text(if (english) "You  X" else "أنت  X", color = GoldLight, fontWeight = FontWeight.Bold)
+                Text(if (english) "Your move" else "ابدأ المباراة", color = TextMuted, fontSize = 10.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("الكمبيوتر  O", color = Emerald, fontWeight = FontWeight.Bold)
-                Text("مستوى سهل", color = TextMuted, fontSize = 10.sp)
+                Text(if (english) "Computer  O" else "الكمبيوتر  O", color = Emerald, fontWeight = FontWeight.Bold)
+                Text(if (english) "Easy level" else "مستوى سهل", color = TextMuted, fontSize = 10.sp)
             }
         }
 
@@ -269,7 +255,7 @@ fun GomokuScreen(onBack: () -> Unit) {
             }
         }
 
-        Text("الحركات: $moves  •  الهدف: خمسة رموز متصلة", color = TextMuted, fontSize = 11.sp)
+        Text(if (english) "Moves: $moves • Connect five marks" else "الحركات: $moves  •  الهدف: خمسة رموز متصلة", color = TextMuted, fontSize = 11.sp)
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -289,13 +275,13 @@ fun GomokuScreen(onBack: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Panel),
                 enabled = !isThinking,
             ) {
-                Text("إعادة المباراة", fontWeight = FontWeight.Bold)
+                Text(if (english) "Restart match" else "إعادة المباراة", fontWeight = FontWeight.Bold)
             }
             OutlinedButton(
                 onClick = onBack,
                 modifier = Modifier.weight(1f),
             ) {
-                Text("العودة للألعاب", color = Gold)
+                Text(if (english) "Back to games" else "العودة للألعاب", color = Gold)
             }
         }
     }

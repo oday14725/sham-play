@@ -57,7 +57,7 @@ private data class WithdrawalItem(
 )
 
 @Composable
-fun WalletScreen(onOpenAccount: () -> Unit) {
+fun WalletScreen(english: Boolean = false, onOpenAccount: () -> Unit) {
     val context = LocalContext.current
     val session = remember { SessionStore(context.applicationContext).load() }
     val scope = rememberCoroutineScope()
@@ -106,7 +106,7 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
             }
             history = parsed
         } catch (error: Exception) {
-            message = walletError(error)
+            message = walletError(error, english)
             messageIsSuccess = false
         } finally {
             loading = false
@@ -123,8 +123,8 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("محفظة Sham Play", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp)
-        Text("الإيداع والسحب عبر USDT على شبكة TRON TRC20.", color = TextMuted, fontSize = 12.sp)
+        Text(if (english) "Sham Play wallet" else "محفظة Sham Play", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp)
+        Text(if (english) "Deposit and withdraw USDT on the TRON TRC20 network." else "الإيداع والسحب عبر USDT على شبكة TRON TRC20.", color = TextMuted, fontSize = 12.sp)
 
         if (session == null) {
             Card(
@@ -132,9 +132,9 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
                 shape = RoundedCornerShape(20.dp),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("سجّل الدخول لاستخدام المحفظة.", color = TextPrimary, fontWeight = FontWeight.Bold)
+                    Text(if (english) "Sign in to use your wallet." else "سجّل الدخول لاستخدام المحفظة.", color = TextPrimary, fontWeight = FontWeight.Bold)
                     Button(onClick = onOpenAccount, modifier = Modifier.fillMaxWidth()) {
-                        Text("فتح الحساب")
+                        Text(if (english) "Open account" else "فتح الحساب")
                     }
                 }
             }
@@ -144,7 +144,7 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
                 shape = RoundedCornerShape(20.dp),
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("رصيدك المتاح", color = TextMuted, fontSize = 12.sp)
+                    Text(if (english) "Available balance" else "رصيدك المتاح", color = TextMuted, fontSize = 12.sp)
                     Text("$balance Coins", color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp)
                     Text("1 Coin = 1 USDT", color = TextMuted, fontSize = 11.sp)
                 }
@@ -153,20 +153,20 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
             if (paymentsEnabled && depositAddress.isNotBlank()) {
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("شحن Coins إلى Binance", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text("اختر شبكة TRON TRC20 فقط عند إرسال USDT.", color = Gold, fontSize = 12.sp)
-                        Text("عنوان الإيداع", color = TextMuted, fontSize = 12.sp)
+                        Text(if (english) "Add Coins via Binance" else "شحن Coins إلى Binance", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text(if (english) "Select TRON TRC20 only when sending USDT." else "اختر شبكة TRON TRC20 فقط عند إرسال USDT.", color = Gold, fontSize = 12.sp)
+                        Text(if (english) "Deposit address" else "عنوان الإيداع", color = TextMuted, fontSize = 12.sp)
                         SelectionContainer {
                             Text(depositAddress, color = TextPrimary, fontSize = 13.sp)
                         }
                         OutlinedButton(
                             onClick = { copyText(context, depositAddress) },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("نسخ عنوان Binance", color = Gold) }
+                        ) { Text(if (english) "Copy Binance address" else "نسخ عنوان Binance", color = Gold) }
                         OutlinedTextField(
                             value = txid,
                             onValueChange = { txid = it.trim() },
-                            label = { Text("رقم المعاملة TXID") },
+                            label = { Text(if (english) "Transaction ID (TXID)" else "رقم المعاملة TXID") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -174,7 +174,7 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
                             enabled = !busy && txid.length == 64,
                             onClick = {
                                 busy = true
-                                message = "جارٍ التحقق من المعاملة على شبكة TRON..."
+                                message = if (english) "Verifying the transaction on TRON..." else "جارٍ التحقق من المعاملة على شبكة TRON..."
                                 messageIsSuccess = false
                                 scope.launch {
                                     try {
@@ -186,7 +186,7 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
                                         val returnedWallet = response.optJSONObject("wallet")
                                         balance = returnedWallet?.optString("balanceCoins", balance) ?: balance
                                         txid = ""
-                                        message = "تم تأكيد الإيداع وإضافة Coins إلى رصيدك."
+                                        message = if (english) "Deposit confirmed. Coins have been added to your balance." else "تم تأكيد الإيداع وإضافة Coins إلى رصيدك."
                                         messageIsSuccess = true
                                     } catch (error: Exception) {
                                         message = walletError(error)
@@ -199,7 +199,7 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
                             },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = PanelRaised),
-                        ) { Text("تحقق وأضف Coins", fontWeight = FontWeight.Bold) }
+                        ) { Text(if (english) "Verify and add Coins" else "تحقق وأضف Coins", fontWeight = FontWeight.Bold) }
                     }
                 }
             }
@@ -207,12 +207,12 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
             if (withdrawalsEnabled) {
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("سحب الرصيد", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text("الحد الأدنى $minWithdrawal Coins. التحويل يدوي بعد مراجعة الطلب، على TRON TRC20.", color = TextMuted, fontSize = 12.sp)
+                        Text(if (english) "Withdraw balance" else "سحب الرصيد", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text(if (english) "Minimum $minWithdrawal Coins. Payouts are manual after review, on TRON TRC20." else "الحد الأدنى $minWithdrawal Coins. التحويل يدوي بعد مراجعة الطلب، على TRON TRC20.", color = TextMuted, fontSize = 12.sp)
                         OutlinedTextField(
                             value = amount,
                             onValueChange = { amount = it.filter(Char::isDigit).take(6) },
-                            label = { Text("عدد Coins للسحب") },
+                            label = { Text(if (english) "Coins to withdraw" else "عدد Coins للسحب") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -220,7 +220,7 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
                         OutlinedTextField(
                             value = destination,
                             onValueChange = { destination = it.trim().take(64) },
-                            label = { Text("عنوان محفظة USDT (TRON TRC20)") },
+                            label = { Text(if (english) "USDT wallet address (TRON TRC20)" else "عنوان محفظة USDT (TRON TRC20)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -234,7 +234,7 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
                                 destination.length == 34,
                             onClick = {
                                 busy = true
-                                message = "جارٍ تقديم طلب السحب..."
+                                message = if (english) "Submitting withdrawal request..." else "جارٍ تقديم طلب السحب..."
                                 messageIsSuccess = false
                                 scope.launch {
                                     try {
@@ -251,7 +251,7 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
                                         amount = ""
                                         destination = ""
                                         requestKey = UUID.randomUUID().toString()
-                                        message = "تم تقديم طلب السحب. سيُراجع المسؤول الطلب ويرسل USDT يدويًا."
+                                        message = if (english) "Withdrawal request submitted. An administrator will review it and send USDT manually." else "تم تقديم طلب السحب. سيُراجع المسؤول الطلب ويرسل USDT يدويًا."
                                         messageIsSuccess = true
                                     } catch (error: Exception) {
                                         message = walletError(error)
@@ -264,7 +264,7 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
                             },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = PanelRaised),
-                        ) { Text("سحب الرصيد", fontWeight = FontWeight.Bold) }
+                        ) { Text(if (english) "Withdraw" else "سحب الرصيد", fontWeight = FontWeight.Bold) }
                     }
                 }
             }
@@ -272,18 +272,18 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("طلبات السحب", color = TextPrimary, fontWeight = FontWeight.Bold)
+                        Text(if (english) "Withdrawal requests" else "طلبات السحب", color = TextPrimary, fontWeight = FontWeight.Bold)
                         OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !loading) {
-                            Text(if (loading) "جارٍ التحديث" else "تحديث", color = Gold)
+                            Text(if (loading) { if (english) "Refreshing" else "جارٍ التحديث" } else { if (english) "Refresh" else "تحديث" }, color = Gold)
                         }
                     }
                     if (history.isEmpty()) {
-                        Text("لا توجد طلبات سحب بعد.", color = TextMuted, fontSize = 12.sp)
+                        Text(if (english) "No withdrawal requests yet." else "لا توجد طلبات سحب بعد.", color = TextMuted, fontSize = 12.sp)
                     } else {
                         history.forEach { item ->
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
-                                    "${item.amount} Coins • ${withdrawalStatus(item.status)}",
+                                    "${item.amount} Coins • ${withdrawalStatus(item.status, english)}",
                                     color = if (item.status == "paid") Emerald else TextPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
@@ -304,7 +304,12 @@ fun WalletScreen(onOpenAccount: () -> Unit) {
     }
 }
 
-private fun withdrawalStatus(status: String): String = when (status) {
+private fun withdrawalStatus(status: String, english: Boolean): String = if (english) when (status) {
+    "pending" -> "Pending review"
+    "paid" -> "Paid"
+    "rejected" -> "Rejected"
+    else -> status
+} else when (status) {
     "pending" -> "قيد المراجعة"
     "paid" -> "تم التحويل"
     "rejected" -> "مرفوض"
@@ -316,7 +321,23 @@ private fun copyText(context: Context, text: String) {
     clipboard.setPrimaryClip(ClipData.newPlainText("Sham Play deposit address", text))
 }
 
-private fun walletError(error: Exception): String = when (error) {
+private fun walletError(error: Exception, english: Boolean): String = if (english) when (error) {
+    is ShamApiException -> when (error.code) {
+        "invalid-txid" -> "Invalid transaction ID."
+        "tx-not-found" -> "Transaction not found on TRON."
+        "tx-not-confirmed" -> "Transaction is not fully confirmed yet."
+        "txid-used" -> "This transaction ID has already been used."
+        "tx-not-for-wallet" -> "This transaction does not send USDT to the deposit address."
+        "tx-failed" -> "The TRON transaction failed."
+        "invalid-withdrawal-address" -> "Invalid TRON TRC20 address."
+        "withdrawal-minimum" -> "The withdrawal minimum is 8 Coins."
+        "insufficient-balance" -> "Insufficient balance."
+        "withdrawals-disabled" -> "Withdrawals are currently disabled."
+        "payments-disabled" -> "Deposits are currently unavailable."
+        else -> "Could not complete the request: ${error.code}"
+    }
+    else -> "Could not connect. Check your internet connection."
+} else when (error) {
     is ShamApiException -> when (error.code) {
         "invalid-txid" -> "رقم TXID غير صالح."
         "tx-not-found" -> "لم نعثر على المعاملة في شبكة TRON."

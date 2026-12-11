@@ -46,6 +46,7 @@ import com.example.xopvp.ui.theme.TextPrimary
 
 @Composable
 fun HomeScreen(
+    english: Boolean = false,
     onOpenGames: () -> Unit,
     onOpenWallet: () -> Unit,
 ) {
@@ -55,7 +56,7 @@ fun HomeScreen(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        WelcomeCard(onOpenGames = onOpenGames)
+        WelcomeCard(english = english, onOpenGames = onOpenGames)
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -63,10 +64,10 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
-                Text("ألعاب Sham Play", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("اختر لعبة وابدأ التحدي", color = TextMuted, fontSize = 13.sp)
+                Text(if (english) "Sham Play games" else "ألعاب Sham Play", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(if (english) "Choose a game and start the challenge" else "اختر لعبة وابدأ التحدي", color = TextMuted, fontSize = 13.sp)
             }
-            Text("عرض الكل", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onOpenGames))
+            Text(if (english) "View all" else "عرض الكل", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onOpenGames))
         }
 
         FeaturedGameCard(onClick = onOpenGames)
@@ -94,8 +95,8 @@ fun HomeScreen(
                     Box(Modifier.size(10.dp).clip(CircleShape).background(Emerald))
                 }
                 Column {
-                    Text("اللعب أونلاين", color = TextPrimary, fontWeight = FontWeight.Bold)
-                    Text("ادخل إلى طوابير المباريات من صفحة اللعبة.", color = TextMuted, fontSize = 12.sp)
+                    Text(if (english) "Play online" else "اللعب أونلاين", color = TextPrimary, fontWeight = FontWeight.Bold)
+                    Text(if (english) "Join matchmaking from the game page." else "ادخل إلى طوابير المباريات من صفحة اللعبة.", color = TextMuted, fontSize = 12.sp)
                 }
             }
         }
@@ -103,7 +104,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun WelcomeCard(onOpenGames: () -> Unit) {
+private fun WelcomeCard(english: Boolean, onOpenGames: () -> Unit) {
     Card(
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = EmeraldDark),
@@ -118,13 +119,13 @@ private fun WelcomeCard(onOpenGames: () -> Unit) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("SHAM PLAY", color = GoldLight, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                Text("مرحبًا بك في عالم التحدي", color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-                Text("ألعاب تنافسية، أصدقاء جدد، وتجارب لعب ممتعة.", color = TextPrimary.copy(alpha = 0.84f), fontSize = 13.sp)
+                Text(if (english) "Welcome to the world of competition" else "مرحبًا بك في عالم التحدي", color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                Text(if (english) "Competitive games, new friends and fun experiences." else "ألعاب تنافسية، أصدقاء جدد، وتجارب لعب ممتعة.", color = TextPrimary.copy(alpha = 0.84f), fontSize = 13.sp)
                 Button(
                     onClick = onOpenGames,
                     colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Panel),
                 ) {
-                    Text("استكشف الألعاب", fontWeight = FontWeight.Bold)
+                    Text(if (english) "Explore games" else "استكشف الألعاب", fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(6.dp))
                     Icon(Icons.Outlined.ArrowForward, contentDescription = null)
                 }
@@ -150,9 +151,9 @@ private fun FeaturedGameCard(onClick: () -> Unit) {
         ) {
             GameMarkBoard()
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("خمسة متتالية", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("العب ضد الكمبيوتر أو نافس لاعبًا آخر.", color = TextMuted, fontSize = 12.sp)
-                Text("متاحة الآن  •  XO", color = Emerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(if (english) "Five in a Row" else "خمسة متتالية", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(if (english) "Play the computer or challenge another player." else "العب ضد الكمبيوتر أو نافس لاعبًا آخر.", color = TextMuted, fontSize = 12.sp)
+                Text(if (english) "Available now • XO" else "متاحة الآن  •  XO", color = Emerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
             Icon(Icons.Outlined.ArrowForward, contentDescription = "فتح اللعبة", tint = Gold)
         }
@@ -210,12 +211,12 @@ private fun WalletCard(onOpenWallet: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null, tint = Gold, modifier = Modifier.size(28.dp))
                 Column {
-                    Text("محفظة Coins", color = TextPrimary, fontWeight = FontWeight.Bold)
-                    Text("اعرض رصيدك وطلبات السحب", color = TextMuted, fontSize = 11.sp)
+                    Text(if (english) "Coins wallet" else "محفظة Coins", color = TextPrimary, fontWeight = FontWeight.Bold)
+                    Text(if (english) "View your balance and withdrawals" else "اعرض رصيدك وطلبات السحب", color = TextMuted, fontSize = 11.sp)
                 }
             }
             OutlinedButton(onClick = onOpenWallet) {
-                Text("فتح", color = Gold)
+                Text(if (english) "Open" else "فتح", color = Gold)
             }
         }
     }
