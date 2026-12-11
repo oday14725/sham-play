@@ -139,6 +139,7 @@ fun OnlineMatchScreen(
     var socket by remember { mutableStateOf<WebSocket?>(null) }
     var roomId by remember { mutableStateOf("") }
     var reconnectAttempt by remember { mutableIntStateOf(0) }
+    var sessionReplaced by remember { mutableStateOf(false) }
     var connectionStatus by remember { mutableStateOf("connecting") }
     var queueStatus by remember { mutableStateOf(false) }
     var inMatch by remember { mutableStateOf(false) }
@@ -166,6 +167,7 @@ fun OnlineMatchScreen(
     }
 
     BackHandler(onBack = onBack)
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(session?.token, entryCoins, reconnectAttempt) {
         if (session == null) return@LaunchedEffect
@@ -268,6 +270,8 @@ fun OnlineMatchScreen(
                                 errorMessage = translateMatchError(code, english)
                                 if (code == "unauthorized") connectionStatus = "unauthorized"
                                 if (code == "replaced-by-new-session") {
+                                    sessionReplaced = true
+                                    connectionStatus = "replaced"
                                     queueStatus = false
                                     inMatch = false
                                 }
@@ -281,13 +285,15 @@ fun OnlineMatchScreen(
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 scope.launch(Dispatchers.Main.immediate) {
-                    if (socket === webSocket && !gameOver) {
+                    if (socket === webSocket && !gameOver && !sessionReplaced && connectionStatus != "unauthorized") {
                         connectionStatus = "reconnecting"
                         errorMessage = if (english) "Connection interrupted. Reconnecting and restoring your match..." else "انقطع الاتصال. جارٍ إعادة الاتصال واستعادة المباراة..."
                         socket = null
                         launch {
                             delay(1_500)
-                            if (!gameOver) reconnectAttempt++
+                            if (!gameOver && !sessionReplaced &&
+                                lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                            ) reconnectAttempt++
                         }
                     }
                 }
@@ -295,12 +301,14 @@ fun OnlineMatchScreen(
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 scope.launch(Dispatchers.Main.immediate) {
-                    if (socket === webSocket && !gameOver) {
+                    if (socket === webSocket && !gameOver && !sessionReplaced && connectionStatus != "unauthorized") {
                         connectionStatus = "reconnecting"
                         socket = null
                         launch {
                             delay(1_500)
-                            if (!gameOver) reconnectAttempt++
+                            if (!gameOver && !sessionReplaced &&
+                                lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                            ) reconnectAttempt++
                         }
                     }
                 }
@@ -311,7 +319,6 @@ fun OnlineMatchScreen(
         socket = opened
     }
 
-    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -395,6 +402,7 @@ fun OnlineMatchScreen(
                     connectionStatus == "connecting" -> if (english) "Connecting..." else "جارٍ الاتصال..."
                     connectionStatus == "unauthorized" -> if (english) "Session expired. Sign in again." else "انتهت الجلسة. سجّل الدخول مجددًا."
                     connectionStatus == "failed" || connectionStatus == "reconnecting" -> if (english) "Reconnecting and restoring match..." else "جارٍ إعادة الاتصال واستعادة المباراة..."
+                    connectionStatus == "replaced" -> if (english) "This account is active in another app session." else "الحساب يعمل الآن في جلسة تطبيق أخرى."
                     else -> if (english) "Starting matchmaking..." else "جارٍ بدء المطابقة..."
                 }
                 Text(status, color = if (gameOver && winnerMark == myMark) Emerald else GoldLight, fontSize = 13.sp, fontWeight = FontWeight.Bold)

@@ -237,6 +237,7 @@ export class GameLobby extends DurableObject {
     if (oldConnection && oldConnection !== connection) {
       oldConnection.roomId = null;
       oldConnection.mark = null;
+      this.send(oldConnection.socket, { type: "error", code: "replaced-by-new-session" });
       this.close(oldConnection.socket, 1000, "replaced-by-resumed-session");
     }
 
