@@ -59,9 +59,11 @@ function errorResponse(error) {
     "invalid-test-withdrawal": [400, "invalid-test-withdrawal"],
     "insufficient-balance": [409, "insufficient-balance"],
     "tron-api-not-configured": [503, "tron-api-not-configured"],
+    "deposit-block-boundary-required": [503, "deposit-configuration-incomplete"],
     "wallet-not-configured": [503, "wallet-not-configured"],
     "invalid-txid": [400, "invalid-txid"],
     "tx-not-confirmed": [409, "tx-not-confirmed"],
+    "tx-before-deposits-enabled": [409, "tx-before-deposits-enabled"],
     "tx-failed": [400, "tx-failed"],
     "tx-not-for-wallet": [400, "tx-not-for-wallet"],
     "txid-used": [409, "txid-used"],
@@ -144,7 +146,10 @@ export default {
         return applySecurityHeaders(json({ user: result }));
       }
       if (request.method === "GET" && url.pathname === "/api/wallet") {
-        const depositConfigReady = env.PAYMENTS_ENABLED === "true" && Boolean(env.TRON_RECEIVE_ADDRESS && env.TRONGRID_API_KEY);
+        const minDepositBlock = Number(env.TRON_MIN_DEPOSIT_BLOCK);
+        const depositConfigReady = env.PAYMENTS_ENABLED === "true"
+          && Boolean(env.TRON_RECEIVE_ADDRESS && env.TRONGRID_API_KEY)
+          && Number.isSafeInteger(minDepositBlock) && minDepositBlock > 0;
         const mode = env.PAYMENTS_MODE === "live" && depositConfigReady
           ? "live"
           : (env.PAYMENTS_MODE === "test" ? "test" : "disabled");

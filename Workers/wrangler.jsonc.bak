@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sham-play-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-09",
+  "observability": { "enabled": true },
+  "vars": {
+    "PAYMENTS_ENABLED": "false",
+    "PAYMENTS_MODE": "test",
+    "PAID_MATCHES_ENABLED": "false",
+    "TRON_RECEIVE_ADDRESS": ""
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ACCOUNTS", "class_name": "AccountStore" },
+      { "name": "GAME_LOBBY", "class_name": "GameLobby" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AccountStore"] },
+    { "tag": "v2", "new_sqlite_classes": ["GameLobby"] }
+  ]
+}

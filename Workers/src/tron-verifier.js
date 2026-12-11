@@ -58,7 +58,7 @@ function addressTopic(addressHex) {
   return `${"0".repeat(24)}${addressHex.slice(2)}`;
 }
 
-export async function parseSolidifiedUsdtTransfer(info, expectedTxid, receiverAddress) {
+export async function parseSolidifiedUsdtTransfer(info, expectedTxid, receiverAddress, minBlockNumber = 0) {
   const txid = String(expectedTxid || "").toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(txid)) throw new Error("invalid-txid");
   if (!info || String(info.id || "").toLowerCase() !== txid) throw new Error("tx-not-confirmed");
@@ -86,11 +86,16 @@ export async function parseSolidifiedUsdtTransfer(info, expectedTxid, receiverAd
 
   if (totalUnits <= 0n) throw new Error("tx-not-for-wallet");
   if (totalUnits > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("deposit-amount-too-large");
+  const blockNumber = Number(info.blockNumber || 0);
+  if (!Number.isSafeInteger(blockNumber) || blockNumber < 0) throw new Error("tron-invalid-response");
+  if (Number.isSafeInteger(minBlockNumber) && minBlockNumber > 0 && blockNumber < minBlockNumber) {
+    throw new Error("tx-before-deposits-enabled");
+  }
   return {
     txid,
     amountMicros: Number(totalUnits),
     sender: senderTopic ? senderTopic.slice(-40) : "",
-    blockNumber: Number(info.blockNumber || 0),
+    blockNumber,
     blockTimestamp: Number(info.blockTimeStamp || 0),
   };
 }
@@ -101,6 +106,10 @@ export async function verifyUsdtDeposit(txid, env) {
   if (env.PAYMENTS_ENABLED !== "true") throw new Error("payments-disabled");
   if (!env.TRONGRID_API_KEY) throw new Error("tron-api-not-configured");
   if (!env.TRON_RECEIVE_ADDRESS) throw new Error("wallet-not-configured");
+  const minBlockNumber = Number(env.TRON_MIN_DEPOSIT_BLOCK);
+  if (!Number.isSafeInteger(minBlockNumber) || minBlockNumber <= 0) {
+    throw new Error("deposit-block-boundary-required");
+  }
 
   let response;
   try {
@@ -123,5 +132,5 @@ export async function verifyUsdtDeposit(txid, env) {
   } catch (_error) {
     throw new Error("tron-invalid-response");
   }
-  return parseSolidifiedUsdtTransfer(info, normalizedTxid, env.TRON_RECEIVE_ADDRESS);
+  return parseSolidifiedUsdtTransfer(info, normalizedTxid, env.TRON_RECEIVE_ADDRESS, minBlockNumber);
 }

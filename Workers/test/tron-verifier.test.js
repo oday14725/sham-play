@@ -4,6 +4,7 @@ import {
   tronAddressHex,
   parseSolidifiedUsdtTransfer,
   USDT_CONTRACT_ADDRESS,
+  verifyUsdtDeposit,
 } from "../src/tron-verifier.js";
 
 const RECEIVER = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb";
@@ -62,6 +63,32 @@ test("rejects a non-USDT contract log", async () => {
   const info = await fixture();
   info.log[0].address = "41" + "0".repeat(40);
   await assert.rejects(() => parseSolidifiedUsdtTransfer(info, TXID, RECEIVER), /tx-not-for-wallet/);
+});
+
+test("rejects solidified transfers older than the configured deposit start block", async () => {
+  const info = await fixture();
+  await assert.rejects(
+    () => parseSolidifiedUsdtTransfer(info, TXID, RECEIVER, 101),
+    /tx-before-deposits-enabled/,
+  );
+});
+
+test("accepts transfers at or after the configured deposit start block", async () => {
+  const info = await fixture();
+  const result = await parseSolidifiedUsdtTransfer(info, TXID, RECEIVER, 100);
+  assert.equal(result.blockNumber, 100);
+});
+
+test("requires an explicit positive deposit start block for live verification", async () => {
+  await assert.rejects(
+    () => verifyUsdtDeposit(TXID, {
+      PAYMENTS_ENABLED: "true",
+      TRONGRID_API_KEY: "test-key",
+      TRON_RECEIVE_ADDRESS: RECEIVER,
+      TRON_MIN_DEPOSIT_BLOCK: "0",
+    }),
+    /deposit-block-boundary-required/,
+  );
 });
 
 test("rejects malformed transaction IDs", async () => {

@@ -7,8 +7,9 @@
   "vars": {
     "PAYMENTS_ENABLED": "false",
     "PAYMENTS_MODE": "test",
-    "PAID_MATCHES_ENABLED": "false",
-    "TRON_RECEIVE_ADDRESS": "TPG5RBoRoFN5rHZcR62WTfCkXesLf6rVzN"
+    "PAID_MATCHES_ENABLED": "true",
+    "TRON_RECEIVE_ADDRESS": "",
+    "TRON_MIN_DEPOSIT_BLOCK": "0"
   },
   "durable_objects": {
     "bindings": [
