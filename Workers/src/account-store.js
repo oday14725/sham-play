@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { getPaidTable } from "./game-tables.js";
+import { tronAddressHex } from "./tron-verifier.js";
 
 const encoder = new TextEncoder();
 const PBKDF2_ITERATIONS = 100000;
@@ -129,9 +130,22 @@ export class AccountStore extends DurableObject {
       amount_micros INTEGER NOT NULL,
       destination TEXT NOT NULL,
       status TEXT NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      payout_txid TEXT,
+      reviewed_at TEXT,
+      review_note TEXT,
+      reviewed_by TEXT,
+      request_key TEXT
     )`);
+    const withdrawalColumns = this.rows("PRAGMA table_info(withdrawal_requests)").map((column) => column.name);
+    if (!withdrawalColumns.includes("payout_txid")) sql.exec("ALTER TABLE withdrawal_requests ADD COLUMN payout_txid TEXT");
+    if (!withdrawalColumns.includes("reviewed_at")) sql.exec("ALTER TABLE withdrawal_requests ADD COLUMN reviewed_at TEXT");
+    if (!withdrawalColumns.includes("review_note")) sql.exec("ALTER TABLE withdrawal_requests ADD COLUMN review_note TEXT");
+    if (!withdrawalColumns.includes("reviewed_by")) sql.exec("ALTER TABLE withdrawal_requests ADD COLUMN reviewed_by TEXT");
+    if (!withdrawalColumns.includes("request_key")) sql.exec("ALTER TABLE withdrawal_requests ADD COLUMN request_key TEXT");
+    sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS withdrawals_request_key_unique ON withdrawal_requests(request_key) WHERE request_key IS NOT NULL AND request_key <> ''");
     sql.exec("CREATE INDEX IF NOT EXISTS withdrawals_user_idx ON withdrawal_requests(user_id, created_at)");
+    sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS withdrawals_payout_txid_unique ON withdrawal_requests(payout_txid) WHERE payout_txid IS NOT NULL AND payout_txid <> ''");
     sql.exec(`CREATE TABLE IF NOT EXISTS paid_matches (
       id TEXT PRIMARY KEY,
       player_x_id TEXT NOT NULL REFERENCES users(id),
@@ -326,7 +340,7 @@ export class AccountStore extends DurableObject {
     return { id: user.id, username: user.username, role: user.role, balanceCoins: formatCoins(balance) };
   }
 
-  async walletInfo(token, depositAddress, paymentsEnabled, paymentsMode = "disabled", paidMatchesEnabled = false) {
+  async walletInfo(token, depositAddress, paymentsEnabled, paymentsMode = "disabled", paidMatchesEnabled = false, withdrawalsEnabled = false) {
     const user = await this.requireUser(token);
     const row = this.rows("SELECT balance_micros FROM users WHERE id = ?", user.id)[0];
     const balanceMicros = Number(row?.balance_micros || 0);
@@ -341,8 +355,11 @@ export class AccountStore extends DurableObject {
       paymentsEnabled: paymentsMode === "live" && paymentsEnabled === true,
       paidMatchesEnabled: paidMatchesEnabled === true,
       depositRate: "1 USDT = 1 Coin",
-      coinUse: "in-game-only",
-      withdrawalsEnabled: false,
+      coinUse: "in-game-and-manual-usdt-withdrawals",
+      withdrawalsEnabled: withdrawalsEnabled === true,
+      minWithdrawalCoins: "8",
+      withdrawalNetwork: "TRON TRC20",
+      withdrawalRate: "1 Coin = 1 USDT",
     };
   }
 
@@ -474,55 +491,124 @@ export class AccountStore extends DurableObject {
     return { credit: { amountCoins: "20", status: "simulated" }, wallet: { balanceCoins: formatCoins(balance) } };
   }
 
-  async requestTestWithdrawal(token, amountCoins, destination) {
+  async requestWithdrawal(token, amountCoins, destination, requestKey) {
     const user = await this.requireUser(token);
-    if (!Number.isInteger(amountCoins) || amountCoins < 10 || amountCoins > 100000) throw new Error("withdrawal-minimum");
-    const safeDestination = safeText(destination, 80);
-    if (!/^TEST-[A-Za-z0-9_-]{3,74}$/.test(safeDestination)) throw new Error("invalid-test-destination");
+    if (typeof requestKey !== "string" || !/^[a-f0-9-]{36}$/i.test(requestKey)) throw new Error("invalid-withdrawal-request");
+    if (!Number.isInteger(amountCoins) || amountCoins < 8 || amountCoins > 100000) throw new Error("withdrawal-minimum");
+    const safeDestination = safeText(destination, 64);
+    try {
+      await tronAddressHex(safeDestination);
+    } catch {
+      throw new Error("invalid-withdrawal-address");
+    }
     const amountMicros = amountCoins * 1_000_000;
-    if (!Number.isSafeInteger(amountMicros)) throw new Error("invalid-test-withdrawal");
+    if (!Number.isSafeInteger(amountMicros)) throw new Error("invalid-withdrawal-request");
     const now = new Date().toISOString();
     const withdrawalId = crypto.randomUUID();
     let balance = 0;
+    let existingRequest = null;
     this.ctx.storage.transactionSync(() => {
+      existingRequest = this.rows("SELECT id, amount_micros, destination, status, created_at FROM withdrawal_requests WHERE request_key = ? AND user_id = ?", requestKey, user.id)[0] || null;
+      if (existingRequest) {
+        if (Number(existingRequest.amount_micros) !== amountMicros || existingRequest.destination !== safeDestination) {
+          throw new Error("invalid-withdrawal-request");
+        }
+        balance = Number(this.rows("SELECT balance_micros FROM users WHERE id = ?", user.id)[0]?.balance_micros || 0);
+        return;
+      }
       const currentBalance = Number(this.rows("SELECT balance_micros FROM users WHERE id = ?", user.id)[0]?.balance_micros || 0);
-      if (currentBalance < amountMicros) throw new Error("insufficient-balance");
+      if (!Number.isSafeInteger(currentBalance) || currentBalance < amountMicros) throw new Error("insufficient-balance");
       this.ctx.storage.sql.exec("UPDATE users SET balance_micros = balance_micros - ? WHERE id = ?", amountMicros, user.id);
       balance = currentBalance - amountMicros;
       this.ctx.storage.sql.exec(
-        "INSERT INTO withdrawal_requests (id, user_id, amount_micros, destination, status, created_at) VALUES (?, ?, ?, ?, 'simulated_pending', ?)",
-        withdrawalId, user.id, amountMicros, safeDestination, now,
+        "INSERT INTO withdrawal_requests (id, user_id, amount_micros, destination, status, created_at, request_key) VALUES (?, ?, ?, ?, 'pending', ?, ?)",
+        withdrawalId, user.id, amountMicros, safeDestination, now, requestKey,
       );
       this.ctx.storage.sql.exec(
-        "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'test_withdrawal', ?, ?, ?, ?)",
-        crypto.randomUUID(), user.id, -amountMicros, balance, `test-withdrawal:${withdrawalId}`, now,
+        "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'withdrawal_request', ?, ?, ?, ?)",
+        crypto.randomUUID(), user.id, -amountMicros, balance, "withdrawal:" + withdrawalId + ":request", now,
       );
     });
-    return {
-      withdrawal: { id: withdrawalId, amountCoins: formatCoins(amountMicros), status: "simulated_pending", createdAt: now },
-      wallet: { balanceCoins: formatCoins(balance) },
-    };
+    const withdrawal = existingRequest
+      ? { id: existingRequest.id, amountCoins: formatCoins(Number(existingRequest.amount_micros)), status: existingRequest.status, createdAt: existingRequest.created_at, destination: existingRequest.destination }
+      : { id: withdrawalId, amountCoins: formatCoins(amountMicros), status: "pending", createdAt: now, destination: safeDestination };
+    return { withdrawal, wallet: { balanceCoins: formatCoins(balance) } };
   }
 
   async userWithdrawals(token) {
     const user = await this.requireUser(token);
     return this.rows(
-      "SELECT id, amount_micros, status, created_at FROM withdrawal_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 25",
+      "SELECT id, amount_micros, status, created_at, payout_txid, reviewed_at FROM withdrawal_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 25",
       user.id,
-    ).map((row) => ({ id: row.id, amountCoins: formatCoins(Number(row.amount_micros)), status: row.status, createdAt: row.created_at }));
+    ).map((row) => ({
+      id: row.id,
+      amountCoins: formatCoins(Number(row.amount_micros)),
+      status: row.status,
+      createdAt: row.created_at,
+      payoutTxid: row.payout_txid || "",
+      reviewedAt: row.reviewed_at || "",
+    }));
   }
 
   async adminWithdrawals(token) {
     await this.requireAdmin(token);
     return this.rows(
       `SELECT withdrawal_requests.id, users.username, withdrawal_requests.amount_micros,
-              withdrawal_requests.destination, withdrawal_requests.status, withdrawal_requests.created_at
+              withdrawal_requests.destination, withdrawal_requests.status, withdrawal_requests.created_at,
+              withdrawal_requests.payout_txid, withdrawal_requests.reviewed_at, withdrawal_requests.review_note,
+              withdrawal_requests.reviewed_by
        FROM withdrawal_requests JOIN users ON users.id = withdrawal_requests.user_id
        ORDER BY withdrawal_requests.created_at DESC LIMIT 100`,
     ).map((row) => ({
       id: row.id, username: row.username, amountCoins: formatCoins(Number(row.amount_micros)),
       destination: row.destination, status: row.status, createdAt: row.created_at,
+      payoutTxid: row.payout_txid || "", reviewedAt: row.reviewed_at || "", reviewNote: row.review_note || "",
+      reviewedBy: row.reviewed_by || "",
     }));
+  }
+
+  async reviewWithdrawal(token, withdrawalId, action, payoutTxid = "") {
+    const admin = await this.requireAdmin(token);
+    if (typeof withdrawalId !== "string" || !/^[a-f0-9-]{36}$/i.test(withdrawalId)) {
+      throw new Error("invalid-withdrawal-request");
+    }
+    if (!["paid", "reject"].includes(action)) throw new Error("invalid-withdrawal-request");
+    const txid = String(payoutTxid || "").trim().toLowerCase();
+    if (action === "paid" && !/^[0-9a-f]{64}$/.test(txid)) throw new Error("invalid-payout-txid");
+    const now = new Date().toISOString();
+    let result = null;
+    this.ctx.storage.transactionSync(() => {
+      const request = this.rows("SELECT id, user_id, amount_micros, status FROM withdrawal_requests WHERE id = ?", withdrawalId)[0];
+      if (!request) throw new Error("withdrawal-not-found");
+      if (request.status !== "pending") throw new Error("withdrawal-already-reviewed");
+      if (action === "paid") {
+        const used = this.rows("SELECT id FROM withdrawal_requests WHERE payout_txid = ?", txid)[0];
+        if (used) throw new Error("payout-txid-used");
+        this.ctx.storage.sql.exec(
+          "UPDATE withdrawal_requests SET status = 'paid', payout_txid = ?, reviewed_at = ?, review_note = 'Manual USDT transfer completed', reviewed_by = ? WHERE id = ? AND status = 'pending'",
+          txid, now, admin.id, withdrawalId,
+        );
+        result = { id: withdrawalId, status: "paid", payoutTxid: txid, reviewedAt: now };
+        return;
+      }
+      const amount = Number(request.amount_micros);
+      const currentBalance = Number(this.rows("SELECT balance_micros FROM users WHERE id = ?", request.user_id)[0]?.balance_micros || 0);
+      const balanceAfter = currentBalance + amount;
+      if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(balanceAfter) || balanceAfter > Number.MAX_SAFE_INTEGER) {
+        throw new Error("balance-overflow");
+      }
+      this.ctx.storage.sql.exec("UPDATE users SET balance_micros = ? WHERE id = ?", balanceAfter, request.user_id);
+      this.ctx.storage.sql.exec(
+        "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'withdrawal_refund', ?, ?, ?, ?)",
+        crypto.randomUUID(), request.user_id, amount, balanceAfter, "withdrawal:" + withdrawalId + ":refund", now,
+      );
+      this.ctx.storage.sql.exec(
+        "UPDATE withdrawal_requests SET status = 'rejected', reviewed_at = ?, review_note = 'Rejected by administrator; Coins refunded', reviewed_by = ? WHERE id = ? AND status = 'pending'",
+        now, admin.id, withdrawalId,
+      );
+      result = { id: withdrawalId, status: "rejected", reviewedAt: now, wallet: { balanceCoins: formatCoins(balanceAfter) } };
+    });
+    return { withdrawal: result };
   }
 
   async consumeDepositAttempt(token) {

@@ -35,6 +35,11 @@ test("decodes the configured TRON receive address and USDT contract", async () =
   assert.equal(await tronAddressHex(USDT_CONTRACT_ADDRESS), "41a614f803b6fd780986a42c78ec9c7f77e6ded13c");
 });
 
+test("rejects malformed TRON payout addresses, including bad Base58Check checksums", async () => {
+  await assert.rejects(() => tronAddressHex("T123456789ABCDEFGHJKLMNPQRSTUVWXYZ"), /invalid-tron-address/);
+  await assert.rejects(() => tronAddressHex("0x41" + "0".repeat(40)), /invalid-tron-address/);
+});
+
 test("credits the exact confirmed USDT transfer amount in micro-units", async () => {
   const result = await parseSolidifiedUsdtTransfer(await fixture(), TXID, RECEIVER);
   assert.equal(result.amountMicros, 1_000_000);

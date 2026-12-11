@@ -50,6 +50,12 @@ function errorResponse(error) {
     "invalid-json": [400, "invalid-json"],
     "payments-disabled": [503, "payments-disabled"],
     "withdrawals-disabled": [403, "withdrawals-disabled"],
+    "invalid-withdrawal-address": [400, "invalid-withdrawal-address"],
+    "invalid-withdrawal-request": [400, "invalid-withdrawal-request"],
+    "invalid-payout-txid": [400, "invalid-payout-txid"],
+    "withdrawal-not-found": [404, "withdrawal-not-found"],
+    "withdrawal-already-reviewed": [409, "withdrawal-already-reviewed"],
+    "payout-txid-used": [409, "payout-txid-used"],
     "test-mode-disabled": [503, "test-mode-disabled"],
     "test-credit-already-used": [409, "test-credit-already-used"],
     "invalid-test-credit": [400, "invalid-test-credit"],
@@ -170,6 +176,7 @@ export default {
           depositConfigReady,
           mode,
           env.PAID_MATCHES_ENABLED === "true",
+          env.WITHDRAWALS_ENABLED === "true" && env.PAYMENTS_ENABLED === "true" && env.PAYMENTS_MODE === "live",
         );
         return applySecurityHeaders(json({ wallet: result }));
       }
@@ -194,13 +201,25 @@ export default {
         return applySecurityHeaders(json(result, 201));
       }
       if (request.method === "POST" && url.pathname === "/api/wallet/withdraw") {
-        throw new Error("withdrawals-disabled");
+        if (env.WITHDRAWALS_ENABLED !== "true" || env.PAYMENTS_ENABLED !== "true" || env.PAYMENTS_MODE !== "live") throw new Error("withdrawals-disabled");
+        const token = bearer(request);
+        const body = await bodyJson(request);
+        result = await store.requestWithdrawal(token, Number(body.amountCoins), body.destination, body.requestKey);
+        return applySecurityHeaders(json(result, 201));
       }
       if (request.method === "GET" && url.pathname === "/api/wallet/withdrawals") {
-        throw new Error("withdrawals-disabled");
+        result = await store.userWithdrawals(bearer(request));
+        return applySecurityHeaders(json({ withdrawals: result }));
       }
       if (request.method === "GET" && url.pathname === "/api/admin/withdrawals") {
-        throw new Error("withdrawals-disabled");
+        result = await store.adminWithdrawals(bearer(request));
+        return applySecurityHeaders(json({ withdrawals: result }));
+      }
+      const withdrawalAction = url.pathname.match(new RegExp("^/api/admin/withdrawals/([a-f0-9-]+)/(paid|reject)$", "i"));
+      if (request.method === "POST" && withdrawalAction) {
+        const body = await bodyJson(request);
+        result = await store.reviewWithdrawal(bearer(request), withdrawalAction[1], withdrawalAction[2].toLowerCase(), body.txid || "");
+        return applySecurityHeaders(json(result));
       }
       if (request.method === "POST" && url.pathname === "/api/admin/bootstrap") {
         const body = await bodyJson(request);

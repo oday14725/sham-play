@@ -27,6 +27,10 @@ jobs:
         working-directory: Workers
         run: npm install --no-audit --no-fund
 
+      - name: Check Worker source and run tests
+        working-directory: Workers
+        run: npm run check && npm test
+
       - name: Validate live deposit settings and TronGrid API access
         working-directory: Workers
         env:
