@@ -1,8 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { BOARD_SIZE, chooseEasyMove, hasFive, isBoardFull } from "./game-rules.js";
 import { getPaidTable } from "./game-tables.js";
+import { getTurnDeadline, hasTurnExpired } from "./game-timing.js";
 
-const TURN_MS = 15_000;
 const ROOM_HISTORY_MS = 7 * 24 * 60 * 60 * 1_000;
 const MAX_MESSAGE_LENGTH = 2_048;
 
@@ -144,7 +144,7 @@ export class GameLobby extends DurableObject {
     await this.recoverStrandedPaidRooms();
 
     for (const room of Array.from(this.rooms.values())) {
-      if (room.status === "active" && room.deadlineAt <= now) {
+      if (room.status === "active" && hasTurnExpired(room.deadlineAt, now)) {
         const mark = room.currentMark;
         const player = room.players[mark];
         await this.playComputerMove(room, mark, player.botControlled ? "away" : "timeout");
@@ -412,7 +412,7 @@ export class GameLobby extends DurableObject {
       board: Array(BOARD_SIZE * BOARD_SIZE).fill(""),
       currentMark: "X",
       status: "active",
-      deadlineAt: Date.now() + TURN_MS,
+      deadlineAt: getTurnDeadline(),
       lastMoveBy: null,
       entryCoins,
       prizeCoins: table?.prizeCoins || 0,
@@ -450,7 +450,7 @@ export class GameLobby extends DurableObject {
   }
 
   async scheduleTurn(room) {
-    room.deadlineAt = Date.now() + TURN_MS;
+    room.deadlineAt = getTurnDeadline();
     await this.persistRoom(room);
     await this.scheduleNextAlarm();
   }
@@ -488,7 +488,7 @@ export class GameLobby extends DurableObject {
     if (!connection.mark || connection.away || room.players[connection.mark]?.botControlled) {
       return this.send(connection.socket, { type: "error", code: "computer-playing" });
     }
-    if (Date.now() >= room.deadlineAt) {
+    if (hasTurnExpired(room.deadlineAt, Date.now())) {
       await this.playComputerMove(room, room.currentMark, "timeout");
       return this.send(connection.socket, { type: "error", code: "turn-expired-auto-moved" });
     }
