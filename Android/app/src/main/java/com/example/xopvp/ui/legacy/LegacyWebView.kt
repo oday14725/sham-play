@@ -70,7 +70,7 @@ fun LegacyWebView(target: LegacyTarget, modifier: Modifier = Modifier) {
                         val sessionBootstrap = session?.let {
                             "localStorage.setItem('sham_token', ${JSONObject.quote(it.token)});" +
                                 "localStorage.setItem('sham_username', ${JSONObject.quote(it.username)});"
-                        }.orEmpty()
+                        } ?: "localStorage.removeItem('sham_token');localStorage.removeItem('sham_username');"
                         val script = """
                             (function () {
                                 $sessionBootstrap

@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,22 @@ fun AccountScreen() {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var success by remember { mutableStateOf(false) }
+
+    LaunchedEffect(session?.token) {
+        val active = session
+        if (active != null) {
+            try {
+                ShamApi.get("/api/me", active.token)
+            } catch (error: Exception) {
+                if (error is ShamApiException && error.httpStatus == 401) {
+                    store.clear()
+                    session = null
+                    message = "انتهت الجلسة. سجّل الدخول مرة أخرى."
+                    success = false
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
