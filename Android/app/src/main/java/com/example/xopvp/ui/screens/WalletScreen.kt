@@ -189,7 +189,7 @@ fun WalletScreen(english: Boolean = false, onOpenAccount: () -> Unit) {
                                         message = if (english) "Deposit confirmed. Coins have been added to your balance." else "تم تأكيد الإيداع وإضافة Coins إلى رصيدك."
                                         messageIsSuccess = true
                                     } catch (error: Exception) {
-                                        message = walletError(error)
+                                        message = walletError(error, english)
                                         messageIsSuccess = false
                                     } finally {
                                         busy = false
@@ -254,7 +254,7 @@ fun WalletScreen(english: Boolean = false, onOpenAccount: () -> Unit) {
                                         message = if (english) "Withdrawal request submitted. An administrator will review it and send USDT manually." else "تم تقديم طلب السحب. سيُراجع المسؤول الطلب ويرسل USDT يدويًا."
                                         messageIsSuccess = true
                                     } catch (error: Exception) {
-                                        message = walletError(error)
+                                        message = walletError(error, english)
                                         messageIsSuccess = false
                                     } finally {
                                         busy = false

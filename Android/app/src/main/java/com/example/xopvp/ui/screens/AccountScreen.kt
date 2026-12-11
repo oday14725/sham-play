@@ -91,7 +91,7 @@ fun AccountScreen(english: Boolean = false) {
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("أهلًا ${session!!.username}", color = Emerald, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(if (english) "Welcome ${session!!.username}" else "أهلًا ${session!!.username}", color = Emerald, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text(if (english) "You are signed in and can use the wallet and online matches." else "تم تسجيل الدخول. يمكنك الآن استخدام المحفظة ومباريات الإنترنت.", color = TextMuted, fontSize = 13.sp)
                     OutlinedButton(
                         onClick = {
