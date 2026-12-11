@@ -11,7 +11,7 @@
     "PAYMENTS_MODE": "live",
     "PAID_MATCHES_ENABLED": "true",
     "WITHDRAWALS_ENABLED": "true",
-    "TRON_RECEIVE_ADDRESS": "TPG5RBoRoFN5rHZcR62WTfCkXesLf6rVzN",
+    "TRON_RECEIVE_ADDRESS": "TQ7HjY6RVEYKfkvy5kMoa5ovamcugVAS7w",
     "TRON_MIN_DEPOSIT_BLOCK": "0"
   },
   "durable_objects": {

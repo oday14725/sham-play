@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.xopvp.ui.legacy.LegacyTarget
 import com.example.xopvp.ui.legacy.LegacyWebView
+import com.example.xopvp.ui.games.xo.GomokuScreen
 import com.example.xopvp.ui.screens.GameHubScreen
 import com.example.xopvp.ui.screens.GamesScreen
 import com.example.xopvp.ui.screens.HomeScreen
@@ -110,7 +111,7 @@ fun ShamPlayApp() {
                     onPlayOnline = { route = AppRoute.XO_ONLINE },
                     onPlayPaid = { route = AppRoute.XO_PAID },
                 )
-                AppRoute.XO_LOCAL -> LegacyWebView(LegacyTarget.LOCAL_GAME)
+                AppRoute.XO_LOCAL -> GomokuScreen(onBack = { route = AppRoute.XO_HUB })
                 AppRoute.XO_ONLINE -> LegacyWebView(LegacyTarget.ONLINE_GAME)
                 AppRoute.XO_PAID -> LegacyWebView(LegacyTarget.PAID_TABLES)
             }
