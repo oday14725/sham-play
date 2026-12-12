@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.xopvp.R
 import com.example.xopvp.data.session.SessionStore
+import com.example.xopvp.service.MatchNotifications
 import com.example.xopvp.ui.games.xo.GomokuScreen
 import com.example.xopvp.ui.games.xo.OnlineMatchScreen
 import com.example.xopvp.ui.games.xo.PaidMatchSetup
@@ -148,20 +149,23 @@ fun ShamPlayApp() {
                         }
                     }
                     "match_found" -> {
-                        if (event.optBoolean("resumed", false)) {
-                            val entry = event.optInt("entryCoins", 0).coerceAtLeast(0)
-                            resumeScope.launch(Dispatchers.Main.immediate) {
-                                if (activeSessionToken == tokenAtStart) {
-                                    if (entry > 0) {
-                                        selectedEntryCoins = entry
-                                        route = AppRoute.XO_PAID_MATCH
-                                    } else {
-                                        route = AppRoute.XO_ONLINE
-                                    }
+                        val entry = event.optInt("entryCoins", 0).coerceAtLeast(0)
+                        val opponent = event.optString("opponent")
+                        val resumed = event.optBoolean("resumed", false)
+                        resumeScope.launch(Dispatchers.Main.immediate) {
+                            if (activeSessionToken == tokenAtStart) {
+                                if (entry > 0) {
+                                    selectedEntryCoins = entry
+                                    route = AppRoute.XO_PAID_MATCH
+                                } else {
+                                    route = AppRoute.XO_ONLINE
+                                }
+                                if (!resumed) {
+                                    MatchNotifications.showGameStarted(context, opponent, english)
                                 }
                             }
-                            resolved.complete(Unit)
                         }
+                        resolved.complete(Unit)
                     }
                     "error" -> {
                         if (event.optString("code") == "unauthorized" && activeSessionToken == tokenAtStart) {

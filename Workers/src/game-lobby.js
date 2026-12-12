@@ -415,12 +415,8 @@ export class GameLobby extends DurableObject {
         connection.entryCoins = existingQueue.entryCoins;
         this.waiting[queueIndex] = connection;
         await this.persistQueueEntry(connection);
-        this.send(socket, {
-          type: "queue",
-          status: "waiting",
-          entryCoins: connection.entryCoins,
-          resumed: true,
-        });
+        // Re-run the matcher so two returning players can meet immediately.
+        await this.findMatch(connection);
       }
       return;
     }
@@ -464,14 +460,14 @@ export class GameLobby extends DurableObject {
     const existingQueueIndex = this.waiting.findIndex((item) => item.user?.id === userId);
     if (existingQueueIndex >= 0) {
       const previous = this.waiting[existingQueueIndex];
-      if (previous === connection && previous.entryCoins === entryCoins) {
-        return this.send(connection.socket, { type: "queue", status: "waiting", entryCoins });
-      }
-      this.waiting.splice(existingQueueIndex, 1);
-      await this.deleteQueueEntry(userId);
-      if (previous.socket && previous.socket !== connection.socket) {
-        this.send(previous.socket, { type: "error", code: "replaced-by-new-session" });
-        this.close(previous.socket, 1000, "replaced-by-new-session");
+      const sameQueueConnection = previous === connection && previous.entryCoins === entryCoins;
+      if (!sameQueueConnection) {
+        this.waiting.splice(existingQueueIndex, 1);
+        await this.deleteQueueEntry(userId);
+        if (previous.socket && previous.socket !== connection.socket) {
+          this.send(previous.socket, { type: "error", code: "replaced-by-new-session" });
+          this.close(previous.socket, 1000, "replaced-by-new-session");
+        }
       }
     }
     connection.entryCoins = entryCoins;
@@ -479,7 +475,9 @@ export class GameLobby extends DurableObject {
       item.socket?.readyState === 1 && item.user?.id !== userId && item.entryCoins === entryCoins,
     );
     if (opponentIndex < 0) {
-      this.waiting.push(connection);
+      if (!this.waiting.some((item) => item.user?.id === userId)) {
+        this.waiting.push(connection);
+      }
       await this.persistQueueEntry(connection);
       this.send(connection.socket, { type: "queue", status: "waiting", entryCoins });
       return;
