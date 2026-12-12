@@ -107,7 +107,9 @@ fun ChessLocalScreen(english: Boolean, onBack: () -> Unit) {
         when {
             choices.size > 1 -> pendingPromotion = choices
             choices.size == 1 -> commitMove(choices.first())
-            else -> selectedSquare = -1
+            // Keep the source selected after an invalid destination tap. This lets
+            // the player try another square without selecting the piece again.
+            else -> Unit
         }
     }
 
