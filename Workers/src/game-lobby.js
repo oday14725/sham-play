@@ -247,6 +247,7 @@ export class GameLobby extends DurableObject {
       roomId: room.id,
       mark,
       opponent: room.players[opponentMark].user.username,
+      opponentId: room.players[opponentMark].user.id,
       entryCoins: room.entryCoins,
       ...(room.entryCoins > 0 ? { prizeCoins: room.prizeCoins, feeCoins: room.feeCoins } : {}),
       resumed: true,
@@ -311,6 +312,7 @@ export class GameLobby extends DurableObject {
       }
 
       connection.user = { id: user.id, username: user.username };
+      connection.sessionToken = message.token;
       connection.authenticated = true;
       const existingRoom = this.findRoomForUser(user.id);
       this.send(socket, { type: "authenticated", username: user.username, resumed: !!existingRoom });
@@ -318,6 +320,14 @@ export class GameLobby extends DurableObject {
       return;
     }
 
+    if (message.type === "find_match" || message.type === "move") {
+      try {
+        await this.accountStore().me(connection.sessionToken);
+      } catch {
+        this.send(socket, { type: "error", code: "unauthorized" });
+        return this.close(socket, 1008, "unauthorized");
+      }
+    }
     if (message.type === "find_match") return this.findMatch(connection, Number(message.entryCoins || 0));
     if (message.type === "move") return this.makeMove(connection, message.index);
     if (message.type === "away") return this.setAway(connection, true);
@@ -440,10 +450,10 @@ export class GameLobby extends DurableObject {
       ? { entryCoins, prizeCoins: table.prizeCoins, feeCoins: table.feeCoins }
       : { entryCoins: 0 };
     this.send(opponent.socket, {
-      type: "match_found", roomId: id, mark: "X", opponent: connection.user.username, ...paidInfo,
+      type: "match_found", roomId: id, mark: "X", opponent: connection.user.username, opponentId: connection.user.id, ...paidInfo,
     });
     this.send(connection.socket, {
-      type: "match_found", roomId: id, mark: "O", opponent: opponent.user.username, ...paidInfo,
+      type: "match_found", roomId: id, mark: "O", opponent: opponent.user.username, opponentId: opponent.user.id, ...paidInfo,
     });
     await this.scheduleNextAlarm();
     this.broadcastState(room);
@@ -463,6 +473,7 @@ export class GameLobby extends DurableObject {
       currentMark: room.currentMark,
       deadlineAt: room.deadlineAt,
       players: { X: room.players.X.user.username, O: room.players.O.user.username },
+      playerIds: { X: room.players.X.user.id, O: room.players.O.user.id },
       computerControlled: {
         X: room.players.X.botControlled,
         O: room.players.O.botControlled,

@@ -22,12 +22,36 @@ function bearer(request) {
   return value.startsWith("Bearer ") ? value.slice(7) : "";
 }
 
-async function bodyJson(request) {
-  const length = Number(request.headers.get("Content-Length") || 0);
-  if (length > 8192) throw new Error("request-too-large");
+async function bodyJson(request, maxBytes = 8192) {
+  const lengthHeader = request.headers.get("Content-Length");
+  const declaredLength = lengthHeader === null ? null : Number(lengthHeader);
+  if (declaredLength !== null && (!Number.isSafeInteger(declaredLength) || declaredLength < 0 || declaredLength > maxBytes)) {
+    throw new Error("request-too-large");
+  }
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error("invalid-json");
+  const chunks = [];
+  let total = 0;
   try {
-    return await request.json();
-  } catch (_error) {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("request-too-large");
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch (error) {
+    if (error instanceof Error && error.message === "request-too-large") throw error;
     throw new Error("invalid-json");
   }
 }
@@ -48,6 +72,16 @@ function errorResponse(error) {
     "cannot-change-admin": [400, "cannot-change-admin"],
     "request-too-large": [413, "request-too-large"],
     "invalid-json": [400, "invalid-json"],
+    "invalid-avatar": [400, "invalid-avatar"],
+    "avatar-not-found": [404, "avatar-not-found"],
+    "invalid-report-reason": [400, "invalid-report-reason"],
+    "report-target-unavailable": [404, "report-target-unavailable"],
+    "cannot-report-self": [400, "cannot-report-self"],
+    "report-already-submitted": [409, "report-already-submitted"],
+    "report-already-reviewed": [409, "report-already-reviewed"],
+    "report-limit-reached": [429, "report-limit-reached"],
+    "invalid-report": [400, "invalid-report"],
+    "report-not-found": [404, "report-not-found"],
     "payments-disabled": [503, "payments-disabled"],
     "withdrawals-disabled": [403, "withdrawals-disabled"],
     "invalid-withdrawal-address": [400, "invalid-withdrawal-address"],
@@ -134,6 +168,29 @@ export default {
 
     try {
       let result;
+      const avatarMatch = url.pathname.match(/^\/api\/users\/([a-f0-9-]{36})\/avatar$/i);
+      if (request.method === "GET" && avatarMatch) {
+        const avatar = await store.getAvatar(avatarMatch[1]);
+        const bytes = Uint8Array.from(atob(avatar.imageBase64), (character) => character.charCodeAt(0));
+        return applySecurityHeaders(new Response(bytes, {
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "image/jpeg",
+            "Cache-Control": "public, max-age=300",
+            ETag: `"${avatar.updatedAt}"`,
+          },
+        }));
+      }
+      if (request.method === "POST" && url.pathname === "/api/profile/avatar") {
+        const body = await bodyJson(request, 64 * 1024);
+        result = await store.updateAvatar(bearer(request), body.imageBase64, body.remove === true);
+        return applySecurityHeaders(json(result));
+      }
+      if (request.method === "POST" && url.pathname === "/api/reports") {
+        const body = await bodyJson(request);
+        result = await store.createReport(bearer(request), body.targetUsername, body.reason, body.details || "");
+        return applySecurityHeaders(json(result, 201));
+      }
       if (request.method === "POST" && url.pathname === "/api/register") {
         const body = await bodyJson(request);
         result = await store.register(body.username, body.password);
@@ -233,6 +290,15 @@ export default {
       if (request.method === "GET" && url.pathname === "/api/admin/users") {
         result = await store.adminUsers(bearer(request));
         return applySecurityHeaders(json({ users: result }));
+      }
+      if (request.method === "GET" && url.pathname === "/api/admin/reports") {
+        result = await store.adminReports(bearer(request));
+        return applySecurityHeaders(json({ reports: result }));
+      }
+      const reportAction = url.pathname.match(/^\/api\/admin\/reports\/([a-f0-9-]{36})\/(dismiss|ban)$/i);
+      if (request.method === "POST" && reportAction) {
+        result = await store.resolveReport(bearer(request), reportAction[1], reportAction[2].toLowerCase());
+        return applySecurityHeaders(json(result));
       }
       if (request.method === "GET" && url.pathname === "/api/admin/deposits") {
         result = await store.adminDeposits(bearer(request));

@@ -91,6 +91,25 @@ export class AccountStore extends DurableObject {
     if (!userColumns.includes("balance_micros")) {
       sql.exec("ALTER TABLE users ADD COLUMN balance_micros INTEGER NOT NULL DEFAULT 0");
     }
+    if (!userColumns.includes("avatar_data")) {
+      sql.exec("ALTER TABLE users ADD COLUMN avatar_data TEXT");
+    }
+    if (!userColumns.includes("avatar_updated_at")) {
+      sql.exec("ALTER TABLE users ADD COLUMN avatar_updated_at TEXT");
+    }
+    sql.exec(`CREATE TABLE IF NOT EXISTS moderation_reports (
+      id TEXT PRIMARY KEY,
+      reporter_id TEXT NOT NULL REFERENCES users(id),
+      target_id TEXT NOT NULL REFERENCES users(id),
+      reason TEXT NOT NULL CHECK(reason IN ('inappropriate_name','inappropriate_avatar')),
+      details TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','dismissed','banned')),
+      created_at TEXT NOT NULL,
+      reviewed_at TEXT,
+      reviewed_by TEXT REFERENCES users(id)
+    )`);
+    sql.exec("CREATE INDEX IF NOT EXISTS moderation_reports_status_idx ON moderation_reports(status, created_at)");
+    sql.exec("CREATE INDEX IF NOT EXISTS moderation_reports_target_idx ON moderation_reports(target_id, created_at)");
     sql.exec(`CREATE TABLE IF NOT EXISTS deposits (
       txid TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id),
@@ -337,8 +356,111 @@ export class AccountStore extends DurableObject {
 
   async me(token) {
     const user = await this.requireUser(token);
-    const balance = this.rows("SELECT balance_micros FROM users WHERE id = ?", user.id)[0]?.balance_micros || 0;
-    return { id: user.id, username: user.username, role: user.role, balanceCoins: formatCoins(balance) };
+    const profile = this.rows(
+      "SELECT balance_micros, avatar_updated_at FROM users WHERE id = ?",
+      user.id,
+    )[0] || {};
+    return {
+      id: user.id,
+      username: user.username,
+      role: user.role,
+      balanceCoins: formatCoins(profile.balance_micros || 0),
+      avatarUpdatedAt: profile.avatar_updated_at || "",
+    };
+  }
+
+  async updateAvatar(token, imageBase64, remove = false) {
+    const user = await this.requireUser(token);
+    if (remove === true) {
+      this.ctx.storage.sql.exec(
+        "UPDATE users SET avatar_data = NULL, avatar_updated_at = NULL WHERE id = ?",
+        user.id,
+      );
+      return { ok: true, avatarUpdatedAt: "" };
+    }
+    if (typeof imageBase64 !== "string" || imageBase64.length < 16 ||
+        imageBase64.length > 44000 || imageBase64.length % 4 !== 0 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
+      throw new Error("invalid-avatar");
+    }
+    let binary;
+    try {
+      binary = atob(imageBase64);
+    } catch {
+      throw new Error("invalid-avatar");
+    }
+    if (binary.length < 4 || binary.length > 32 * 1024) throw new Error("invalid-avatar");
+    const isJpeg = binary.charCodeAt(0) === 0xff &&
+      binary.charCodeAt(1) === 0xd8 &&
+      binary.charCodeAt(2) === 0xff &&
+      binary.charCodeAt(binary.length - 2) === 0xff &&
+      binary.charCodeAt(binary.length - 1) === 0xd9;
+    if (!isJpeg) throw new Error("invalid-avatar");
+    const updatedAt = new Date().toISOString();
+    this.ctx.storage.sql.exec(
+      "UPDATE users SET avatar_data = ?, avatar_updated_at = ? WHERE id = ?",
+      imageBase64,
+      updatedAt,
+      user.id,
+    );
+    return { ok: true, avatarUpdatedAt: updatedAt };
+  }
+
+  async getAvatar(userId) {
+    if (typeof userId !== "string" || !/^[a-f0-9-]{36}$/i.test(userId)) {
+      throw new Error("user-not-found");
+    }
+    const row = this.rows(
+      "SELECT avatar_data, avatar_updated_at FROM users WHERE id = ?",
+      userId,
+    )[0];
+    if (!row) throw new Error("user-not-found");
+    if (!row.avatar_data) throw new Error("avatar-not-found");
+    return { imageBase64: row.avatar_data, updatedAt: row.avatar_updated_at || "" };
+  }
+
+  async createReport(token, targetUsername, reason, details = "") {
+    const reporter = await this.requireUser(token);
+    const name = safeText(targetUsername, 24);
+    const normalized = name.toLowerCase();
+    if (!/^[A-Za-z0-9_]{3,24}$/.test(name)) throw new Error("report-target-unavailable");
+    if (reason !== "inappropriate_name" && reason !== "inappropriate_avatar") {
+      throw new Error("invalid-report-reason");
+    }
+    const target = this.rows(
+      "SELECT id, role, banned FROM users WHERE username_norm = ?",
+      normalized,
+    )[0];
+    if (!target || target.role !== "user" || target.banned) throw new Error("report-target-unavailable");
+    if (target.id === reporter.id) throw new Error("cannot-report-self");
+    const reportId = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const note = safeText(details, 300);
+    this.ctx.storage.transactionSync(() => {
+      const recentCount = Number(this.rows(
+        "SELECT COUNT(*) AS count FROM moderation_reports WHERE reporter_id = ? AND created_at >= ?",
+        reporter.id,
+        new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+      )[0]?.count || 0);
+      if (recentCount >= 5) throw new Error("report-limit-reached");
+      const duplicate = this.rows(
+        "SELECT id FROM moderation_reports WHERE reporter_id = ? AND target_id = ? AND reason = ? AND status = 'pending'",
+        reporter.id,
+        target.id,
+        reason,
+      )[0];
+      if (duplicate) throw new Error("report-already-submitted");
+      this.ctx.storage.sql.exec(
+        "INSERT INTO moderation_reports (id, reporter_id, target_id, reason, details, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+        reportId,
+        reporter.id,
+        target.id,
+        reason,
+        note,
+        createdAt,
+      );
+    });
+    return { ok: true, reportId, status: "pending" };
   }
 
   async walletInfo(token, depositAddress, paymentsEnabled, paymentsMode = "disabled", paidMatchesEnabled = false, withdrawalsEnabled = false) {
@@ -727,6 +849,54 @@ export class AccountStore extends DurableObject {
     const platformBalance = Number(this.rows("SELECT balance_micros FROM platform_wallet WHERE id = 1")[0]?.balance_micros || 0);
     const pendingMatches = Number(this.rows("SELECT COUNT(*) AS count FROM paid_matches WHERE status = 'reserved'")[0]?.count || 0);
     return { users, banned, admins, platformBalanceCoins: formatCoins(platformBalance), pendingMatches };
+  }
+
+  async adminReports(token) {
+    await this.requireAdmin(token);
+    return this.rows(
+      `SELECT reports.id, reports.reason, reports.details, reports.status, reports.created_at,
+              reporter.username AS reporter_username,
+              target.id AS target_id, target.username AS target_username,
+              target.avatar_updated_at, target.banned AS target_banned
+       FROM moderation_reports AS reports
+       JOIN users AS reporter ON reporter.id = reports.reporter_id
+       JOIN users AS target ON target.id = reports.target_id
+       WHERE reports.status = 'pending'
+       ORDER BY reports.created_at ASC
+       LIMIT 100`,
+    );
+  }
+
+  async resolveReport(token, reportId, action) {
+    const actor = await this.requireAdmin(token);
+    if (typeof reportId !== "string" || !/^[a-f0-9-]{36}$/i.test(reportId) ||
+        (action !== "dismiss" && action !== "ban")) {
+      throw new Error("invalid-report");
+    }
+    const now = new Date().toISOString();
+    this.ctx.storage.transactionSync(() => {
+      const report = this.rows(
+        "SELECT id, target_id, status FROM moderation_reports WHERE id = ?",
+        reportId,
+      )[0];
+      if (!report) throw new Error("report-not-found");
+      if (report.status !== "pending") throw new Error("report-already-reviewed");
+      if (action === "ban") {
+        const target = this.rows("SELECT id, role FROM users WHERE id = ?", report.target_id)[0];
+        if (!target) throw new Error("user-not-found");
+        if (target.role === "admin" || target.id === actor.id) throw new Error("cannot-change-admin");
+        this.ctx.storage.sql.exec("UPDATE users SET banned = 1 WHERE id = ?", target.id);
+        this.ctx.storage.sql.exec("DELETE FROM sessions WHERE user_id = ?", target.id);
+      }
+      this.ctx.storage.sql.exec(
+        "UPDATE moderation_reports SET status = ?, reviewed_at = ?, reviewed_by = ? WHERE id = ?",
+        action === "ban" ? "banned" : "dismissed",
+        now,
+        actor.id,
+        reportId,
+      );
+    });
+    return { ok: true, status: action === "ban" ? "banned" : "dismissed" };
   }
 
   async requireAdmin(token) {

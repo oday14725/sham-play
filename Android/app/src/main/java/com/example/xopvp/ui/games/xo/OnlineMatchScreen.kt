@@ -1,6 +1,8 @@
 package com.example.xopvp.ui.games.xo
 
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,10 +21,12 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,12 +43,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.xopvp.data.remote.ShamApi
+import com.example.xopvp.data.remote.ShamApiException
 import com.example.xopvp.data.session.SessionStore
 import com.example.xopvp.ui.theme.AccentBlue
 import com.example.xopvp.ui.theme.AccentPink
@@ -153,6 +163,10 @@ fun OnlineMatchScreen(
     var myMark by remember { mutableStateOf("") }
     var currentMark by remember { mutableStateOf("") }
     var opponent by remember { mutableStateOf("") }
+    var opponentId by remember { mutableStateOf("") }
+    var showReportDialog by remember { mutableStateOf(false) }
+    var reportBusy by remember { mutableStateOf(false) }
+    var reportMessage by remember { mutableStateOf("") }
     var xPlayer by remember { mutableStateOf("") }
     var oPlayer by remember { mutableStateOf("") }
     var xIsComputer by remember { mutableStateOf(false) }
@@ -170,6 +184,35 @@ fun OnlineMatchScreen(
         val currentSocket = socket ?: return
         extra.put("type", type)
         currentSocket.send(extra.toString())
+    }
+
+    fun submitPlayerReport(reason: String) {
+        val active = session ?: return
+        if (opponent.isBlank() || opponentId.isBlank() || reportBusy) return
+        reportBusy = true
+        scope.launch {
+            try {
+                ShamApi.post(
+                    "/api/reports",
+                    JSONObject()
+                        .put("targetUsername", opponent)
+                        .put("reason", reason),
+                    active.token,
+                )
+                reportMessage = if (english) "Report sent to moderation." else "تم إرسال البلاغ إلى فريق الإشراف."
+                showReportDialog = false
+            } catch (error: Exception) {
+                val code = (error as? ShamApiException)?.code
+                reportMessage = when (code) {
+                    "report-already-submitted" -> if (english) "You already reported this issue." else "سبق أن أبلغت عن هذه المخالفة."
+                    "report-limit-reached" -> if (english) "Daily report limit reached." else "وصلت إلى حد البلاغات اليومي."
+                    "report-target-unavailable" -> if (english) "This player is no longer available." else "هذا اللاعب غير متاح حاليًا."
+                    else -> if (english) "Could not send the report." else "تعذر إرسال البلاغ."
+                }
+            } finally {
+                reportBusy = false
+            }
+        }
     }
 
     BackHandler(onBack = onBack)
@@ -215,6 +258,7 @@ fun OnlineMatchScreen(
                                 roomId = message.optString("roomId")
                                 myMark = message.optString("mark")
                                 opponent = message.optString("opponent")
+                                opponentId = message.optString("opponentId")
                                 prizeCoins = message.optString("prizeCoins", "0")
                                 feeCoins = message.optString("feeCoins", "0")
                                 winnerMark = null
@@ -232,6 +276,10 @@ fun OnlineMatchScreen(
                                 val players = message.optJSONObject("players")
                                 xPlayer = players?.optString("X").orEmpty()
                                 oPlayer = players?.optString("O").orEmpty()
+                                val playerIds = message.optJSONObject("playerIds")
+                                if (playerIds != null) {
+                                    opponentId = if (myMark == "X") playerIds.optString("O") else playerIds.optString("X")
+                                }
                                 val bots = message.optJSONObject("computerControlled")
                                 xIsComputer = bots?.optBoolean("X", false) ?: false
                                 oIsComputer = bots?.optBoolean("O", false) ?: false
@@ -438,6 +486,25 @@ fun OnlineMatchScreen(
             Text("X  $xPlayer", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             Text("O  $oPlayer", color = AccentPink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
+        if (opponent.isNotBlank() && opponentId.isNotBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PlayerAvatar(userId = opponentId)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (english) "Opponent" else "الخصم", color = TextMuted, fontSize = 10.sp)
+                    Text(opponent, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                TextButton(onClick = { showReportDialog = true }) {
+                    Text(if (english) "Report player" else "إبلاغ عن اللاعب", color = AccentPink, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        if (reportMessage.isNotBlank()) {
+            Text(reportMessage, color = AccentCyan, fontSize = 11.sp)
+        }
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(ONLINE_BOARD_SIZE),
@@ -504,6 +571,72 @@ fun OnlineMatchScreen(
             ) {
                 Text(if (english) "Back" else "رجوع")
             }
+        }
+    }
+
+    if (showReportDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!reportBusy) showReportDialog = false },
+            title = { Text(if (english) "Report player" else "الإبلاغ عن لاعب", color = TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (english) "Choose the reason for reporting $opponent."
+                        else "اختر سبب الإبلاغ عن $opponent.",
+                        color = TextMuted,
+                    )
+                    TextButton(
+                        onClick = { submitPlayerReport("inappropriate_name") },
+                        enabled = !reportBusy,
+                    ) {
+                        Text(if (english) "Inappropriate username" else "اسم مستخدم غير لائق", color = AccentPink)
+                    }
+                    TextButton(
+                        onClick = { submitPlayerReport("inappropriate_avatar") },
+                        enabled = !reportBusy,
+                    ) {
+                        Text(if (english) "Inappropriate profile photo" else "صورة شخصية غير لائقة", color = AccentPink)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showReportDialog = false }, enabled = !reportBusy) {
+                    Text(if (english) "Cancel" else "إلغاء", color = TextMuted)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PlayerAvatar(userId: String) {
+    var avatar by remember(userId) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(userId) {
+        avatar = if (userId.isBlank()) {
+            null
+        } else {
+            try {
+                val bytes = ShamApi.getBytes("/api/users/$userId/avatar")
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+    Box(
+        modifier = Modifier.size(42.dp).clip(CircleShape)
+            .background(Brush.linearGradient(listOf(AccentBlue, AccentViolet, AccentPink))),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (avatar != null) {
+            Image(
+                bitmap = avatar!!,
+                contentDescription = "Opponent avatar",
+                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            )
+        } else {
+            Text("?", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
         }
     }
 }

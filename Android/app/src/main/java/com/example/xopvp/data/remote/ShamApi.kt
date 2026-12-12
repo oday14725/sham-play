@@ -1,6 +1,7 @@
 package com.example.xopvp.data.remote
 
 import kotlinx.coroutines.Dispatchers
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
@@ -17,6 +18,41 @@ object ShamApi {
 
     suspend fun post(path: String, body: JSONObject = JSONObject(), token: String? = null): JSONObject =
         request("POST", path, body, token)
+
+    suspend fun getBytes(path: String, token: String? = null): ByteArray =
+        withContext(Dispatchers.IO) {
+            val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                setRequestProperty("Accept", "image/jpeg")
+                if (!token.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $token")
+            }
+            try {
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    val errorText = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    val code = runCatching { JSONObject(errorText).optString("error") }.getOrNull()
+                        .orEmpty().ifBlank { "server-error" }
+                    throw ShamApiException(code, status)
+                }
+                val output = ByteArrayOutputStream()
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(4096)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 64 * 1024) throw IOException("image-too-large")
+                        output.write(buffer, 0, count)
+                    }
+                }
+                output.toByteArray()
+            } finally {
+                connection.disconnect()
+            }
+        }
 
     private suspend fun request(
         method: String,

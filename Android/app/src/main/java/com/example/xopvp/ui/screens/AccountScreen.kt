@@ -1,5 +1,13 @@
 package com.example.xopvp.ui.screens
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -64,7 +74,12 @@ import com.example.xopvp.ui.theme.Panel
 import com.example.xopvp.ui.theme.PanelRaised
 import com.example.xopvp.ui.theme.TextMuted
 import com.example.xopvp.ui.theme.TextPrimary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import kotlin.math.roundToInt
 import org.json.JSONObject
 
 @Composable
@@ -83,12 +98,48 @@ fun AccountScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var success by remember { mutableStateOf(false) }
+    var profileUserId by remember { mutableStateOf("") }
+    var avatarUpdatedAt by remember { mutableStateOf("") }
+    var avatarBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var avatarBusy by remember { mutableStateOf(false) }
+
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val active = session
+        if (uri != null && active != null) {
+            scope.launch {
+                avatarBusy = true
+                try {
+                    val encoded = withContext(Dispatchers.IO) { encodeAvatarImage(context, uri) }
+                    val response = ShamApi.post(
+                        "/api/profile/avatar",
+                        JSONObject().put("imageBase64", encoded),
+                        active.token,
+                    )
+                    avatarUpdatedAt = response.optString("avatarUpdatedAt")
+                    message = if (english) "Profile photo updated." else "تم تحديث الصورة الشخصية."
+                    success = true
+                } catch (error: Exception) {
+                    message = if (error is ShamApiException && error.code == "invalid-avatar") {
+                        if (english) "Choose a valid JPEG image and try again." else "اختر صورة صالحة وحاول مرة أخرى."
+                    } else {
+                        if (english) "Could not upload the profile photo." else "تعذر رفع الصورة الشخصية."
+                    }
+                    success = false
+                } finally {
+                    avatarBusy = false
+                }
+            }
+        }
+    }
 
     LaunchedEffect(session?.token) {
         val active = session
         if (active != null) {
             try {
-                ShamApi.get("/api/me", active.token)
+                val response = ShamApi.get("/api/me", active.token)
+                val profile = response.optJSONObject("user")
+                profileUserId = profile?.optString("id").orEmpty()
+                avatarUpdatedAt = profile?.optString("avatarUpdatedAt").orEmpty().takeUnless { it == "null" }.orEmpty()
             } catch (error: Exception) {
                 if (error is ShamApiException && error.httpStatus == 401) {
                     store.clear()
@@ -97,6 +148,21 @@ fun AccountScreen(
                     message = if (english) "Your session expired. Please sign in again." else "انتهت الجلسة. سجّل الدخول مرة أخرى."
                     success = false
                 }
+            }
+        }
+    }
+
+    LaunchedEffect(profileUserId, avatarUpdatedAt) {
+        if (profileUserId.isBlank() || avatarUpdatedAt.isBlank()) {
+            avatarBitmap = null
+        } else {
+            avatarBitmap = try {
+                val bytes = ShamApi.getBytes(
+                    "/api/users/$profileUserId/avatar?v=${Uri.encode(avatarUpdatedAt)}",
+                )
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            } catch (_: Exception) {
+                null
             }
         }
     }
@@ -124,17 +190,26 @@ fun AccountScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        modifier = Modifier.size(72.dp).clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(AccentBlue, AccentViolet, AccentPink))),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            session!!.username.take(1).uppercase(),
-                            color = Ink,
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.Black,
+                    if (avatarBitmap != null) {
+                        Image(
+                            bitmap = avatarBitmap!!,
+                            contentDescription = if (english) "Profile photo" else "الصورة الشخصية",
+                            modifier = Modifier.size(88.dp).clip(CircleShape),
+                            contentScale = ContentScale.Crop,
                         )
+                    } else {
+                        Box(
+                            modifier = Modifier.size(88.dp).clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(AccentBlue, AccentViolet, AccentPink))),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                session!!.username.take(1).uppercase(),
+                                color = Ink,
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Black,
+                            )
+                        }
                     }
                     Text(
                         if (english) "Welcome back, ${session!!.username}" else "أهلًا بعودتك، ${session!!.username}",
@@ -147,6 +222,58 @@ fun AccountScreen(
                         else "ملفك الشخصي ومحفظتك ومبارياتك مرتبطة بهذا الحساب.",
                         color = TextMuted,
                         fontSize = 13.sp,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { avatarPicker.launch("image/*") },
+                            enabled = !avatarBusy,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                when {
+                                    avatarBusy -> if (english) "Uploading..." else "جارٍ الرفع..."
+                                    avatarUpdatedAt.isNotBlank() -> if (english) "Change photo" else "تغيير الصورة"
+                                    else -> if (english) "Add profile photo" else "إضافة صورة شخصية"
+                                },
+                                color = AccentCyan,
+                            )
+                        }
+                        if (avatarUpdatedAt.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    val active = session
+                                    if (active != null && !avatarBusy) {
+                                        scope.launch {
+                                            avatarBusy = true
+                                            try {
+                                                ShamApi.post("/api/profile/avatar", JSONObject().put("remove", true), active.token)
+                                                avatarUpdatedAt = ""
+                                                avatarBitmap = null
+                                                message = if (english) "Profile photo removed." else "تم حذف الصورة الشخصية."
+                                                success = true
+                                            } catch (_: Exception) {
+                                                message = if (english) "Could not remove the photo." else "تعذر حذف الصورة."
+                                                success = false
+                                            } finally {
+                                                avatarBusy = false
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !avatarBusy,
+                            ) {
+                                Text(if (english) "Remove" else "حذف", color = Gold)
+                            }
+                        }
+                    }
+                    Text(
+                        if (english) "Use a respectful image. Players can report inappropriate photos."
+                        else "استخدم صورة لائقة؛ يستطيع اللاعبون الإبلاغ عن الصور غير المناسبة.",
+                        color = TextMuted,
+                        fontSize = 10.sp,
                     )
                     OutlinedButton(
                         onClick = {
@@ -309,6 +436,72 @@ fun AccountScreen(
         )
         Spacer(Modifier.height(10.dp))
     }
+}
+
+private fun encodeAvatarImage(context: Context, uri: Uri): String {
+    val sourceBytes = context.contentResolver.openInputStream(uri)?.use { input ->
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > 10 * 1024 * 1024) throw IOException("image-too-large")
+            output.write(buffer, 0, count)
+        }
+        output.toByteArray()
+    } ?: throw IOException("image-unavailable")
+
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("invalid-image")
+
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > 1024 || bounds.outHeight / sampleSize > 1024) {
+        sampleSize *= 2
+    }
+    val decoded = BitmapFactory.decodeByteArray(
+        sourceBytes,
+        0,
+        sourceBytes.size,
+        BitmapFactory.Options().apply { inSampleSize = sampleSize },
+    ) ?: throw IOException("invalid-image")
+
+    try {
+        var dimension = 256
+        while (dimension >= 160) {
+            val scale = minOf(
+                dimension.toFloat() / decoded.width,
+                dimension.toFloat() / decoded.height,
+                1f,
+            )
+            val width = maxOf(1, (decoded.width * scale).roundToInt())
+            val height = maxOf(1, (decoded.height * scale).roundToInt())
+            val resized = if (width == decoded.width && height == decoded.height) {
+                decoded
+            } else {
+                Bitmap.createScaledBitmap(decoded, width, height, true)
+            }
+            try {
+                for (quality in listOf(84, 76, 68, 60, 54)) {
+                    val output = ByteArrayOutputStream()
+                    if (!resized.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+                        throw IOException("image-compression-failed")
+                    }
+                    if (output.size() <= 32 * 1024) {
+                        return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                    }
+                }
+            } finally {
+                if (resized !== decoded) resized.recycle()
+            }
+            dimension -= 32
+        }
+    } finally {
+        decoded.recycle()
+    }
+    throw IOException("avatar-too-large")
 }
 
 @Composable
