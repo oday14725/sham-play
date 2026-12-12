@@ -419,6 +419,18 @@ export class AccountStore extends DurableObject {
     return { imageBase64: row.avatar_data, updatedAt: row.avatar_updated_at || "" };
   }
 
+  async getAvatarByUsername(username) {
+    const name = safeText(username, 24);
+    if (!/^[A-Za-z0-9_]{3,24}$/.test(name)) throw new Error("user-not-found");
+    const row = this.rows(
+      "SELECT avatar_data, avatar_updated_at FROM users WHERE username_norm = ?",
+      name.toLowerCase(),
+    )[0];
+    if (!row) throw new Error("user-not-found");
+    if (!row.avatar_data) throw new Error("avatar-not-found");
+    return { imageBase64: row.avatar_data, updatedAt: row.avatar_updated_at || "" };
+  }
+
   async createReport(token, targetUsername, reason, details = "") {
     const reporter = await this.requireUser(token);
     const name = safeText(targetUsername, 24);

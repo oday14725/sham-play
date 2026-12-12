@@ -168,9 +168,34 @@ export default {
 
     try {
       let result;
+      if (request.method === "POST" && url.pathname === "/api/game/leave") {
+        const user = await store.me(bearer(request));
+        const lobbyId = env.GAME_LOBBY.idFromName("sham-play-public-lobby-v1");
+        const lobby = env.GAME_LOBBY.get(lobbyId);
+        const leaveResponse = await lobby.fetch(new Request("https://game-lobby.internal/internal/leave", {
+          method: "POST",
+          headers: { "X-User-Id": user.id },
+        }));
+        const leaveResult = await leaveResponse.json();
+        return applySecurityHeaders(json(leaveResult, leaveResponse.status));
+      }
       const avatarMatch = url.pathname.match(/^\/api\/users\/([a-f0-9-]{36})\/avatar$/i);
       if (request.method === "GET" && avatarMatch) {
         const avatar = await store.getAvatar(avatarMatch[1]);
+        const bytes = Uint8Array.from(atob(avatar.imageBase64), (character) => character.charCodeAt(0));
+        return applySecurityHeaders(new Response(bytes, {
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "image/jpeg",
+            "Cache-Control": "no-store, no-cache, max-age=0, must-revalidate",
+            Pragma: "no-cache",
+            ETag: `"${avatar.updatedAt}"`,
+          },
+        }));
+      }
+      const playerAvatarMatch = url.pathname.match(/^\/api\/players\/([A-Za-z0-9_]{3,24})\/avatar$/);
+      if (request.method === "GET" && playerAvatarMatch) {
+        const avatar = await store.getAvatarByUsername(playerAvatarMatch[1]);
         const bytes = Uint8Array.from(atob(avatar.imageBase64), (character) => character.charCodeAt(0));
         return applySecurityHeaders(new Response(bytes, {
           headers: {
