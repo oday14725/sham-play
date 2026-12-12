@@ -344,9 +344,10 @@ fun OnlineMatchScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            // Leaving the screen or closing the app must not forfeit the match.
+            // Only the explicit "Leave match" action sends the server-side leave command.
             try {
-                socket?.send(JSONObject().put("type", "leave").toString())
-                socket?.close(1000, "screen-closed")
+                socket?.close(1000, "screen-detached")
             } catch (_: Exception) { }
             socket = null
             client.dispatcher.executorService.shutdown()

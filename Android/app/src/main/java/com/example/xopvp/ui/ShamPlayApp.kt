@@ -1,6 +1,18 @@
 package com.example.xopvp.ui
 
 import androidx.activity.compose.BackHandler
+import com.example.xopvp.data.session.SessionStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -70,9 +82,78 @@ private val AppRoute.isMainTab: Boolean
 fun ShamPlayApp() {
     val context = LocalContext.current
     val languagePrefs = context.getSharedPreferences("sham_play_preferences", android.content.Context.MODE_PRIVATE)
+    val sessionStore = androidx.compose.runtime.remember { SessionStore(context.applicationContext) }
+    var activeSessionToken by rememberSaveable { mutableStateOf(sessionStore.load()?.token.orEmpty()) }
     var english by rememberSaveable { mutableStateOf(languagePrefs.getBoolean("english", false)) }
     var route by rememberSaveable { mutableStateOf(AppRoute.HOME) }
     var selectedEntryCoins by rememberSaveable { mutableIntStateOf(2) }
+    val resumeScope = androidx.compose.runtime.rememberCoroutineScope()
+    val resumeClient = androidx.compose.runtime.remember {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
+    // Authenticate once on launch (and after sign-in). The lobby reattaches an
+    // account to its unfinished room; use that response to reopen the right table.
+    androidx.compose.runtime.LaunchedEffect(activeSessionToken) {
+        if (activeSessionToken.isBlank()) return@LaunchedEffect
+        val resolved = CompletableDeferred<Unit>()
+        val listener = object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send(JSONObject().put("type", "auth").put("token", activeSessionToken).toString())
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val event = runCatching { JSONObject(text) }.getOrNull() ?: return
+                when (event.optString("type")) {
+                    "authenticated" -> {
+                        if (!event.optBoolean("resumed", false)) resolved.complete(Unit)
+                    }
+                    "match_found" -> {
+                        if (event.optBoolean("resumed", false)) {
+                            val entry = event.optInt("entryCoins", 0).coerceAtLeast(0)
+                            resumeScope.launch(Dispatchers.Main.immediate) {
+                                if (entry > 0) {
+                                    selectedEntryCoins = entry
+                                    route = AppRoute.XO_PAID_MATCH
+                                } else {
+                                    route = AppRoute.XO_ONLINE
+                                }
+                            }
+                            resolved.complete(Unit)
+                        }
+                    }
+                    "error" -> resolved.complete(Unit)
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                resolved.complete(Unit)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                resolved.complete(Unit)
+            }
+        }
+        val probe = resumeClient.newWebSocket(
+            Request.Builder().url("wss://sham-play-api.odayveo1.workers.dev/api/game/ws").build(),
+            listener,
+        )
+        try {
+            withTimeoutOrNull(12_000) { resolved.await() }
+        } finally {
+            probe.close(1000, "resume-check-complete")
+        }
+    }
+
+    androidx.compose.runtime.DisposableEffect(resumeClient) {
+        onDispose {
+            resumeClient.dispatcher.executorService.shutdown()
+            resumeClient.connectionPool.evictAll()
+        }
+    }
 
     fun backFromGame() {
         route = when (route) {
@@ -122,7 +203,7 @@ fun ShamPlayApp() {
                     )
                     AppRoute.GAMES -> GamesScreen(english = english, onOpenXo = { route = AppRoute.XO_HUB })
                     AppRoute.WALLET -> WalletScreen(english = english, onOpenAccount = { route = AppRoute.PROFILE })
-                    AppRoute.PROFILE -> AccountScreen(english = english)
+                    AppRoute.PROFILE -> AccountScreen(english = english, onSessionChanged = { activeSessionToken = it?.token.orEmpty() })
                     AppRoute.XO_HUB -> GameHubScreen(
                         english = english,
                         onPlayLocal = { route = AppRoute.XO_LOCAL },

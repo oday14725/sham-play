@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 @Composable
-fun AccountScreen(english: Boolean = false) {
+fun AccountScreen(english: Boolean = false, onSessionChanged: (UserSession?) -> Unit = {}) {
     val context = LocalContext.current.applicationContext
     val store = remember { SessionStore(context) }
     val scope = rememberCoroutineScope()
@@ -66,6 +66,7 @@ fun AccountScreen(english: Boolean = false) {
                 if (error is ShamApiException && error.httpStatus == 401) {
                     store.clear()
                     session = null
+                    onSessionChanged(null)
                     message = if (english) "Session expired. Please sign in again." else "انتهت الجلسة. سجّل الدخول مرة أخرى."
                     success = false
                 }
@@ -97,6 +98,7 @@ fun AccountScreen(english: Boolean = false) {
                         onClick = {
                             val old = session
                             session = null
+                            onSessionChanged(null)
                             store.clear()
                             message = if (english) "Signed out from ${old?.username ?: "account"}." else "تم تسجيل الخروج من ${old?.username ?: "الحساب"}."
                             success = true
@@ -139,8 +141,16 @@ fun AccountScreen(english: Boolean = false) {
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
+                    if (isRegister && password.isNotEmpty() && password.length < 9) {
+                        Text(
+                            if (english) "Password must be at least 9 characters (letters or numbers)."
+                            else "كلمة المرور يجب أن تكون 9 أحرف أو أرقام على الأقل.",
+                            color = Gold,
+                            fontSize = 12.sp,
+                        )
+                    }
                     Button(
-                        enabled = !busy && username.isNotBlank() && password.isNotBlank(),
+                        enabled = !busy && username.isNotBlank() && password.isNotBlank() && (!isRegister || password.length >= 9),
                         onClick = {
                             busy = true
                             message = ""
@@ -158,6 +168,7 @@ fun AccountScreen(english: Boolean = false) {
                                     val saved = UserSession(token, signedName)
                                     store.save(saved)
                                     session = saved
+                                    onSessionChanged(saved)
                                     password = ""
                                     message = if (english) { if (isRegister) "Account created and signed in." else "Signed in successfully." } else { if (isRegister) "تم إنشاء الحساب وتسجيل الدخول." else "تم تسجيل الدخول بنجاح." }
                                     success = true
@@ -214,7 +225,7 @@ private fun accountError(error: Exception, english: Boolean): String = if (engli
         "invalid-credentials" -> "Incorrect username or password."
         "username-taken" -> "That username is already taken."
         "invalid-username" -> "Use 3–24 English letters, numbers or underscores."
-        "invalid-password" -> "Password must be 10–128 characters."
+        "invalid-password" -> "Password must be 9–128 characters."
         "too-many-attempts" -> "Too many attempts. Please try again later."
         else -> "Could not complete the request: ${error.code}"
     }
@@ -224,7 +235,7 @@ private fun accountError(error: Exception, english: Boolean): String = if (engli
         "invalid-credentials" -> "اسم المستخدم أو كلمة المرور غير صحيحين."
         "username-taken" -> "اسم المستخدم مستخدم بالفعل."
         "invalid-username" -> "استخدم 3 إلى 24 حرفًا إنجليزيًا أو رقمًا أو _."
-        "invalid-password" -> "كلمة المرور يجب أن تكون بين 10 و128 حرفًا."
+        "invalid-password" -> "كلمة المرور يجب أن تكون بين 9 و128 حرفًا."
         "too-many-attempts" -> "محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى."
         "server-error" -> "تعذّر الاتصال بالخادم. حاول لاحقًا."
         else -> "تعذّر إكمال الطلب: ${error.code}"
