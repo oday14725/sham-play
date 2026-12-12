@@ -185,6 +185,19 @@ fun ChessLocalScreen(english: Boolean, onBack: () -> Unit) {
             onSquareTap = ::tapSquare,
         )
 
+        Text(
+            when {
+                selectedSquare >= 0 && highlightedMoves.isEmpty() ->
+                    if (english) "This piece has no legal move. A friendly pawn or piece may be blocking its path."
+                    else "لا تملك هذه القطعة نقلة قانونية الآن؛ قد يكون أحد بيادقك أو قطعك يحجب طريقها."
+                else ->
+                    if (english) "Tap a piece, then tap one of its highlighted squares to move."
+                    else "حرّك القطعة بلمستين: اخترها أولاً ثم اختر أحد المربعات المظللة."
+            },
+            color = if (selectedSquare >= 0 && highlightedMoves.isEmpty()) Gold else TextMuted,
+            fontSize = 10.sp,
+        )
+
         if (claimedDrawReason != null) {
             Text(
                 if (english) "Draw claimed: ${claimedDrawReason}" else "تمت المطالبة بالتعادل: ${claimedDrawReason}",
