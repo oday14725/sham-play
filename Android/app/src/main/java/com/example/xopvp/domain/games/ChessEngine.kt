@@ -45,7 +45,7 @@ object ChessEngine {
     const val START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
     private val promotionPieces = listOf('q', 'r', 'b', 'n')
-    private val knightSteps = listOf(-17, -15, -10, -6, 6, 10, 15, 17)
+    private val knightSteps = listOf(-33, -31, -18, -14, 14, 18, 31, 33)
     private val kingSteps = listOf(-17, -16, -15, -1, 1, 15, 16, 17)
     private val rookDirections = listOf(-16, -1, 1, 16)
     private val bishopDirections = listOf(-17, -15, 15, 17)
