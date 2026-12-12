@@ -1,13 +1,18 @@
 package com.example.xopvp.domain.games
 
 /**
- * Rules-complete, UI-independent chess position and move generator.
- * Board indices are rank-major from Black's back rank: 0 = a8 and 63 = h1.
- * White pieces use uppercase characters and Black pieces lowercase ones.
+ * Fresh 8x8 chess rules core.
+ *
+ * Square indexing is fixed and deliberately simple:
+ * a8 = 0, h8 = 7, a1 = 56, h1 = 63.
+ * Rows increase toward White; files increase from a to h.
+ * White pieces are uppercase, Black pieces are lowercase.
+ *
+ * All movement is generated in row/file coordinates. There is no mailbox,
+ * bitboard, display-coordinate, or UI-coordinate conversion in this class.
  */
 data class ChessMove(val from: Int, val to: Int, val promotion: Char? = null)
 
-/** Pure result of tapping a square on a chess board. */
 sealed class ChessTapResult {
     data class Select(val square: Int) : ChessTapResult()
     object ClearSelection : ChessTapResult()
@@ -45,10 +50,16 @@ object ChessEngine {
     const val START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
     private val promotionPieces = listOf('q', 'r', 'b', 'n')
-    private val knightSteps = listOf(-33, -31, -18, -14, 14, 18, 31, 33)
-    private val kingSteps = listOf(-17, -16, -15, -1, 1, 15, 16, 17)
-    private val rookDirections = listOf(-16, -1, 1, 16)
-    private val bishopDirections = listOf(-17, -15, 15, 17)
+    private val knightSteps = listOf(
+        -2 to -1, -2 to 1, -1 to -2, -1 to 2,
+        1 to -2, 1 to 2, 2 to -1, 2 to 1
+    )
+    private val kingSteps = listOf(
+        -1 to -1, -1 to 0, -1 to 1, 0 to -1,
+        0 to 1, 1 to -1, 1 to 0, 1 to 1
+    )
+    private val rookRays = listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)
+    private val bishopRays = listOf(-1 to -1, -1 to 1, 1 to -1, 1 to 1)
     private val pieceValues = mapOf('p' to 100, 'n' to 320, 'b' to 330, 'r' to 500, 'q' to 900, 'k' to 20_000)
 
     fun initialPosition(): ChessPosition = fromFen(START_FEN)
@@ -57,67 +68,86 @@ object ChessEngine {
         val fields = fen.trim().split(Regex("\\s+"))
         require(fields.size in 4..6) { "Invalid FEN field count." }
         val ranks = fields[0].split("/")
-        require(ranks.size == 8) { "A chess FEN must contain eight ranks." }
+        require(ranks.size == 8) { "A FEN position must contain eight ranks." }
 
         val board = MutableList(64) { '.' }
-        ranks.forEachIndexed { row, rank ->
+        ranks.forEachIndexed { row, encoded ->
             var file = 0
-            rank.forEach { token ->
+            encoded.forEach { token ->
                 if (token in '1'..'8') {
-                    file += token.digitToInt()
+                    file += token - '0'
                 } else {
-                    require(token in "prnbqkPRNBQK" && file < 8) { "Invalid FEN piece placement." }
+                    require(token in "pnbrqkPNBRQK" && file < 8) { "Invalid FEN piece." }
                     board[row * 8 + file] = token
                     file++
                 }
+                require(file <= 8) { "FEN rank is wider than eight squares." }
             }
-            require(file == 8) { "Each FEN rank must contain eight squares." }
+            require(file == 8) { "Every FEN rank must contain eight squares." }
         }
 
-        val turn = fields[1]
-        require(turn == "w" || turn == "b") { "Invalid FEN active color." }
-        val rights = fields[2]
-        require(rights == "-" || (rights.all { it in "KQkq" } && rights.toSet().size == rights.length)) {
-            "Invalid FEN castling rights."
-        }
-        val enPassant = if (fields[3] == "-") null else parseSquare(fields[3])
-        val halfmove = fields.getOrNull(4)?.toIntOrNull() ?: 0
-        val fullmove = fields.getOrNull(5)?.toIntOrNull() ?: 1
-        require(halfmove >= 0 && fullmove >= 1) { "Invalid FEN move counters." }
         require(board.count { it == 'K' } == 1 && board.count { it == 'k' } == 1) {
-            "A chess position must contain exactly one king of each color."
+            "A position must contain exactly one king of each color."
         }
 
-        val provisional = ChessPosition(
-            board = board,
-            whiteToMove = turn == "w",
-            castlingRights = if (rights == "-") "" else rights,
-            enPassantSquare = enPassant,
+        val whiteToMove = when (fields[1]) {
+            "w" -> true
+            "b" -> false
+            else -> throw IllegalArgumentException("Invalid FEN active color.")
+        }
+        val rightsField = fields[2]
+        require(rightsField == "-" ||
+            (rightsField.all { it in "KQkq" } && rightsField.toSet().size == rightsField.length)
+        ) { "Invalid FEN castling rights." }
+        val rights = if (rightsField == "-") "" else "KQkq".filter { it in rightsField }
+
+        val ep = if (fields[3] == "-") null else parseSquare(fields[3]).also { square ->
+            val requiredRank = if (whiteToMove) '6' else '3'
+            require(fields[3][1] == requiredRank) { "Invalid FEN en-passant rank." }
+            val capturedPawnSquare = square + if (whiteToMove) 8 else -8
+            val expectedPawn = if (whiteToMove) 'p' else 'P'
+            require(capturedPawnSquare in 0..63 && board[capturedPawnSquare] == expectedPawn) {
+                "FEN en-passant square has no pawn to capture."
+            }
+        }
+
+        val halfmove = fields.getOrNull(4)?.toIntOrNull() ?: if (fields.size >= 5) {
+            throw IllegalArgumentException("Invalid FEN halfmove clock.")
+        } else 0
+        val fullmove = fields.getOrNull(5)?.toIntOrNull() ?: if (fields.size >= 6) {
+            throw IllegalArgumentException("Invalid FEN fullmove number.")
+        } else 1
+        require(halfmove >= 0 && fullmove >= 1) { "Invalid FEN move counters." }
+
+        val position = ChessPosition(
+            board = board.toList(),
+            whiteToMove = whiteToMove,
+            castlingRights = rights,
+            enPassantSquare = ep,
             halfmoveClock = halfmove,
             fullmoveNumber = fullmove,
             repetitionHistory = emptyList(),
         )
-        return provisional.copy(repetitionHistory = listOf(positionKey(provisional)))
+        return position.copy(repetitionHistory = listOf(positionKey(position)))
     }
 
     fun toFen(position: ChessPosition): String {
+        require(position.board.size == 64)
         val placement = (0 until 8).joinToString("/") { row ->
-            val rank = StringBuilder()
+            val out = StringBuilder()
             var empty = 0
             for (file in 0 until 8) {
                 val piece = position.board[row * 8 + file]
                 if (piece == '.') {
                     empty++
                 } else {
-                    if (empty > 0) {
-                        rank.append(empty)
-                        empty = 0
-                    }
-                    rank.append(piece)
+                    if (empty > 0) out.append(empty)
+                    empty = 0
+                    out.append(piece)
                 }
             }
-            if (empty > 0) rank.append(empty)
-            rank.toString()
+            if (empty > 0) out.append(empty)
+            out.toString()
         }
         return listOf(
             placement,
@@ -129,29 +159,29 @@ object ChessEngine {
         ).joinToString(" ")
     }
 
-    fun legalMoves(position: ChessPosition): List<ChessMove> =
-        pseudoLegalMoves(position).filter { move ->
-            val next = applyUnchecked(position, move)
-            !isInCheck(next.board, position.whiteToMove)
+    /** Generates every move that leaves the moving side's king safe. */
+    fun legalMoves(position: ChessPosition): List<ChessMove> {
+        require(position.board.size == 64)
+        return pseudoLegalMoves(position).filter { move ->
+            val after = applyUnchecked(position, move)
+            val king = kingSquare(after.board, position.whiteToMove)
+            !isSquareAttacked(after.board, king, !position.whiteToMove)
         }
+    }
 
-    fun legalMovesFrom(position: ChessPosition, square: Int): List<ChessMove> =
-        legalMoves(position).filter { it.from == square }
+    fun legalMovesFrom(position: ChessPosition, square: Int): List<ChessMove> {
+        require(square in 0..63)
+        return legalMoves(position).filter { it.from == square }
+    }
 
-    /**
-     * Resolves one board tap consistently for local practice and online play.
-     * A valid destination is handled before piece reselection, so captures and
-     * promotion squares cannot be mistaken for a new selection. Invalid taps
-     * deliberately preserve the current selection.
-     */
     fun resolveSquareTap(
         position: ChessPosition,
         selectedSquare: Int?,
         tappedSquare: Int,
         availableMoves: List<ChessMove> = legalMoves(position),
     ): ChessTapResult {
-        require(tappedSquare in 0..63) { "Invalid tapped square." }
-        require(selectedSquare == null || selectedSquare in 0..63) { "Invalid selected square." }
+        require(tappedSquare in 0..63)
+        require(selectedSquare == null || selectedSquare in 0..63)
 
         if (selectedSquare == tappedSquare) return ChessTapResult.ClearSelection
 
@@ -168,17 +198,22 @@ object ChessEngine {
         return ChessTapResult.Ignore
     }
 
+    /** Rejects any move not present in the freshly generated legal move list. */
     fun apply(position: ChessPosition, move: ChessMove): ChessPosition {
+        require(move.from in 0..63 && move.to in 0..63) { "Invalid chess square." }
+        val requestedPromotion = move.promotion?.lowercaseChar()
+        require(requestedPromotion == null || requestedPromotion in promotionPieces) {
+            "Invalid promotion piece."
+        }
         val accepted = legalMoves(position).firstOrNull {
-            it.from == move.from && it.to == move.to &&
-                it.promotion == move.promotion?.lowercaseChar()
+            it.from == move.from && it.to == move.to && it.promotion == requestedPromotion
         } ?: throw IllegalArgumentException("Illegal chess move.")
         val next = applyUnchecked(position, accepted)
         return next.copy(repetitionHistory = position.repetitionHistory + positionKey(next))
     }
 
     fun applyUci(position: ChessPosition, uci: String): ChessPosition {
-        require(uci.length in 4..5) { "Invalid UCI move." }
+        require(uci.length == 4 || uci.length == 5) { "Invalid UCI move." }
         val from = parseSquare(uci.substring(0, 2))
         val to = parseSquare(uci.substring(2, 4))
         val promotion = uci.getOrNull(4)?.lowercaseChar()
@@ -192,271 +227,289 @@ object ChessEngine {
         require(square.length == 2 && square[0] in 'a'..'h' && square[1] in '1'..'8') {
             "Invalid chess square."
         }
-        return (8 - square[1].digitToInt()) * 8 + (square[0] - 'a')
+        return (8 - (square[1] - '0')) * 8 + (square[0] - 'a')
     }
 
     fun squareName(index: Int): String {
         require(index in 0..63)
-        return "${'a' + index % 8}${8 - index / 8}"
+        return ('a' + index % 8).toString() + (8 - index / 8).toString()
     }
 
-    fun isInCheck(position: ChessPosition): Boolean =
-        isInCheck(position.board, position.whiteToMove)
+    fun isInCheck(position: ChessPosition): Boolean {
+        val king = kingSquare(position.board, position.whiteToMove)
+        return isSquareAttacked(position.board, king, !position.whiteToMove)
+    }
 
     fun status(position: ChessPosition): ChessGameStatus {
-        val inCheck = isInCheck(position)
+        val check = isInCheck(position)
         val moves = legalMoves(position)
         if (moves.isEmpty()) {
-            return if (inCheck) {
-                ChessGameStatus(true, true, winnerIsWhite = !position.whiteToMove, reason = ChessEndReason.CHECKMATE)
+            return if (check) {
+                ChessGameStatus(
+                    finished = true,
+                    inCheck = true,
+                    winnerIsWhite = !position.whiteToMove,
+                    reason = ChessEndReason.CHECKMATE,
+                )
             } else {
                 ChessGameStatus(true, false, reason = ChessEndReason.STALEMATE)
             }
         }
         if (isInsufficientMaterial(position.board)) {
-            return ChessGameStatus(true, inCheck, reason = ChessEndReason.INSUFFICIENT_MATERIAL)
+            return ChessGameStatus(true, check, reason = ChessEndReason.INSUFFICIENT_MATERIAL)
         }
         val repetitions = position.repetitionHistory.count { it == positionKey(position) }
         if (position.halfmoveClock >= 150) {
-            return ChessGameStatus(true, inCheck, reason = ChessEndReason.SEVENTY_FIVE_MOVE_RULE)
+            return ChessGameStatus(true, check, reason = ChessEndReason.SEVENTY_FIVE_MOVE_RULE)
         }
         if (repetitions >= 5) {
-            return ChessGameStatus(true, inCheck, reason = ChessEndReason.FIVEFOLD_REPETITION)
+            return ChessGameStatus(true, check, reason = ChessEndReason.FIVEFOLD_REPETITION)
         }
         val claimable = when {
             position.halfmoveClock >= 100 -> ChessEndReason.FIFTY_MOVE_RULE
             repetitions >= 3 -> ChessEndReason.THREEFOLD_REPETITION
             else -> null
         }
-        return ChessGameStatus(false, inCheck, claimableDrawReason = claimable)
+        return ChessGameStatus(false, check, claimableDrawReason = claimable)
     }
 
-    /**
-     * A modest practice opponent. In addition to captures and checks, it values
-     * development and pawn progress. Randomizing equally scored moves prevents
-     * the previous maxByOrNull tie behaviour from repeatedly bouncing the same
-     * knight between its two earliest generated squares.
-     */
+    /** Simple practice opponent. Every candidate is a legal move from this core. */
     fun chooseComputerMove(position: ChessPosition): ChessMove? {
         val moves = legalMoves(position)
         if (moves.isEmpty()) return null
-
-        fun positionalBonus(move: ChessMove): Int {
-            val piece = position.board[move.from].lowercaseChar()
-            val fromRow = move.from / 8
-            val toRow = move.to / 8
-            val toFile = move.to % 8
-            val homeRow = if (position.whiteToMove) 7 else 0
-            val centerDistance = kotlin.math.abs(toRow * 2 - 7) +
-                kotlin.math.abs(toFile * 2 - 7)
-            val centerBonus = (14 - centerDistance) / 2
-
-            return when (piece) {
-                'p' -> {
-                    val advance = if (position.whiteToMove) fromRow - toRow else toRow - fromRow
-                    advance * 4 + if (toFile in 2..5) 3 else 0
-                }
-                'n', 'b' -> when {
-                    fromRow == homeRow && toRow != homeRow -> 18 + centerBonus
-                    fromRow != homeRow && toRow == homeRow -> -22 + centerBonus
-                    else -> centerBonus
-                }
-                'q' -> if (position.fullmoveNumber < 8 && fromRow == homeRow) -8 else centerBonus
-                'r' -> if (position.fullmoveNumber < 8 && fromRow == homeRow) -8 else centerBonus
-                'k' -> if (kotlin.math.abs(move.to % 8 - move.from % 8) == 2) 28 else {
-                    if (position.fullmoveNumber < 8) -12 else centerBonus
-                }
-                else -> 0
-            }
-        }
+        val movingWhite = position.whiteToMove
 
         fun score(move: ChessMove): Int {
+            val movingPiece = position.board[move.from]
+            val targetPiece = position.board[move.to]
+            val enPassantCapture = movingPiece.lowercaseChar() == 'p' &&
+                position.enPassantSquare == move.to && targetPiece == '.'
+            val capturedPiece = if (enPassantCapture) 'p' else targetPiece
             val next = applyUnchecked(position, move)
-            val captured = position.board[move.to].takeIf { it != '.' }
-                ?: if (position.board[move.from].lowercaseChar() == 'p' &&
-                    position.enPassantSquare == move.to
-                ) 'p' else '.'
-            val outcome = statusWithoutHistory(next)
-            return (pieceValues[captured.lowercaseChar()] ?: 0) +
-                (if (move.promotion != null) (pieceValues[move.promotion] ?: 0) else 0) +
-                (if (isInCheck(next.board, next.whiteToMove)) 35 else 0) +
-                (if (outcome.reason == ChessEndReason.CHECKMATE) 100_000 else 0) +
-                positionalBonus(move)
+            var result = pieceValues[capturedPiece.lowercaseChar()] ?: 0
+            if (move.promotion != null) result += (pieceValues[move.promotion] ?: 0) + 700
+            if (isInCheck(next)) result += 45
+            if (legalMoves(next).isEmpty() && isInCheck(next)) result += 100_000
+
+            val row = move.to / 8
+            val file = move.to % 8
+            val centerDistance = kotlin.math.abs(row * 2 - 7) + kotlin.math.abs(file * 2 - 7)
+            result += (14 - centerDistance) * 2
+            if (movingPiece.lowercaseChar() == 'p') {
+                result += if (movingWhite) (move.from / 8 - row) * 5 else (row - move.from / 8) * 5
+            }
+            if (movingPiece.lowercaseChar() in listOf('n', 'b') &&
+                (if (movingWhite) move.from / 8 == 7 else move.from / 8 == 0) &&
+                (if (movingWhite) row != 7 else row != 0)
+            ) result += 14
+
+            val attacked = isSquareAttacked(next.board, move.to, !movingWhite)
+            if (attacked && movingPiece.lowercaseChar() != 'k' && capturedPiece == '.') {
+                result -= (pieceValues[movingPiece.lowercaseChar()] ?: 0) / 3
+            }
+            return result
         }
 
-        val bestScore = moves.maxOf(::score)
-        return moves.filter { score(it) == bestScore }.random()
+        val best = moves.maxOf(::score)
+        return moves.filter { score(it) == best }.random()
     }
-
-    private fun statusWithoutHistory(position: ChessPosition): ChessGameStatus {
-        val check = isInCheck(position)
-        val moves = legalMoves(position)
-        if (moves.isEmpty()) {
-            return if (check) ChessGameStatus(true, true, !position.whiteToMove, ChessEndReason.CHECKMATE)
-            else ChessGameStatus(true, false, reason = ChessEndReason.STALEMATE)
-        }
-        if (isInsufficientMaterial(position.board)) return ChessGameStatus(true, check, reason = ChessEndReason.INSUFFICIENT_MATERIAL)
-        if (position.halfmoveClock >= 150) return ChessGameStatus(true, check, reason = ChessEndReason.SEVENTY_FIVE_MOVE_RULE)
-        return ChessGameStatus(false, check)
-    }
-
-    private fun toMailbox(square: Int): Int = (square / 8) * 16 + square % 8
-    private fun fromMailbox(square: Int): Int = (square / 16) * 8 + square % 16
-    private fun onMailbox(square: Int): Boolean = (square and 0x88) == 0
 
     private fun pseudoLegalMoves(position: ChessPosition): List<ChessMove> {
         val board = position.board
-        val result = ArrayList<ChessMove>(64)
-        val movingWhite = position.whiteToMove
-        fun add(from88: Int, to88: Int) {
-            if (!onMailbox(to88)) return
-            val from = fromMailbox(from88)
-            val to = fromMailbox(to88)
+        val white = position.whiteToMove
+        val moves = ArrayList<ChessMove>(64)
+
+        fun add(from: Int, to: Int) {
+            if (to !in 0..63) return
+            val piece = board[from]
             val target = board[to]
-            if (target != '.' && target.isUpperCase() == movingWhite) return
+            if (target != '.' && target.isUpperCase() == white) return
             if (target.lowercaseChar() == 'k') return
-            if (board[from].lowercaseChar() == 'p' && (to / 8 == 0 || to / 8 == 7))
-                promotionPieces.forEach { result += ChessMove(from, to, it) }
-            else result += ChessMove(from, to)
+            if (piece.lowercaseChar() == 'p' && (to / 8 == 0 || to / 8 == 7)) {
+                promotionPieces.forEach { moves += ChessMove(from, to, it) }
+            } else {
+                moves += ChessMove(from, to)
+            }
         }
+
         for (from in 0 until 64) {
             val piece = board[from]
-            if (piece == '.' || piece.isUpperCase() != movingWhite) continue
-            val from88 = toMailbox(from)
+            if (piece == '.' || piece.isUpperCase() != white) continue
+            val row = from / 8
+            val file = from % 8
             when (piece.lowercaseChar()) {
                 'p' -> {
-                    val step = if (movingWhite) -16 else 16
-                    val one = from88 + step
-                    if (onMailbox(one) && board[fromMailbox(one)] == '.') {
-                        add(from88, one)
-                        val startRank = if (movingWhite) 6 else 1
-                        val two = from88 + step * 2
-                        if (from / 8 == startRank && onMailbox(two) && board[fromMailbox(two)] == '.') add(from88, two)
-                    }
-                    for (fileStep in intArrayOf(-1, 1)) {
-                        val target88 = from88 + step + fileStep
-                        if (!onMailbox(target88)) continue
-                        val target = fromMailbox(target88)
-                        val occupant = board[target]
-                        if (occupant != '.' && occupant.isUpperCase() != movingWhite && occupant.lowercaseChar() != 'k')
-                            add(from88, target88)
-                        else if (position.enPassantSquare == target) add(from88, target88)
-                    }
-                }
-                'n' -> knightSteps.forEach { add(from88, from88 + it) }
-                'k' -> {
-                    kingSteps.forEach { add(from88, from88 + it) }
-                    addCastlingMoves(position, from, result)
-                }
-                'b', 'r', 'q' -> {
-                    val directions = when (piece.lowercaseChar()) {
-                        'b' -> bishopDirections
-                        'r' -> rookDirections
-                        else -> bishopDirections + rookDirections
-                    }
-                    for (direction in directions) {
-                        var target88 = from88 + direction
-                        while (onMailbox(target88)) {
-                            val target = board[fromMailbox(target88)]
-                            if (target == '.') result += ChessMove(from, fromMailbox(target88))
-                            else {
-                                if (target.isUpperCase() != movingWhite && target.lowercaseChar() != 'k')
-                                    result += ChessMove(from, fromMailbox(target88))
-                                break
+                    val step = if (white) -1 else 1
+                    val oneRow = row + step
+                    if (inside(oneRow, file)) {
+                        val one = square(oneRow, file)
+                        if (board[one] == '.') {
+                            add(from, one)
+                            val startRow = if (white) 6 else 1
+                            val twoRow = row + step * 2
+                            if (row == startRow && board[square(twoRow, file)] == '.') {
+                                add(from, square(twoRow, file))
                             }
-                            target88 += direction
+                        }
+                        for (df in listOf(-1, 1)) {
+                            val targetFile = file + df
+                            if (!inside(oneRow, targetFile)) continue
+                            val to = square(oneRow, targetFile)
+                            val occupant = board[to]
+                            if (occupant != '.' && occupant.isUpperCase() != white &&
+                                occupant.lowercaseChar() != 'k'
+                            ) {
+                                add(from, to)
+                            } else if (position.enPassantSquare == to) {
+                                val capturedSquare = to + if (white) 8 else -8
+                                val expectedPawn = if (white) 'p' else 'P'
+                                if (capturedSquare in 0..63 && board[capturedSquare] == expectedPawn) {
+                                    add(from, to)
+                                }
+                            }
                         }
                     }
                 }
+                'n' -> knightSteps.forEach { (dr, df) ->
+                    val r = row + dr
+                    val f = file + df
+                    if (inside(r, f)) add(from, square(r, f))
+                }
+                'b' -> addSlidingMoves(board, from, row, file, bishopRays, white, moves)
+                'r' -> addSlidingMoves(board, from, row, file, rookRays, white, moves)
+                'q' -> addSlidingMoves(board, from, row, file, bishopRays + rookRays, white, moves)
+                'k' -> {
+                    kingSteps.forEach { (dr, df) ->
+                        val r = row + dr
+                        val f = file + df
+                        if (inside(r, f)) add(from, square(r, f))
+                    }
+                    addCastlingMoves(position, from, moves)
+                }
             }
         }
-        return result
+        return moves
+    }
+
+    private fun addSlidingMoves(
+        board: List<Char>,
+        from: Int,
+        row: Int,
+        file: Int,
+        directions: List<Pair<Int, Int>>,
+        white: Boolean,
+        moves: MutableList<ChessMove>,
+    ) {
+        for ((dr, df) in directions) {
+            var r = row + dr
+            var f = file + df
+            while (inside(r, f)) {
+                val to = square(r, f)
+                val target = board[to]
+                if (target == '.') {
+                    moves += ChessMove(from, to)
+                } else {
+                    if (target.isUpperCase() != white && target.lowercaseChar() != 'k') {
+                        moves += ChessMove(from, to)
+                    }
+                    break
+                }
+                r += dr
+                f += df
+            }
+        }
     }
 
     private fun addCastlingMoves(position: ChessPosition, from: Int, moves: MutableList<ChessMove>) {
         val white = position.whiteToMove
-        val home = if (white) 60 else 4
-        if (from != home || isInCheck(position.board, white)) return
+        val homeRow = if (white) 7 else 0
+        val homeKing = square(homeRow, 4)
+        if (from != homeKing) return
         val board = position.board
-        val enemyIsWhite = !white
+        val enemy = !white
+        if (isSquareAttacked(board, homeKing, enemy)) return
 
-        if (position.castlingRights.contains(if (white) 'K' else 'k') &&
-            board[home + 1] == '.' && board[home + 2] == '.' &&
-            board[home + 3] == (if (white) 'R' else 'r') &&
-            !isSquareAttacked(board, home + 1, enemyIsWhite) &&
-            !isSquareAttacked(board, home + 2, enemyIsWhite)
-        ) moves += ChessMove(home, home + 2)
+        val kingSideRight = if (white) 'K' else 'k'
+        val queenSideRight = if (white) 'Q' else 'q'
+        val rook = if (white) 'R' else 'r'
 
-        if (position.castlingRights.contains(if (white) 'Q' else 'q') &&
-            board[home - 1] == '.' && board[home - 2] == '.' && board[home - 3] == '.' &&
-            board[home - 4] == (if (white) 'R' else 'r') &&
-            !isSquareAttacked(board, home - 1, enemyIsWhite) &&
-            !isSquareAttacked(board, home - 2, enemyIsWhite)
-        ) moves += ChessMove(home, home - 2)
-    }
+        if (kingSideRight in position.castlingRights &&
+            board[square(homeRow, 7)] == rook &&
+            board[square(homeRow, 5)] == '.' &&
+            board[square(homeRow, 6)] == '.' &&
+            !isSquareAttacked(board, square(homeRow, 5), enemy) &&
+            !isSquareAttacked(board, square(homeRow, 6), enemy)
+        ) {
+            moves += ChessMove(homeKing, square(homeRow, 6))
+        }
 
-    private fun directionToDelta(direction: Int): Pair<Int, Int> = when (direction) {
-        -8 -> -1 to 0
-        8 -> 1 to 0
-        -1 -> 0 to -1
-        1 -> 0 to 1
-        -9 -> -1 to -1
-        -7 -> -1 to 1
-        7 -> 1 to -1
-        9 -> 1 to 1
-        else -> error("Unsupported chess direction.")
+        if (queenSideRight in position.castlingRights &&
+            board[square(homeRow, 0)] == rook &&
+            board[square(homeRow, 1)] == '.' &&
+            board[square(homeRow, 2)] == '.' &&
+            board[square(homeRow, 3)] == '.' &&
+            !isSquareAttacked(board, square(homeRow, 3), enemy) &&
+            !isSquareAttacked(board, square(homeRow, 2), enemy)
+        ) {
+            moves += ChessMove(homeKing, square(homeRow, 2))
+        }
     }
 
     private fun applyUnchecked(position: ChessPosition, move: ChessMove): ChessPosition {
         val board = position.board.toMutableList()
-        val piece = board[move.from]
-        val captured = board[move.to]
+        val moving = board[move.from]
+        val destinationPiece = board[move.to]
         val white = position.whiteToMove
-        val pieceType = piece.lowercaseChar()
-        var rights = position.castlingRights
+        val kind = moving.lowercaseChar()
+        val isEnPassant = kind == 'p' &&
+            position.enPassantSquare == move.to &&
+            destinationPiece == '.' &&
+            move.from % 8 != move.to % 8
 
         board[move.from] = '.'
-        if (pieceType == 'p' && position.enPassantSquare == move.to &&
-            captured == '.' && move.from % 8 != move.to % 8
-        ) board[move.to + (if (white) 8 else -8)] = '.'
+        if (isEnPassant) {
+            board[move.to + if (white) 8 else -8] = '.'
+        }
 
-        if (pieceType == 'k' && kotlin.math.abs(move.to % 8 - move.from % 8) == 2) {
-            val rowStart = (move.from / 8) * 8
+        if (kind == 'k' && kotlin.math.abs(move.to % 8 - move.from % 8) == 2) {
+            val row = move.from / 8
             if (move.to % 8 == 6) {
-                board[rowStart + 5] = board[rowStart + 7]
-                board[rowStart + 7] = '.'
+                board[square(row, 5)] = board[square(row, 7)]
+                board[square(row, 7)] = '.'
             } else {
-                board[rowStart + 3] = board[rowStart]
-                board[rowStart] = '.'
+                board[square(row, 3)] = board[square(row, 0)]
+                board[square(row, 0)] = '.'
             }
         }
-        board[move.to] = if (move.promotion != null) {
-            if (white) move.promotion.uppercaseChar() else move.promotion.lowercaseChar()
-        } else piece
 
-        if (piece == 'K') rights = rights.filterNot { it == 'K' || it == 'Q' }
-        if (piece == 'k') rights = rights.filterNot { it == 'k' || it == 'q' }
+        board[move.to] = move.promotion?.let {
+            if (white) it.uppercaseChar() else it.lowercaseChar()
+        } ?: moving
+
+        var rights = position.castlingRights
+        if (moving == 'K') rights = rights.filterNot { it == 'K' || it == 'Q' }
+        if (moving == 'k') rights = rights.filterNot { it == 'k' || it == 'q' }
         rights = removeRookRight(rights, move.from)
-        if (captured.lowercaseChar() == 'r') rights = removeRookRight(rights, move.to)
+        if (destinationPiece.lowercaseChar() == 'r') rights = removeRookRight(rights, move.to)
 
-        val enPassant = if (pieceType == 'p' && kotlin.math.abs(move.to - move.from) == 16) {
+        val ep = if (kind == 'p' && kotlin.math.abs(move.to - move.from) == 16) {
             (move.from + move.to) / 2
         } else null
-        val halfmove = if (pieceType == 'p' || captured != '.' ||
-            (pieceType == 'p' && position.enPassantSquare == move.to)
-        ) 0 else position.halfmoveClock + 1
+        val capture = destinationPiece != '.' || isEnPassant
+        val halfmove = if (kind == 'p' || capture) 0 else position.halfmoveClock + 1
+
         return ChessPosition(
-            board = board,
+            board = board.toList(),
             whiteToMove = !white,
             castlingRights = rights,
-            enPassantSquare = enPassant,
+            enPassantSquare = ep,
             halfmoveClock = halfmove,
-            fullmoveNumber = position.fullmoveNumber + (if (white) 0 else 1),
+            fullmoveNumber = position.fullmoveNumber + if (white) 0 else 1,
             repetitionHistory = emptyList(),
         )
     }
 
-    private fun removeRookRight(rights: String, square: Int): String = when (square) {
+    private fun removeRookRight(rights: String, squareIndex: Int): String = when (squareIndex) {
         63 -> rights.replace("K", "")
         56 -> rights.replace("Q", "")
         7 -> rights.replace("k", "")
@@ -464,65 +517,107 @@ object ChessEngine {
         else -> rights
     }
 
-    private fun isInCheck(board: List<Char>, white: Boolean): Boolean {
-        val king = if (white) 'K' else 'k'
-        val kingSquare = board.indexOf(king)
-        return kingSquare < 0 || isSquareAttacked(board, kingSquare, !white)
-    }
-
     private fun isSquareAttacked(board: List<Char>, target: Int, byWhite: Boolean): Boolean {
-        val target88 = toMailbox(target)
-        val pawnSource = target88 + if (byWhite) 16 else -16
-        for (fileStep in intArrayOf(-1, 1)) {
-            val source = pawnSource + fileStep
-            if (onMailbox(source) && board[fromMailbox(source)] == (if (byWhite) 'P' else 'p')) return true
+        val targetRow = target / 8
+        val targetFile = target % 8
+
+        // Pawn attacks.
+        val pawnSourceRow = targetRow + if (byWhite) 1 else -1
+        val attackingPawn = if (byWhite) 'P' else 'p'
+        for (df in listOf(-1, 1)) {
+            val sourceFile = targetFile + df
+            if (inside(pawnSourceRow, sourceFile) &&
+                board[square(pawnSourceRow, sourceFile)] == attackingPawn
+            ) return true
         }
-        for (offset in knightSteps) {
-            val source = target88 + offset
-            if (onMailbox(source) && board[fromMailbox(source)] == (if (byWhite) 'N' else 'n')) return true
+
+        // Knight attacks.
+        val attackingKnight = if (byWhite) 'N' else 'n'
+        for ((dr, df) in knightSteps) {
+            val row = targetRow + dr
+            val file = targetFile + df
+            if (inside(row, file) && board[square(row, file)] == attackingKnight) return true
         }
-        for (offset in kingSteps) {
-            val source = target88 + offset
-            if (onMailbox(source) && board[fromMailbox(source)] == (if (byWhite) 'K' else 'k')) return true
+
+        // Adjacent enemy king.
+        val attackingKing = if (byWhite) 'K' else 'k'
+        for ((dr, df) in kingSteps) {
+            val row = targetRow + dr
+            val file = targetFile + df
+            if (inside(row, file) && board[square(row, file)] == attackingKing) return true
         }
-        for (direction in bishopDirections + rookDirections) {
-            var source = target88 + direction
+
+        // Sliding attacks: stop at the first occupied square on each ray.
+        for ((dr, df) in bishopRays + rookRays) {
+            val diagonal = dr != 0 && df != 0
+            var row = targetRow + dr
+            var file = targetFile + df
             var distance = 1
-            while (onMailbox(source)) {
-                val piece = board[fromMailbox(source)]
+            while (inside(row, file)) {
+                val piece = board[square(row, file)]
                 if (piece != '.') {
                     if (piece.isUpperCase() == byWhite) {
                         val kind = piece.lowercaseChar()
-                        val diagonal = direction == -17 || direction == -15 || direction == 15 || direction == 17
-                        if (kind == 'q' || (distance == 1 && kind == 'k') ||
-                            (diagonal && kind == 'b') || (!diagonal && kind == 'r')) return true
+                        if (kind == 'q' ||
+                            (distance == 1 && kind == 'k') ||
+                            (diagonal && kind == 'b') ||
+                            (!diagonal && kind == 'r')
+                        ) return true
                     }
                     break
                 }
-                source += direction
+                row += dr
+                file += df
                 distance++
             }
         }
         return false
     }
 
+    private fun kingSquare(board: List<Char>, white: Boolean): Int {
+        val king = board.indexOf(if (white) 'K' else 'k')
+        check(king >= 0) { "Position is missing a king." }
+        return king
+    }
+
     private fun isInsufficientMaterial(board: List<Char>): Boolean {
-        val material = board.withIndex().filter { (_, piece) -> piece != '.' && piece.lowercaseChar() != 'k' }
+        val material = board.withIndex().filter { (_, piece) ->
+            piece != '.' && piece.lowercaseChar() != 'k'
+        }
         if (material.isEmpty()) return true
         if (material.size == 1 && material[0].value.lowercaseChar() in listOf('b', 'n')) return true
         if (material.all { it.value.lowercaseChar() == 'b' }) {
-            val squareColors = material.map { (index, _) -> (index / 8 + index % 8) % 2 }.toSet()
-            return squareColors.size == 1
+            val colors = material.map { (index, _) -> (index / 8 + index % 8) % 2 }.toSet()
+            return colors.size == 1
         }
         return false
     }
 
-    private fun positionKey(position: ChessPosition): String =
-        position.board.joinToString("") +
-            "|" + (if (position.whiteToMove) "w" else "b") +
-            "|" + position.castlingRights +
-            "|" + (if (position.enPassantSquare != null && legalMoves(position).any { move ->
-                position.board[move.from].lowercaseChar() == 'p' &&
-                    move.to == position.enPassantSquare && move.from % 8 != move.to % 8
-            }) position.enPassantSquare.toString() else "-")
+    /**
+     * The en-passant field is included in a repetition key only when a legal
+     * en-passant capture exists. This matches FIDE position identity.
+     */
+    private fun positionKey(position: ChessPosition): String {
+        val epIsRelevant = position.enPassantSquare != null &&
+            pseudoLegalMoves(position).any { move ->
+                move.to == position.enPassantSquare &&
+                    position.board[move.from].lowercaseChar() == 'p' &&
+                    isLegalEnPassant(position, move)
+            }
+        return buildString {
+            append(position.board.joinToString(""))
+            append(if (position.whiteToMove) ":w:" else ":b:")
+            append(position.castlingRights)
+            append(':')
+            append(if (epIsRelevant) position.enPassantSquare else "-")
+        }
+    }
+
+    private fun isLegalEnPassant(position: ChessPosition, move: ChessMove): Boolean {
+        val after = applyUnchecked(position, move)
+        return !isSquareAttacked(after.board, kingSquare(after.board, position.whiteToMove), !position.whiteToMove)
+    }
+
+    private fun inside(row: Int, file: Int): Boolean = row in 0..7 && file in 0..7
+    private fun square(row: Int, file: Int): Int = row * 8 + file
 }
