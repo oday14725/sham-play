@@ -190,6 +190,9 @@ fun ChessLocalScreen(english: Boolean, onBack: () -> Unit) {
                 selectedSquare >= 0 && highlightedMoves.isEmpty() ->
                     if (english) "This piece has no legal move. A friendly pawn or piece may be blocking its path."
                     else "لا تملك هذه القطعة نقلة قانونية الآن؛ قد يكون أحد بيادقك أو قطعك يحجب طريقها."
+                selectedSquare >= 0 ->
+                    (if (english) "Available squares: " else "المربعات المتاحة: ") +
+                        highlightedMoves.map { ChessEngine.squareName(it.to) }.distinct().joinToString(", ")
                 else ->
                     if (english) "Tap a piece, then tap one of its highlighted squares to move."
                     else "حرّك القطعة بلمستين: اخترها أولاً ثم اختر أحد المربعات المظللة."
