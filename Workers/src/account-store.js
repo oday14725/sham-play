@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { isValidPasswordLength } from "./password-policy.js";
 import { getPaidTable } from "./game-tables.js";
 import { tronAddressHex } from "./tron-verifier.js";
 
@@ -44,7 +45,7 @@ function safeText(value, maxLength) {
 function validateCredentials(username, password) {
   const name = safeText(username, 24);
   if (!/^[A-Za-z0-9_]{3,24}$/.test(name)) throw new Error("invalid-username");
-  if (typeof password !== "string" || password.length < 10 || password.length > 128) {
+  if (!isValidPasswordLength(password)) {
     throw new Error("invalid-password");
   }
   return { username: name, normalized: name.toLowerCase(), password };
