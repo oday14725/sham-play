@@ -3,11 +3,14 @@
     <application
         android:allowBackup="false"
         android:label="Sham Play"
+        android:icon="@drawable/sham_play_emblem"
+        android:roundIcon="@drawable/sham_play_emblem"
         android:usesCleartextTraffic="false"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Theme.ShamPlay">
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

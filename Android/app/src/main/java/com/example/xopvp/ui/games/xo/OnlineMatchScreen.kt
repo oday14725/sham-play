@@ -1,0 +1,538 @@
+package com.example.xopvp.ui.games.xo
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.xopvp.data.session.SessionStore
+import com.example.xopvp.ui.theme.AccentBlue
+import com.example.xopvp.ui.theme.AccentPink
+import com.example.xopvp.ui.theme.AccentCyan
+import com.example.xopvp.ui.theme.AccentViolet
+import com.example.xopvp.ui.theme.Emerald
+import com.example.xopvp.ui.theme.Gold
+import com.example.xopvp.ui.theme.GoldLight
+import com.example.xopvp.ui.theme.Ink
+import com.example.xopvp.ui.theme.Panel
+import com.example.xopvp.ui.theme.PanelRaised
+import com.example.xopvp.ui.theme.TextMuted
+import com.example.xopvp.ui.theme.TextPrimary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+private const val ONLINE_BOARD_SIZE = 15
+private const val ONLINE_BOARD_CELLS = ONLINE_BOARD_SIZE * ONLINE_BOARD_SIZE
+private const val GAME_SOCKET_URL = "wss://sham-play-api.odayveo1.workers.dev/api/game/ws"
+
+@Composable
+fun PaidMatchSetup(
+    english: Boolean,
+    onBack: () -> Unit,
+    onChoose: (Int) -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    Column(
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF091A39), Color(0xFF171A42), Color(0xFF080D21)))).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(if (english) "Coin match tables" else "طاولات مباريات Coins", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            if (english) "Your entry is reserved only after an opponent is found." else "لن يتم حجز رسوم الدخول إلا بعد العثور على خصم.",
+            color = TextMuted,
+            fontSize = 12.sp,
+        )
+        listOf(
+            Triple(2, 3, 1),
+            Triple(3, 5, 1),
+            Triple(5, 8, 2),
+        ).forEach { (entry, prize, fee) ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = PanelRaised),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("$entry Coins", color = Gold, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            if (english) "Prize $prize • Platform fee $fee" else "الجائزة $prize • رسم المنصة $fee",
+                            color = TextMuted,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Button(
+                        onClick = { onChoose(entry) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = PanelRaised),
+                    ) {
+                        Text(if (english) "Enter" else "دخول", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+            Text(if (english) "Back" else "رجوع", color = Gold)
+        }
+    }
+}
+
+@Composable
+fun OnlineMatchScreen(
+    entryCoins: Int,
+    english: Boolean,
+    onBack: () -> Unit,
+    onOpenAccount: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val session = remember { SessionStore(context.applicationContext).load() }
+    val scope = rememberCoroutineScope()
+    val client = remember { OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build() }
+
+    val board = remember { mutableStateListOf<String>().apply { repeat(ONLINE_BOARD_CELLS) { add("") } } }
+    var socket by remember { mutableStateOf<WebSocket?>(null) }
+    var roomId by remember { mutableStateOf("") }
+    var reconnectAttempt by remember { mutableIntStateOf(0) }
+    var sessionReplaced by remember { mutableStateOf(false) }
+    var connectionStatus by remember { mutableStateOf("connecting") }
+    var queueStatus by remember { mutableStateOf(false) }
+    var inMatch by remember { mutableStateOf(false) }
+    var gameOver by remember { mutableStateOf(false) }
+    var myMark by remember { mutableStateOf("") }
+    var currentMark by remember { mutableStateOf("") }
+    var opponent by remember { mutableStateOf("") }
+    var xPlayer by remember { mutableStateOf("") }
+    var oPlayer by remember { mutableStateOf("") }
+    var xIsComputer by remember { mutableStateOf(false) }
+    var oIsComputer by remember { mutableStateOf(false) }
+    var deadlineAt by remember { mutableStateOf(0L) }
+    var secondsLeft by remember { mutableIntStateOf(15) }
+    var winnerMark by remember { mutableStateOf<String?>(null) }
+    var isDraw by remember { mutableStateOf(false) }
+    var prizeCoins by remember { mutableStateOf("0") }
+    var feeCoins by remember { mutableStateOf("0") }
+    var settlementMessage by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf("") }
+
+    fun send(type: String, extra: JSONObject = JSONObject()) {
+        val currentSocket = socket ?: return
+        extra.put("type", type)
+        currentSocket.send(extra.toString())
+    }
+
+    BackHandler(onBack = onBack)
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(session?.token, entryCoins, reconnectAttempt) {
+        if (session == null) return@LaunchedEffect
+        connectionStatus = "connecting"
+        errorMessage = ""
+        val request = Request.Builder().url(GAME_SOCKET_URL).build()
+        val listener = object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                scope.launch(Dispatchers.Main.immediate) {
+                    socket = webSocket
+                    connectionStatus = "connected"
+                    webSocket.send(JSONObject().put("type", "auth").put("token", session.token).toString())
+                }
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                scope.launch(Dispatchers.Main.immediate) {
+                    try {
+                        val message = JSONObject(text)
+                        when (message.optString("type")) {
+                            "authenticated" -> {
+                                connectionStatus = "connected"
+                                if (!message.optBoolean("resumed", false)) {
+                                    webSocket.send(
+                                        JSONObject()
+                                            .put("type", "find_match")
+                                            .put("entryCoins", entryCoins)
+                                            .toString(),
+                                    )
+                                }
+                            }
+                            "queue" -> {
+                                queueStatus = message.optString("status") == "waiting"
+                            }
+                            "match_found" -> {
+                                queueStatus = false
+                                inMatch = true
+                                gameOver = false
+                                roomId = message.optString("roomId")
+                                myMark = message.optString("mark")
+                                opponent = message.optString("opponent")
+                                prizeCoins = message.optString("prizeCoins", "0")
+                                feeCoins = message.optString("feeCoins", "0")
+                                winnerMark = null
+                                isDraw = false
+                                settlementMessage = ""
+                                errorMessage = ""
+                            }
+                            "state" -> {
+                                val incomingBoard = message.optJSONArray("board") ?: JSONArray()
+                                for (i in 0 until ONLINE_BOARD_CELLS) {
+                                    board[i] = incomingBoard.optString(i, "")
+                                }
+                                currentMark = message.optString("currentMark")
+                                deadlineAt = message.optLong("deadlineAt", 0L)
+                                val players = message.optJSONObject("players")
+                                xPlayer = players?.optString("X").orEmpty()
+                                oPlayer = players?.optString("O").orEmpty()
+                                val bots = message.optJSONObject("computerControlled")
+                                xIsComputer = bots?.optBoolean("X", false) ?: false
+                                oIsComputer = bots?.optBoolean("O", false) ?: false
+                                inMatch = true
+                            }
+                            "game_over" -> {
+                                if (roomId.isNotBlank()) {
+                                    webSocket.send(
+                                        JSONObject()
+                                            .put("type", "game_over_received")
+                                            .put("roomId", roomId)
+                                            .toString(),
+                                    )
+                                }
+                                val incomingBoard = message.optJSONArray("board") ?: JSONArray()
+                                for (i in 0 until ONLINE_BOARD_CELLS) {
+                                    board[i] = incomingBoard.optString(i, "")
+                                }
+                                isDraw = message.isNull("winnerMark")
+                                winnerMark = if (isDraw) null else message.optString("winnerMark")
+                                gameOver = true
+                                inMatch = false
+                                deadlineAt = 0L
+                                val settlement = message.optJSONObject("settlement")
+                                if (settlement != null) {
+                                    val paid = settlement.optString("prizeCoins", "0")
+                                    settlementMessage = if (isDraw) {
+                                        if (english) "Draw — entry Coins refunded." else "تعادل — تمت إعادة Coins الدخول."
+                                    } else if (winnerMark == myMark) {
+                                        if (english) "You won. $paid Coins prize added." else "فزت! أضيفت جائزة $paid Coins إلى رصيدك."
+                                    } else {
+                                        if (english) "Match completed. Entry fee was used." else "انتهت المباراة وتمت تسوية رسوم الدخول."
+                                    }
+                                }
+                            }
+                            "left" -> {
+                                queueStatus = false
+                                inMatch = false
+                            }
+                            "error" -> {
+                                val code = message.optString("code")
+                                errorMessage = translateMatchError(code, english)
+                                if (code == "unauthorized") connectionStatus = "unauthorized"
+                                if (code == "replaced-by-new-session") {
+                                    sessionReplaced = true
+                                    connectionStatus = "replaced"
+                                    queueStatus = false
+                                    inMatch = false
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {
+                        errorMessage = if (english) "Could not read the server response." else "تعذرت قراءة استجابة الخادم."
+                    }
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                scope.launch(Dispatchers.Main.immediate) {
+                    if (socket === webSocket && !gameOver && !sessionReplaced && connectionStatus != "unauthorized") {
+                        connectionStatus = "reconnecting"
+                        errorMessage = if (english) "Connection interrupted. Reconnecting and restoring your match..." else "انقطع الاتصال. جارٍ إعادة الاتصال واستعادة المباراة..."
+                        socket = null
+                        launch {
+                            delay(1_500)
+                            if (!gameOver && !sessionReplaced &&
+                                lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                            ) reconnectAttempt++
+                        }
+                    }
+                }
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                scope.launch(Dispatchers.Main.immediate) {
+                    if (socket === webSocket && !gameOver && !sessionReplaced && connectionStatus != "unauthorized") {
+                        connectionStatus = "reconnecting"
+                        socket = null
+                        launch {
+                            delay(1_500)
+                            if (!gameOver && !sessionReplaced &&
+                                lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                            ) reconnectAttempt++
+                        }
+                    }
+                }
+            }
+        }
+
+        val opened = client.newWebSocket(request, listener)
+        socket = opened
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    socket?.send(JSONObject().put("type", "away").toString())
+                }
+                Lifecycle.Event.ON_START -> {
+                    val activeSocket = socket
+                    if (activeSocket == null) {
+                        if (connectionStatus != "connecting") reconnectAttempt++
+                    } else if (!activeSocket.send(JSONObject().put("type", "resume").toString())) {
+                        activeSocket.cancel()
+                        socket = null
+                        reconnectAttempt++
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            // Leaving the screen or closing the app must not forfeit the match.
+            // Only the explicit "Leave match" action sends the server-side leave command.
+            try {
+                socket?.close(1000, "screen-detached")
+            } catch (_: Exception) { }
+            socket = null
+            client.dispatcher.executorService.shutdown()
+        }
+    }
+
+    LaunchedEffect(deadlineAt, currentMark, gameOver) {
+        while (deadlineAt > 0L && !gameOver) {
+            val remaining = ((deadlineAt - System.currentTimeMillis()) / 1000L).toInt() + 1
+            secondsLeft = remaining.coerceIn(0, 15)
+            if (remaining <= 0) break
+            delay(250)
+        }
+    }
+
+    if (session == null) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(if (english) "Sign in to play online." else "سجّل الدخول للعب أونلاين.", color = TextPrimary, fontSize = 18.sp)
+            Button(onClick = onOpenAccount) { Text(if (english) "Open account" else "فتح الحساب") }
+        }
+        return
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16)))).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = PanelRaised),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().border(1.dp, Brush.linearGradient(listOf(Gold, AccentBlue, AccentViolet)), RoundedCornerShape(16.dp)),
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    if (entryCoins == 0) {
+                        if (english) "Online Gomoku" else "خمسة متتالية أونلاين"
+                    } else {
+                        if (english) "$entryCoins Coin match" else "مباراة دخولها $entryCoins Coins"
+                    },
+                    color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold,
+                )
+                val status = when {
+                    gameOver && isDraw -> if (english) "Draw" else "تعادل"
+                    gameOver && winnerMark == myMark -> if (english) "You won!" else "فزت بالمباراة!"
+                    gameOver -> if (english) "You lost" else "خسرت المباراة"
+                    inMatch && currentMark == myMark -> if (english) "Your turn — $secondsLeft s" else "دورك — $secondsLeft ثانية"
+                    inMatch -> if (english) "Opponent turn — $secondsLeft s" else "دور الخصم — $secondsLeft ثانية"
+                    queueStatus -> if (english) "Searching for an opponent..." else "جارٍ البحث عن خصم..."
+                    connectionStatus == "connecting" -> if (english) "Connecting..." else "جارٍ الاتصال..."
+                    connectionStatus == "unauthorized" -> if (english) "Session expired. Sign in again." else "انتهت الجلسة. سجّل الدخول مجددًا."
+                    connectionStatus == "failed" || connectionStatus == "reconnecting" -> if (english) "Reconnecting and restoring match..." else "جارٍ إعادة الاتصال واستعادة المباراة..."
+                    connectionStatus == "replaced" -> if (english) "This account is active in another app session." else "الحساب يعمل الآن في جلسة تطبيق أخرى."
+                    else -> if (english) "Starting matchmaking..." else "جارٍ بدء المطابقة..."
+                }
+                Text(status, color = if (gameOver && winnerMark == myMark) Emerald else GoldLight, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                if (opponent.isNotBlank()) {
+                    Text(
+                        if (english) "Opponent: $opponent" else "الخصم: $opponent",
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                    )
+                }
+                if (entryCoins > 0 && inMatch) {
+                    Text(
+                        if (english) "Prize $prizeCoins Coins • Platform fee $feeCoins" else "الجائزة $prizeCoins Coins • رسم المنصة $feeCoins",
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("X  $xPlayer", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("O  $oPlayer", color = AccentPink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(ONLINE_BOARD_SIZE),
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Color(0xFF0A102A))
+                .border(2.dp, Brush.linearGradient(listOf(AccentBlue, AccentViolet, AccentPink)), RoundedCornerShape(9.dp))
+                .padding(2.dp),
+            userScrollEnabled = false,
+        ) {
+            items(ONLINE_BOARD_CELLS) { index ->
+                val mark = board[index]
+                Box(
+                    modifier = Modifier
+                        .aspectRatio(1f)
+                        .padding(0.6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(if ((index / ONLINE_BOARD_SIZE + index % ONLINE_BOARD_SIZE) % 2 == 0) Color(0xFF17234A) else Color(0xFF202C59))
+                        .clickable(enabled = inMatch && !gameOver && currentMark == myMark && mark.isBlank()) {
+                            send("move", JSONObject().put("index", index))
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (mark == "X" || mark == "O") {
+                        Text(
+                            mark,
+                            color = if (mark == "X") AccentCyan else AccentPink,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (settlementMessage.isNotBlank()) {
+            Text(settlementMessage, color = Emerald, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
+        if (errorMessage.isNotBlank()) {
+            Text(errorMessage, color = Gold, fontSize = 12.sp)
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (queueStatus || inMatch) {
+                OutlinedButton(
+                    onClick = {
+                        send("leave")
+                        socket?.close(1000, "player-left")
+                        onBack()
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text(if (english) "Leave match" else "مغادرة المباراة", color = Gold) }
+            }
+            Button(
+                onClick = onBack,
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = PanelRaised),
+            ) {
+                Text(if (english) "Back" else "رجوع")
+            }
+        }
+    }
+}
+
+private fun translateMatchError(code: String, english: Boolean): String {
+    if (english) return when (code) {
+        "unauthorized" -> "Your session expired. Sign in again."
+        "already-in-match" -> "You are already in another match or queue."
+        "invalid-match-table" -> "Invalid Coin table."
+        "paid-matches-disabled" -> "Coin matches are currently unavailable."
+        "match-balance-check-failed" -> "Not enough Coins for this table."
+        "insufficient-balance" -> "Insufficient balance."
+        "not-your-turn" -> "It is not your turn."
+        "cell-occupied" -> "This cell is already occupied."
+        "computer-playing" -> "The computer is currently playing this turn."
+        "settlement-pending" -> "The match ended; the server is confirming the settlement."
+        else -> "Match error: $code"
+    }
+    return when (code) {
+        "unauthorized" -> "انتهت الجلسة. سجّل الدخول مجددًا."
+        "already-in-match" -> "أنت في مباراة أو قائمة انتظار أخرى بالفعل."
+        "invalid-match-table" -> "طاولة Coins غير صالحة."
+        "paid-matches-disabled" -> "مباريات Coins غير متاحة حاليًا."
+        "match-balance-check-failed" -> "رصيد Coins غير كافٍ لهذه الطاولة."
+        "insufficient-balance" -> "رصيدك غير كافٍ."
+        "not-your-turn" -> "ليس دورك الآن."
+        "cell-occupied" -> "هذه الخانة مشغولة."
+        "computer-playing" -> "الكمبيوتر يلعب هذه الحركة حاليًا."
+        "settlement-pending" -> "انتهت المباراة والخادم يؤكد التسوية."
+        else -> "خطأ في المباراة: $code"
+    }
+}
