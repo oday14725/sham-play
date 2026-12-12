@@ -108,3 +108,43 @@ test("fivefold repetition is automatic", () => {
   }
   assert.equal(chessStatus(fen, history).reason, "fivefold-repetition");
 });
+
+function uciSquare(square) {
+  return "abcdefgh"[square & 7] + String(8 - (square >> 4));
+}
+
+function perft(fen, depth) {
+  if (depth === 0) return 1;
+  const state = parseChessFen(fen);
+  return legalChessMoves(state).reduce((total, move) => {
+    const next = applyLegalChessMove(fen, {
+      from: uciSquare(move[0]),
+      to: uciSquare(move[1]),
+      promotion: move[2] || undefined,
+    });
+    return total + perft(next.fen, depth - 1);
+  }, 0);
+}
+
+test("back-rank pieces have legal moves on open files", () => {
+  const fen = "4k3/8/8/8/3Q4/8/8/1N2KB2 w - - 0 1";
+  const moves = legalChessMoves(parseChessFen(fen));
+  const hasMove = (from, to) => moves.some((move) =>
+    uciSquare(move[0]) === from && uciSquare(move[1]) === to
+  );
+  assert.equal(hasMove("b1", "c3"), true, "knight must move");
+  assert.equal(hasMove("f1", "e2"), true, "bishop must move");
+  assert.equal(hasMove("d4", "d5"), true, "queen must move");
+
+  const rookKingFen = "4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1";
+  const rookKingMoves = legalChessMoves(parseChessFen(rookKingFen));
+  assert.equal(rookKingMoves.some((move) => uciSquare(move[0]) === "a1" && uciSquare(move[1]) === "a2"), true);
+  assert.equal(rookKingMoves.some((move) => uciSquare(move[0]) === "e1" && uciSquare(move[1]) === "d1"), true);
+  assert.equal(rookKingMoves.some((move) => uciSquare(move[0]) === "e1" && uciSquare(move[1]) === "g1"), true);
+});
+
+test("starting position perft through depth three matches the canonical counts", () => {
+  assert.equal(perft(START_CHESS_FEN, 1), 20);
+  assert.equal(perft(START_CHESS_FEN, 2), 400);
+  assert.equal(perft(START_CHESS_FEN, 3), 8902);
+});

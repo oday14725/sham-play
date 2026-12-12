@@ -136,4 +136,35 @@ class ChessEngineTest {
     fun chessClockIsTwentyFiveSecondsPerTurn() {
         assertEquals(25, ChessEngine.TURN_SECONDS)
     }
+
+    @Test
+    fun allBackRankPieceTypesMoveWhenTheirFilesAreOpen() {
+        val openPosition = ChessEngine.fromFen("4k3/8/8/8/3Q4/8/8/1N2KB2 w - - 0 1")
+        val knightMoves = ChessEngine.legalMovesFrom(openPosition, ChessEngine.parseSquare("b1"))
+        val bishopMoves = ChessEngine.legalMovesFrom(openPosition, ChessEngine.parseSquare("f1"))
+        val queenMoves = ChessEngine.legalMovesFrom(openPosition, ChessEngine.parseSquare("d4"))
+        assertTrue("Knight should move from b1", knightMoves.any { it.to == ChessEngine.parseSquare("c3") })
+        assertTrue("Bishop should move from f1", bishopMoves.any { it.to == ChessEngine.parseSquare("e2") })
+        assertTrue("Queen should move from d4", queenMoves.any { it.to == ChessEngine.parseSquare("d5") })
+
+        val rookAndKingPosition = ChessEngine.fromFen("4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1")
+        val rookMoves = ChessEngine.legalMovesFrom(rookAndKingPosition, ChessEngine.parseSquare("a1"))
+        val kingMoves = ChessEngine.legalMovesFrom(rookAndKingPosition, ChessEngine.parseSquare("e1"))
+        assertTrue("Rook should move up the open file", rookMoves.any { it.to == ChessEngine.parseSquare("a2") })
+        assertTrue("King should have a legal adjacent square", kingMoves.any { it.to == ChessEngine.parseSquare("d1") })
+        assertTrue("King should be allowed to castle", kingMoves.any { it.to == ChessEngine.parseSquare("g1") })
+    }
+
+    @Test
+    fun startingPositionPerftDepthThreeMatchesKnownChessCount() {
+        fun perft(position: ChessPosition, depth: Int): Long {
+            if (depth == 0) return 1L
+            return ChessEngine.legalMoves(position).sumOf { move ->
+                perft(ChessEngine.apply(position, move), depth - 1)
+            }
+        }
+        assertEquals(20L, perft(ChessEngine.initialPosition(), 1))
+        assertEquals(400L, perft(ChessEngine.initialPosition(), 2))
+        assertEquals(8_902L, perft(ChessEngine.initialPosition(), 3))
+    }
 }
