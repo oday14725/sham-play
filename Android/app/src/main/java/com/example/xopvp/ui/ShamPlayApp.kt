@@ -135,6 +135,18 @@ fun ShamPlayApp() {
                     "authenticated" -> {
                         if (!event.optBoolean("resumed", false)) resolved.complete(Unit)
                     }
+                    "queue" -> {
+                        if (event.optString("status") == "waiting") {
+                            val entry = event.optInt("entryCoins", 0).coerceAtLeast(0)
+                            resumeScope.launch(Dispatchers.Main.immediate) {
+                                if (activeSessionToken == tokenAtStart) {
+                                    selectedEntryCoins = entry
+                                    route = if (entry > 0) AppRoute.XO_PAID_MATCH else AppRoute.XO_ONLINE
+                                }
+                            }
+                            resolved.complete(Unit)
+                        }
+                    }
                     "match_found" -> {
                         if (event.optBoolean("resumed", false)) {
                             val entry = event.optInt("entryCoins", 0).coerceAtLeast(0)

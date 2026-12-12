@@ -1,6 +1,7 @@
 package com.example.xopvp.ui.games.xo
 
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -57,6 +58,8 @@ import androidx.compose.ui.unit.sp
 import com.example.xopvp.data.remote.ShamApi
 import com.example.xopvp.data.remote.ShamApiException
 import com.example.xopvp.data.session.SessionStore
+import com.example.xopvp.service.MatchKeepAliveService
+import com.example.xopvp.service.MatchNotifications
 import com.example.xopvp.ui.theme.AccentBlue
 import com.example.xopvp.ui.theme.AccentPink
 import com.example.xopvp.ui.theme.AccentCyan
@@ -166,6 +169,7 @@ fun OnlineMatchScreen(
     var currentMark by remember { mutableStateOf("") }
     var opponent by remember { mutableStateOf("") }
     var opponentId by remember { mutableStateOf("") }
+    var opponentAvatarUpdatedAt by remember { mutableStateOf("") }
     var showReportDialog by remember { mutableStateOf(false) }
     var reportBusy by remember { mutableStateOf(false) }
     var reportMessage by remember { mutableStateOf("") }
@@ -220,6 +224,18 @@ fun OnlineMatchScreen(
     BackHandler(onBack = onBack)
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    DisposableEffect(session?.token, english) {
+        val active = session
+        if (active != null) {
+            MatchKeepAliveService.start(
+                context,
+                active.token,
+                if (english) "Connecting to an online match..." else "جارٍ الاتصال بالمباراة...",
+            )
+        }
+        onDispose { MatchKeepAliveService.stop(context) }
+    }
+
     LaunchedEffect(session?.token, entryCoins, reconnectAttempt) {
         if (session == null) return@LaunchedEffect
         connectionStatus = "connecting"
@@ -252,6 +268,12 @@ fun OnlineMatchScreen(
                             }
                             "queue" -> {
                                 queueStatus = message.optString("status") == "waiting"
+                                if (queueStatus) {
+                                    MatchKeepAliveService.update(
+                                        context,
+                                        if (english) "Searching for an opponent..." else "جارٍ البحث عن خصم...",
+                                    )
+                                }
                             }
                             "match_found" -> {
                                 queueStatus = false
@@ -261,6 +283,14 @@ fun OnlineMatchScreen(
                                 myMark = message.optString("mark")
                                 opponent = message.optString("opponent")
                                 opponentId = message.optString("opponentId")
+                                opponentAvatarUpdatedAt = message.optString("opponentAvatarUpdatedAt")
+                                MatchKeepAliveService.update(
+                                    context,
+                                    if (english) "Match active against $opponent" else "مباراة جارية ضد $opponent",
+                                )
+                                if (!message.optBoolean("resumed", false)) {
+                                    MatchNotifications.showGameStarted(context, opponent, english)
+                                }
                                 prizeCoins = message.optString("prizeCoins", "0")
                                 feeCoins = message.optString("feeCoins", "0")
                                 winnerMark = null
@@ -281,6 +311,14 @@ fun OnlineMatchScreen(
                                 val playerIds = message.optJSONObject("playerIds")
                                 if (playerIds != null) {
                                     opponentId = if (myMark == "X") playerIds.optString("O") else playerIds.optString("X")
+                                }
+                                val avatarVersions = message.optJSONObject("playerAvatarVersions")
+                                if (avatarVersions != null) {
+                                    opponentAvatarUpdatedAt = if (myMark == "X") {
+                                        avatarVersions.optString("O")
+                                    } else {
+                                        avatarVersions.optString("X")
+                                    }
                                 }
                                 val bots = message.optJSONObject("computerControlled")
                                 xIsComputer = bots?.optBoolean("X", false) ?: false
@@ -304,6 +342,7 @@ fun OnlineMatchScreen(
                                 winnerMark = if (isDraw) null else message.optString("winnerMark")
                                 gameOver = true
                                 inMatch = false
+                                MatchKeepAliveService.stop(context)
                                 deadlineAt = 0L
                                 val settlement = message.optJSONObject("settlement")
                                 if (settlement != null) {
@@ -320,6 +359,7 @@ fun OnlineMatchScreen(
                             "left" -> {
                                 queueStatus = false
                                 inMatch = false
+                                MatchKeepAliveService.stop(context)
                             }
                             "error" -> {
                                 val code = message.optString("code")
@@ -330,6 +370,7 @@ fun OnlineMatchScreen(
                                     connectionStatus = "replaced"
                                     queueStatus = false
                                     inMatch = false
+                                    MatchKeepAliveService.stop(context)
                                 }
                             }
                         }
@@ -488,13 +529,17 @@ fun OnlineMatchScreen(
             Text("X  $xPlayer", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             Text("O  $oPlayer", color = AccentPink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
-        if (opponent.isNotBlank() && opponentId.isNotBlank()) {
+        if (opponent.isNotBlank()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                PlayerAvatar(userId = opponentId)
+                PlayerAvatar(
+                    userId = opponentId,
+                    username = opponent,
+                    avatarUpdatedAt = opponentAvatarUpdatedAt,
+                )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(if (english) "Opponent" else "الخصم", color = TextMuted, fontSize = 10.sp)
                     Text(opponent, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -560,6 +605,7 @@ fun OnlineMatchScreen(
                 OutlinedButton(
                     onClick = {
                         send("leave")
+                        MatchKeepAliveService.stop(context)
                         socket?.close(1000, "player-left")
                         onBack()
                     },
@@ -611,20 +657,53 @@ fun OnlineMatchScreen(
 }
 
 @Composable
-private fun PlayerAvatar(userId: String) {
-    var avatar by remember(userId) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(userId) {
-        avatar = if (userId.isBlank()) {
-            null
-        } else {
+private fun PlayerAvatar(
+    userId: String,
+    username: String,
+    avatarUpdatedAt: String,
+) {
+    var avatar by remember(userId, username, avatarUpdatedAt) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(userId, username, avatarUpdatedAt) {
+        avatar = null
+        val version = Uri.encode(
+            avatarUpdatedAt.ifBlank { System.currentTimeMillis().toString() },
+        )
+        var loaded: ImageBitmap? = null
+        if (userId.isNotBlank() && userId != "null") {
             try {
-                val bytes = ShamApi.getBytes("/api/users/$userId/avatar?v=${System.currentTimeMillis()}")
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                val bytes = ShamApi.getBytes("/api/users/${Uri.encode(userId)}/avatar?v=$version")
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bitmap != null) {
+                    loaded = bitmap.asImageBitmap()
+                    Log.d("ShamPlayAvatar", "Loaded opponent avatar by ID; bytes=${bytes.size}")
+                } else {
+                    Log.e("ShamPlayAvatar", "Avatar response decode failed for user $userId")
+                }
             } catch (error: Exception) {
-                Log.w("ShamPlayAvatar", "Could not load avatar for user $userId", error)
-                null
+                Log.w("ShamPlayAvatar", "Avatar lookup by ID failed: $userId", error)
             }
         }
+        if (loaded == null && username.isNotBlank() && username != "null") {
+            try {
+                val bytes = ShamApi.getBytes("/api/players/${Uri.encode(username)}/avatar?v=$version")
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bitmap != null) {
+                    loaded = bitmap.asImageBitmap()
+                    Log.d("ShamPlayAvatar", "Loaded opponent avatar by username; bytes=${bytes.size}")
+                } else {
+                    Log.e("ShamPlayAvatar", "Username avatar response decode failed for $username")
+                }
+            } catch (error: Exception) {
+                Log.e("ShamPlayAvatar", "Avatar lookup by username failed: $username", error)
+            }
+        }
+        if (loaded == null) {
+            Log.w(
+                "ShamPlayAvatar",
+                "No opponent avatar loaded: userId='$userId', username='$username', version='$avatarUpdatedAt'",
+            )
+        }
+        avatar = loaded
     }
     Box(
         modifier = Modifier.size(42.dp).clip(CircleShape)
@@ -643,6 +722,7 @@ private fun PlayerAvatar(userId: String) {
         }
     }
 }
+
 
 private fun translateMatchError(code: String, english: Boolean): String {
     if (english) return when (code) {
