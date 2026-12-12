@@ -149,7 +149,10 @@ fun ChessOnlineMatchScreen(
         when {
             choices.size > 1 -> pendingPromotion = choices
             choices.size == 1 -> submitMove(choices.first())
-            else -> selectedSquare = -1
+            // Keep the source selected after an invalid destination tap. A legal
+            // capture is still accepted below because occupied enemy targets are
+            // checked against the exact legal-move list before this fallback.
+            else -> Unit
         }
     }
 
