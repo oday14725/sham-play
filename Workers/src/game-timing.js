@@ -1,5 +1,6 @@
 export const TURN_TIMEOUT_MS = 15_000;
 export const CHESS_TURN_TIMEOUT_MS = 25_000;
+export const MATCH_QUEUE_TIMEOUT_MS = 60_000;
 
 /**
  * The default stays at 15 seconds for the existing XO game.
@@ -12,4 +13,17 @@ export function getTurnDeadline(startedAt = Date.now(), durationMs = TURN_TIMEOU
 
 export function hasTurnExpired(deadlineAt, now = Date.now()) {
   return Number.isFinite(deadlineAt) && now >= deadlineAt;
+}
+
+
+/** Paid queue entries are returned automatically if no match starts in time. */
+export function getMatchQueueDeadline(joinedAt, durationMs = MATCH_QUEUE_TIMEOUT_MS) {
+  const startedAt = typeof joinedAt === "number" ? joinedAt : Date.parse(joinedAt);
+  if (!Number.isFinite(startedAt)) return null;
+  return startedAt + durationMs;
+}
+
+export function hasMatchQueueExpired(joinedAt, now = Date.now(), durationMs = MATCH_QUEUE_TIMEOUT_MS) {
+  const deadline = getMatchQueueDeadline(joinedAt, durationMs);
+  return deadline !== null && now >= deadline;
 }

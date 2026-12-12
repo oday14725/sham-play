@@ -106,7 +106,7 @@ fun PaidMatchSetup(
             color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
         )
         Text(
-            if (english) "Your entry is reserved only after an opponent is found." else "لن يتم حجز رسوم الدخول إلا بعد العثور على خصم.",
+            if (english) "Entry Coins are reserved before matchmaking and fully refunded if no match starts within 60 seconds." else "يُحجز مبلغ الدخول قبل البحث، ويُعاد بالكامل إذا لم تبدأ المباراة خلال 60 ثانية.",
             color = TextMuted,
             fontSize = 12.sp,
         )
@@ -369,6 +369,10 @@ fun OnlineMatchScreen(
                             "error" -> {
                                 val code = message.optString("code")
                                 errorMessage = translateMatchError(code, english)
+                                if (code == "match-not-found-refunded") {
+                                    queueStatus = false
+                                    MatchKeepAliveService.stop(context)
+                                }
                                 if (code == "unauthorized") connectionStatus = "unauthorized"
                                 if (code == "replaced-by-new-session") {
                                     sessionReplaced = true
@@ -736,6 +740,7 @@ private fun translateMatchError(code: String, english: Boolean): String {
         "invalid-match-table" -> "Invalid Coin table."
         "paid-matches-disabled" -> "Coin matches are currently unavailable."
         "match-balance-check-failed" -> "Not enough Coins for this table."
+        "match-not-found-refunded" -> "No opponent was found in time. Your entry Coins were refunded."
         "insufficient-balance" -> "Insufficient balance."
         "not-your-turn" -> "It is not your turn."
         "cell-occupied" -> "This cell is already occupied."
@@ -749,6 +754,7 @@ private fun translateMatchError(code: String, english: Boolean): String {
         "invalid-match-table" -> "طاولة Coins غير صالحة."
         "paid-matches-disabled" -> "مباريات Coins غير متاحة حاليًا."
         "match-balance-check-failed" -> "رصيد Coins غير كافٍ لهذه الطاولة."
+        "match-not-found-refunded" -> "لم يتم العثور على خصم خلال المهلة. أُعيدت Coins الدخول إلى رصيدك."
         "insufficient-balance" -> "رصيدك غير كافٍ."
         "not-your-turn" -> "ليس دورك الآن."
         "cell-occupied" -> "هذه الخانة مشغولة."

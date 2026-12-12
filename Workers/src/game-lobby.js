@@ -1,7 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 import { BOARD_SIZE, chooseEasyMove, hasFive, isBoardFull } from "./game-rules.js";
 import { getPaidTable } from "./game-tables.js";
-import { getTurnDeadline, hasTurnExpired } from "./game-timing.js";
+import {
+  getMatchQueueDeadline, getTurnDeadline, hasMatchQueueExpired, hasTurnExpired,
+  MATCH_QUEUE_TIMEOUT_MS,
+} from "./game-timing.js";
 
 const ROOM_HISTORY_MS = 7 * 24 * 60 * 60 * 1_000;
 const MAX_MESSAGE_LENGTH = 2_048;
@@ -21,8 +24,21 @@ export class GameLobby extends DurableObject {
       room_id TEXT PRIMARY KEY,
       entry_coins INTEGER NOT NULL,
       status TEXT NOT NULL CHECK(status IN ('reserving','active','settled','refunded')),
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      player_x_id TEXT NOT NULL DEFAULT '',
+      player_o_id TEXT NOT NULL DEFAULT '',
+      reservation_x_id TEXT NOT NULL DEFAULT '',
+      reservation_o_id TEXT NOT NULL DEFAULT ''
     )`);
+    const recoveryColumns = this.rows("PRAGMA table_info(paid_room_recovery)").map((column) => column.name);
+    for (const [name, definition] of [
+      ["player_x_id", "TEXT NOT NULL DEFAULT ''"],
+      ["player_o_id", "TEXT NOT NULL DEFAULT ''"],
+      ["reservation_x_id", "TEXT NOT NULL DEFAULT ''"],
+      ["reservation_o_id", "TEXT NOT NULL DEFAULT ''"],
+    ]) {
+      if (!recoveryColumns.includes(name)) this.ctx.storage.sql.exec(`ALTER TABLE paid_room_recovery ADD COLUMN ${name} ${definition}`);
+    }
     this.ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS game_rooms (
       room_id TEXT PRIMARY KEY,
       room_json TEXT NOT NULL,
@@ -34,9 +50,13 @@ export class GameLobby extends DurableObject {
       avatar_updated_at TEXT NOT NULL DEFAULT '',
       entry_coins INTEGER NOT NULL,
       game_type TEXT NOT NULL DEFAULT 'gomoku',
+      reservation_id TEXT NOT NULL DEFAULT '',
       joined_at TEXT NOT NULL
     )`);
     const queueColumns = this.rows("PRAGMA table_info(queued_players)");
+    if (!queueColumns.some((column) => column.name === "reservation_id")) {
+      this.ctx.storage.sql.exec("ALTER TABLE queued_players ADD COLUMN reservation_id TEXT NOT NULL DEFAULT ''");
+    }
     if (!queueColumns.some((column) => column.name === "game_type")) {
       this.ctx.storage.sql.exec("ALTER TABLE queued_players ADD COLUMN game_type TEXT NOT NULL DEFAULT 'gomoku'");
     }
@@ -143,43 +163,63 @@ export class GameLobby extends DurableObject {
 
   async restoreQueue() {
     for (const row of this.rows(
-      "SELECT user_id, username, avatar_updated_at, entry_coins, game_type FROM queued_players ORDER BY joined_at ASC",
+      "SELECT user_id, username, avatar_updated_at, entry_coins, game_type, reservation_id FROM queued_players ORDER BY joined_at ASC",
     )) {
       if (row.game_type !== "gomoku" || this.findRoomForUser(row.user_id)) {
         await this.deleteQueueEntry(row.user_id);
         continue;
       }
       if (this.waiting.some((item) => item.user?.id === row.user_id)) continue;
-      this.waiting.push({
+
+      const queuedConnection = {
         socket: null,
         user: { id: row.user_id, username: row.username, avatarUpdatedAt: row.avatar_updated_at || "" },
         authenticated: true,
         entryCoins: Number(row.entry_coins) || 0,
         gameType: "gomoku",
+        queueReservationId: row.reservation_id || "",
         away: true,
-      });
+      };
+      if (queuedConnection.entryCoins > 0) {
+        if (!queuedConnection.queueReservationId) queuedConnection.queueReservationId = crypto.randomUUID();
+        try {
+          // Persist the reservation ID before asking AccountStore to debit;
+          // a restart can then safely retry the same idempotent reservation.
+          await this.persistQueueEntry(queuedConnection);
+          await this.accountStore().reserveMatchEntry(
+            queuedConnection.queueReservationId,
+            row.user_id,
+            queuedConnection.entryCoins,
+          );
+        } catch {
+          // Keep the durable queue row. The next authenticated reconnect retries
+          // this same reservation ID instead of orphaning a possibly-debited entry.
+        }
+      }
+      this.waiting.push(queuedConnection);
     }
   }
 
   async persistQueueEntry(connection) {
     if (!connection?.user?.id) return;
     this.ctx.storage.sql.exec(
-      `INSERT INTO queued_players (user_id, username, avatar_updated_at, entry_coins, game_type, joined_at)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO queued_players (user_id, username, avatar_updated_at, entry_coins, game_type, reservation_id, joined_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET
          username = excluded.username,
          avatar_updated_at = excluded.avatar_updated_at,
          entry_coins = excluded.entry_coins,
-         game_type = excluded.game_type`,
+         game_type = excluded.game_type,
+         reservation_id = excluded.reservation_id`,
       connection.user.id,
       connection.user.username,
       connection.user.avatarUpdatedAt || "",
       Number(connection.entryCoins) || 0,
       "gomoku",
+      connection.queueReservationId || "",
       new Date().toISOString(),
     );
   }
-
   async deleteQueueEntry(userId) {
     if (!userId) return;
     this.ctx.storage.sql.exec("DELETE FROM queued_players WHERE user_id = ?", userId);
@@ -187,18 +227,33 @@ export class GameLobby extends DurableObject {
 
   async recoverStrandedPaidRooms() {
     const stranded = this.rows(
-      "SELECT room_id, status FROM paid_room_recovery WHERE status IN ('reserving','active')",
+      "SELECT room_id, status, player_x_id, player_o_id, reservation_x_id, reservation_o_id FROM paid_room_recovery WHERE status IN ('reserving','active')",
     );
     let retryNeeded = false;
 
     for (const item of stranded) {
       const room = this.rooms.get(item.room_id);
-      // An active reservation with a persisted room is a live match, not a stranded hold.
+      // A paid match with a durable room is live and its two stakes remain committed.
       if (item.status === "active" && room) continue;
 
       try {
-        // A reservation that never produced a durable match snapshot must be refunded.
+        // If a paid_matches row exists, this refunds both committed stakes.
+        // If creation had not reached AccountStore yet, the individual queue holds
+        // are released below instead. Both calls are idempotent.
         const settlement = await this.accountStore().settleMatch(item.room_id, null);
+        const entries = [
+          [item.reservation_x_id, item.player_x_id],
+          [item.reservation_o_id, item.player_o_id],
+        ];
+        for (const [reservationId, userId] of entries) {
+          if (reservationId && userId) {
+            await this.accountStore().releaseMatchEntry(reservationId, userId);
+          }
+          if (userId) {
+            this.waiting = this.waiting.filter((queued) => queued.user?.id !== userId);
+            await this.deleteQueueEntry(userId);
+          }
+        }
         const status = settlement?.status === "settled" ? "settled" : "refunded";
         this.ctx.storage.sql.exec(
           "UPDATE paid_room_recovery SET status = ? WHERE room_id = ?",
@@ -216,6 +271,7 @@ export class GameLobby extends DurableObject {
   async alarm() {
     const now = Date.now();
     await this.recoverStrandedPaidRooms();
+    let queueRefundRetry = false;
 
     for (const room of Array.from(this.rooms.values())) {
       if (room.status === "active" && hasTurnExpired(room.deadlineAt, now)) {
@@ -229,15 +285,43 @@ export class GameLobby extends DurableObject {
       }
     }
 
+    // A paid queue hold is temporary. If a match has not started within one
+    // minute, return the entry to the player and stop the stale queue entry.
+    const queuedPaidPlayers = this.rows(
+      "SELECT user_id, reservation_id, joined_at FROM queued_players WHERE entry_coins > 0",
+    );
+    for (const queued of queuedPaidPlayers) {
+      if (!hasMatchQueueExpired(queued.joined_at, now, MATCH_QUEUE_TIMEOUT_MS)) continue;
+      try {
+        if (queued.reservation_id) {
+          await this.accountStore().releaseMatchEntry(queued.reservation_id, queued.user_id);
+        }
+        const queuedConnection = this.waiting.find((item) => item.user?.id === queued.user_id);
+        this.waiting = this.waiting.filter((item) => item.user?.id !== queued.user_id);
+        if (queuedConnection) queuedConnection.queueReservationId = "";
+        await this.deleteQueueEntry(queued.user_id);
+        this.send(queuedConnection?.socket, { type: "error", code: "match-not-found-refunded" });
+      } catch {
+        queueRefundRetry = true;
+      }
+    }
+
+    if (queueRefundRetry) this.recoveryRetryAt = Date.now() + 30_000;
     await this.scheduleNextAlarm();
   }
 
   async scheduleNextAlarm() {
     const deadlines = [];
+    const now = Date.now();
     for (const room of this.rooms.values()) {
       if (room.status === "active" && Number.isFinite(room.deadlineAt)) deadlines.push(room.deadlineAt);
       if (room.status === "settling" && room.settlementRetryAt > 0) deadlines.push(room.settlementRetryAt);
       if (room.status === "finished" && room.cleanupAt > 0) deadlines.push(room.cleanupAt);
+    }
+    const paidQueueRows = this.rows("SELECT joined_at FROM queued_players WHERE entry_coins > 0");
+    for (const row of paidQueueRows) {
+      const deadline = getMatchQueueDeadline(row.joined_at);
+      if (deadline !== null && deadline > now) deadlines.push(deadline);
     }
     if (this.recoveryRetryAt > 0) deadlines.push(this.recoveryRetryAt);
 
@@ -279,6 +363,7 @@ export class GameLobby extends DurableObject {
       authenticated: false,
       entryCoins: 0,
       gameType: "gomoku",
+      queueReservationId: "",
       away: false,
     };
     this.connections.set(server, connection);
@@ -433,6 +518,7 @@ export class GameLobby extends DurableObject {
         }
         connection.entryCoins = existingQueue.entryCoins;
         connection.gameType = existingQueue.gameType || "gomoku";
+        connection.queueReservationId = existingQueue.queueReservationId || "";
         this.waiting[queueIndex] = connection;
         await this.persistQueueEntry(connection);
         // Re-run the matcher so two returning players can meet immediately.
@@ -461,6 +547,20 @@ export class GameLobby extends DurableObject {
   }
 
   async findMatch(connection, entryCoins = 0, gameType = "gomoku") {
+    const userId = connection.user?.id;
+    if (!connection.authenticated || !userId) return;
+    if (this.pendingUsers.has(userId)) {
+      return this.send(connection.socket, { type: "error", code: "already-in-match" });
+    }
+    this.pendingUsers.add(userId);
+    try {
+      return await this.findMatchInternal(connection, entryCoins, gameType);
+    } finally {
+      this.pendingUsers.delete(userId);
+    }
+  }
+
+  async findMatchInternal(connection, entryCoins = 0, gameType = "gomoku") {
     if (!connection.authenticated) return;
     if (gameType !== "gomoku") {
       return this.send(connection.socket, { type: "error", code: "invalid-game-type" });
@@ -468,8 +568,7 @@ export class GameLobby extends DurableObject {
     connection.gameType = gameType;
     if (connection.roomId) return this.send(connection.socket, { type: "error", code: "already-in-match" });
     const userId = connection.user.id;
-    const activeForUser = this.pendingUsers.has(userId) ||
-      Array.from(this.rooms.values()).some((room) =>
+    const activeForUser = Array.from(this.rooms.values()).some((room) =>
         room.status !== "finished" && (
           (room.players.X.user.id === userId && room.players.X.forfeited !== true) ||
           (room.players.O.user.id === userId && room.players.O.forfeited !== true)
@@ -483,24 +582,68 @@ export class GameLobby extends DurableObject {
       return this.send(connection.socket, { type: "error", code: "paid-matches-disabled" });
     }
 
+    // Reuse a queued reservation when reconnecting on the same table. Changing
+    // tables explicitly releases the previous hold before creating a new one.
     const existingQueueIndex = this.waiting.findIndex((item) => item.user?.id === userId);
     if (existingQueueIndex >= 0) {
       const previous = this.waiting[existingQueueIndex];
-      const sameQueueConnection = previous === connection && previous.entryCoins === entryCoins &&
+      const sameQueue = previous.entryCoins === entryCoins &&
         (previous.gameType || "gomoku") === gameType;
-      if (!sameQueueConnection) {
-        this.waiting.splice(existingQueueIndex, 1);
+      this.waiting.splice(existingQueueIndex, 1);
+      if (sameQueue) {
+        if (previous !== connection) {
+          connection.queueReservationId = previous.queueReservationId || "";
+          if (previous.socket && previous.socket !== connection.socket) {
+            this.send(previous.socket, { type: "error", code: "replaced-by-new-session" });
+            this.close(previous.socket, 1000, "replaced-by-new-session");
+          }
+        }
+      } else {
+        if (previous.queueReservationId) {
+          await this.accountStore().releaseMatchEntry(previous.queueReservationId, userId);
+        }
         await this.deleteQueueEntry(userId);
+        connection.queueReservationId = "";
         if (previous.socket && previous.socket !== connection.socket) {
           this.send(previous.socket, { type: "error", code: "replaced-by-new-session" });
           this.close(previous.socket, 1000, "replaced-by-new-session");
         }
       }
     }
+
     connection.entryCoins = entryCoins;
+    connection.gameType = gameType;
+
+    // The authoritative balance check and debit happen before this user can
+    // be put into the opponent search queue.
+    if (entryCoins > 0) {
+      if (!connection.queueReservationId) connection.queueReservationId = crypto.randomUUID();
+      try {
+        await this.persistQueueEntry(connection);
+        await this.accountStore().reserveMatchEntry(
+          connection.queueReservationId,
+          userId,
+          entryCoins,
+        );
+      } catch (error) {
+        this.waiting = this.waiting.filter((item) => item.user?.id !== userId);
+        await this.deleteQueueEntry(userId);
+        connection.queueReservationId = "";
+        const code = error instanceof Error && error.message === "insufficient-balance"
+          ? "match-balance-check-failed"
+          : (error instanceof Error ? error.message : "match-reservation-failed");
+        this.send(connection.socket, { type: "error", code });
+        return;
+      }
+    } else if (connection.queueReservationId) {
+      await this.accountStore().releaseMatchEntry(connection.queueReservationId, userId);
+      connection.queueReservationId = "";
+    }
+
     const opponentIndex = this.waiting.findIndex((item) =>
-      item.socket?.readyState === 1 && item.user?.id !== userId && item.entryCoins === entryCoins &&
-      (item.gameType || "gomoku") === gameType,
+      item.socket?.readyState === 1 && item.user?.id !== userId &&
+      !this.pendingUsers.has(item.user?.id) &&
+      item.entryCoins === entryCoins && (item.gameType || "gomoku") === gameType,
     );
     if (opponentIndex < 0) {
       if (!this.waiting.some((item) => item.user?.id === userId)) {
@@ -508,37 +651,89 @@ export class GameLobby extends DurableObject {
       }
       await this.persistQueueEntry(connection);
       this.send(connection.socket, { type: "queue", status: "waiting", entryCoins, gameType });
+      if (entryCoins > 0) await this.scheduleNextAlarm();
       return;
     }
-    const opponent = this.waiting.splice(opponentIndex, 1)[0];
-    await this.deleteQueueEntry(opponent.user.id);
-    await this.deleteQueueEntry(userId);
+
+    const opponent = this.waiting[opponentIndex];
     const id = crypto.randomUUID();
     const table = entryCoins > 0 ? getPaidTable(entryCoins) : null;
 
     if (entryCoins > 0) {
-      this.pendingUsers.add(opponent.user.id);
-      this.pendingUsers.add(connection.user.id);
-      try {
+      if (!opponent.queueReservationId || !connection.queueReservationId) {
+        this.pendingUsers.add(opponent.user.id);
         this.ctx.storage.sql.exec(
-          "INSERT INTO paid_room_recovery (room_id, entry_coins, status, created_at) VALUES (?, ?, 'reserving', ?)",
-          id, entryCoins, new Date().toISOString(),
+          "INSERT INTO paid_room_recovery (room_id, entry_coins, status, created_at, player_x_id, player_o_id, reservation_x_id, reservation_o_id) VALUES (?, ?, 'reserving', ?, ?, ?, ?, ?)",
+          id, entryCoins, new Date().toISOString(), opponent.user.id, userId,
+          opponent.queueReservationId || "", connection.queueReservationId || "",
         );
-        await this.accountStore().reserveMatch(id, opponent.user.id, connection.user.id, entryCoins);
+        let refundFailed = false;
+        try {
+          if (opponent.queueReservationId) {
+            await this.accountStore().releaseMatchEntry(opponent.queueReservationId, opponent.user.id);
+          }
+          if (connection.queueReservationId) {
+            await this.accountStore().releaseMatchEntry(connection.queueReservationId, userId);
+          }
+        } catch {
+          refundFailed = true;
+        }
+        this.waiting = this.waiting.filter((item) => item.user?.id !== opponent.user.id && item.user?.id !== userId);
+        await this.deleteQueueEntry(opponent.user.id);
+        await this.deleteQueueEntry(userId);
+        opponent.queueReservationId = "";
+        connection.queueReservationId = "";
+        if (refundFailed) {
+          this.recoveryRetryAt = Date.now() + 30_000;
+        } else {
+          this.ctx.storage.sql.exec("DELETE FROM paid_room_recovery WHERE room_id = ?", id);
+        }
+        this.pendingUsers.delete(opponent.user.id);
+        this.send(opponent.socket, { type: "error", code: "match-entry-unavailable" });
+        this.send(connection.socket, { type: "error", code: "match-entry-unavailable" });
+        await this.scheduleNextAlarm();
+        return;
+      }
+      this.pendingUsers.add(opponent.user.id);
+      this.pendingUsers.add(userId);
+      try {
+        // This recovery marker is written before the two queue holds are
+        // converted into a match, so a DO restart can always refund them.
+        this.ctx.storage.sql.exec(
+          "INSERT INTO paid_room_recovery (room_id, entry_coins, status, created_at, player_x_id, player_o_id, reservation_x_id, reservation_o_id) VALUES (?, ?, 'reserving', ?, ?, ?, ?, ?)",
+          id, entryCoins, new Date().toISOString(), opponent.user.id, userId,
+          opponent.queueReservationId, connection.queueReservationId,
+        );
+        await this.accountStore().createPaidMatchFromEntries(
+          id,
+          opponent.user.id,
+          userId,
+          entryCoins,
+          opponent.queueReservationId,
+          connection.queueReservationId,
+        );
         this.ctx.storage.sql.exec(
           "UPDATE paid_room_recovery SET status = 'active' WHERE room_id = ?",
           id,
         );
       } catch (error) {
+        let recoveryFailed = false;
         try {
-          const recovery = await this.accountStore().settleMatch(id, null);
-          if (["not-found", "settled", "refunded"].includes(recovery?.status)) {
-            this.ctx.storage.sql.exec("DELETE FROM paid_room_recovery WHERE room_id = ?", id);
-          } else {
-            this.recoveryRetryAt = Date.now() + 30_000;
-          }
+          await this.accountStore().settleMatch(id, null);
+          await this.accountStore().releaseMatchEntry(opponent.queueReservationId, opponent.user.id);
+          await this.accountStore().releaseMatchEntry(connection.queueReservationId, userId);
         } catch {
+          recoveryFailed = true;
+        }
+        this.waiting = this.waiting.filter((item) => item.user?.id !== opponent.user.id && item.user?.id !== userId);
+        await this.deleteQueueEntry(opponent.user.id);
+        await this.deleteQueueEntry(userId);
+        opponent.queueReservationId = "";
+        connection.queueReservationId = "";
+        if (recoveryFailed) {
           this.recoveryRetryAt = Date.now() + 30_000;
+        } else {
+          this.ctx.storage.sql.exec("DELETE FROM paid_room_recovery WHERE room_id = ?", id);
         }
         const code = error instanceof Error && error.message === "insufficient-balance"
           ? "match-balance-check-failed"
@@ -549,9 +744,15 @@ export class GameLobby extends DurableObject {
         return;
       } finally {
         this.pendingUsers.delete(opponent.user.id);
-        this.pendingUsers.delete(connection.user.id);
       }
     }
+
+    const matchedOpponentIndex = this.waiting.findIndex((item) => item.user?.id === opponent.user.id);
+    if (matchedOpponentIndex >= 0) this.waiting.splice(matchedOpponentIndex, 1);
+    await this.deleteQueueEntry(opponent.user.id);
+    await this.deleteQueueEntry(userId);
+    opponent.queueReservationId = "";
+    connection.queueReservationId = "";
 
     const room = {
       id,
@@ -609,7 +810,6 @@ export class GameLobby extends DurableObject {
     await this.scheduleNextAlarm();
     this.broadcastState(room);
   }
-
   async scheduleTurn(room) {
     room.deadlineAt = getTurnDeadline();
     await this.persistRoom(room);
@@ -784,8 +984,26 @@ export class GameLobby extends DurableObject {
 
   async leaveUser(userId, reason = "left-match", sourceConnection = null) {
     if (!userId) return;
+
+    const queuedConnection = this.waiting.find((item) => item.user?.id === userId);
+    const queuedRow = this.rows(
+      "SELECT reservation_id FROM queued_players WHERE user_id = ?",
+      userId,
+    )[0];
+    const reservationId = queuedRow?.reservation_id || queuedConnection?.queueReservationId ||
+      sourceConnection?.queueReservationId || "";
+
+    // A user who cancels while waiting gets the full entry back. If a match has
+    // already started this reservation is committed, so releaseMatchEntry is a no-op.
+    if (reservationId) {
+      await this.accountStore().releaseMatchEntry(reservationId, userId);
+    }
+    if (queuedConnection) queuedConnection.queueReservationId = "";
+    if (sourceConnection) sourceConnection.queueReservationId = "";
     this.waiting = this.waiting.filter((item) => item.user?.id !== userId);
     await this.deleteQueueEntry(userId);
+    await this.scheduleNextAlarm();
+
     // Also mark a player as departed while a finished/settling result is still
     // awaiting delivery, so the Leave button can never restore that same room.
     const room = this.findRoomForUser(userId);

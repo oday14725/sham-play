@@ -36,3 +36,16 @@ test("chess gets 25 seconds while existing XO turns remain 15 seconds", () => {
   assert.equal(getTurnDeadline(startedAt), startedAt + 15_000);
   assert.equal(getTurnDeadline(startedAt, CHESS_TURN_TIMEOUT_MS), startedAt + 25_000);
 });
+
+
+test("paid queue reservation expires after one minute when no match starts", async () => {
+  const { getMatchQueueDeadline, hasMatchQueueExpired, MATCH_QUEUE_TIMEOUT_MS } =
+    await import("../src/game-timing.js");
+  const joinedAt = "2026-12-12T12:00:00.000Z";
+  const start = Date.parse(joinedAt);
+  assert.equal(MATCH_QUEUE_TIMEOUT_MS, 60_000);
+  assert.equal(getMatchQueueDeadline(joinedAt), start + 60_000);
+  assert.equal(hasMatchQueueExpired(joinedAt, start + 59_999), false);
+  assert.equal(hasMatchQueueExpired(joinedAt, start + 60_000), true);
+  assert.equal(hasMatchQueueExpired("not-a-date", start + 90_000), false);
+});

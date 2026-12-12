@@ -2,6 +2,12 @@ import { DurableObject } from "cloudflare:workers";
 import { isValidPasswordLength } from "./password-policy.js";
 import { getPaidTable } from "./game-tables.js";
 import { tronAddressHex } from "./tron-verifier.js";
+import {
+  assertMatchEntryReservation,
+  calculateMatchEntryDebit,
+  calculateMatchEntryRefund,
+  isMatchEntryRefundable,
+} from "./match-entry.js";
 
 const encoder = new TextEncoder();
 const PBKDF2_ITERATIONS = 100000;
@@ -179,6 +185,17 @@ export class AccountStore extends DurableObject {
       settled_at TEXT
     )`);
     sql.exec("CREATE INDEX IF NOT EXISTS paid_matches_status_idx ON paid_matches(status, created_at)");
+    sql.exec(`CREATE TABLE IF NOT EXISTS match_entry_reservations (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id),
+      entry_micros INTEGER NOT NULL,
+      prize_micros INTEGER NOT NULL,
+      fee_micros INTEGER NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('reserved','committed','refunded')),
+      created_at TEXT NOT NULL,
+      settled_at TEXT
+    )`);
+    sql.exec("CREATE INDEX IF NOT EXISTS match_entry_reservations_user_idx ON match_entry_reservations(user_id, status)");
     sql.exec(`CREATE TABLE IF NOT EXISTS platform_wallet (
       id INTEGER PRIMARY KEY CHECK(id = 1),
       balance_micros INTEGER NOT NULL DEFAULT 0
@@ -496,6 +513,174 @@ export class AccountStore extends DurableObject {
       withdrawalNetwork: "TRON TRC20",
       withdrawalRate: "1 Coin = 1 USDT",
     };
+  }
+
+  /**
+   * Deducts a single player's entry fee before they enter the paid matchmaking queue.
+   * The reservation ID is persisted by the lobby first, so retries are idempotent.
+   */
+  async reserveMatchEntry(reservationId, userId, entryCoins) {
+    if (typeof reservationId !== "string" || !/^[a-f0-9-]{36}$/i.test(reservationId) ||
+        typeof userId !== "string" || !/^[a-f0-9-]{36}$/i.test(userId)) {
+      throw new Error("invalid-match");
+    }
+    const table = getPaidTable(entryCoins);
+    if (!table) throw new Error("invalid-match-table");
+    const entryMicros = table.entryCoins * 1_000_000;
+    const prizeMicros = table.prizeCoins * 1_000_000;
+    const feeMicros = table.feeCoins * 1_000_000;
+    const now = new Date().toISOString();
+    let balanceAfter = 0;
+
+    this.ctx.storage.transactionSync(() => {
+      const existing = this.rows(
+        "SELECT id, user_id, entry_micros, status FROM match_entry_reservations WHERE id = ?",
+        reservationId,
+      )[0];
+      if (existing) {
+        if (existing.user_id !== userId || Number(existing.entry_micros) !== entryMicros) {
+          throw new Error("match-entry-unavailable");
+        }
+        if (existing.status === "reserved") {
+          balanceAfter = Number(this.rows("SELECT balance_micros FROM users WHERE id = ?", userId)[0]?.balance_micros || 0);
+          return;
+        }
+        throw new Error("match-entry-already-processed");
+      }
+
+      const otherReservation = this.rows(
+        "SELECT id FROM match_entry_reservations WHERE user_id = ? AND status = 'reserved' AND id <> ? LIMIT 1",
+        userId, reservationId,
+      )[0];
+      if (otherReservation) throw new Error("match-entry-already-active");
+
+      const user = this.rows(
+        "SELECT id, balance_micros, banned FROM users WHERE id = ?",
+        userId,
+      )[0];
+      if (!user || user.banned) throw new Error("match-player-unavailable");
+      const balance = Number(user.balance_micros || 0);
+      balanceAfter = calculateMatchEntryDebit(balance, entryMicros);
+
+      this.ctx.storage.sql.exec("UPDATE users SET balance_micros = ? WHERE id = ?", balanceAfter, userId);
+      this.ctx.storage.sql.exec(
+        "INSERT INTO match_entry_reservations (id, user_id, entry_micros, prize_micros, fee_micros, status, created_at) VALUES (?, ?, ?, ?, ?, 'reserved', ?)",
+        reservationId, userId, entryMicros, prizeMicros, feeMicros, now,
+      );
+      this.ctx.storage.sql.exec(
+        "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'match_stake', ?, ?, ?, ?)",
+        crypto.randomUUID(), userId, -entryMicros, balanceAfter,
+        `match-entry:${reservationId}:stake:${userId}`, now,
+      );
+    });
+
+    return {
+      reservationId,
+      entryCoins: table.entryCoins,
+      balanceCoins: formatCoins(balanceAfter),
+      status: "reserved",
+    };
+  }
+
+  /** Refunds an entry that is still waiting for a match to start. */
+  async releaseMatchEntry(reservationId, userId) {
+    if (typeof reservationId !== "string" || !/^[a-f0-9-]{36}$/i.test(reservationId) ||
+        typeof userId !== "string" || !/^[a-f0-9-]{36}$/i.test(userId)) {
+      throw new Error("invalid-match");
+    }
+    const now = new Date().toISOString();
+    let result = { status: "not-found" };
+
+    this.ctx.storage.transactionSync(() => {
+      const reservation = this.rows(
+        "SELECT id, user_id, entry_micros, status FROM match_entry_reservations WHERE id = ?",
+        reservationId,
+      )[0];
+      if (!reservation) return;
+      if (reservation.user_id !== userId) throw new Error("match-entry-unavailable");
+      if (!isMatchEntryRefundable(reservation.status)) {
+        result = { status: reservation.status };
+        return;
+      }
+
+      const current = Number(this.rows("SELECT balance_micros FROM users WHERE id = ?", userId)[0]?.balance_micros || 0);
+      const amount = Number(reservation.entry_micros);
+      const balanceAfter = calculateMatchEntryRefund(current, amount);
+      this.ctx.storage.sql.exec("UPDATE users SET balance_micros = ? WHERE id = ?", balanceAfter, userId);
+      this.ctx.storage.sql.exec(
+        "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'match_refund', ?, ?, ?, ?)",
+        crypto.randomUUID(), userId, amount, balanceAfter,
+        `match-entry:${reservationId}:refund:${userId}`, now,
+      );
+      this.ctx.storage.sql.exec(
+        "UPDATE match_entry_reservations SET status = 'refunded', settled_at = ? WHERE id = ? AND status = 'reserved'",
+        now, reservationId,
+      );
+      result = { status: "refunded", balanceCoins: formatCoins(balanceAfter) };
+    });
+
+    return result;
+  }
+
+  /**
+   * Converts two already-debited queue reservations into one paid match.
+   * No wallet deduction happens here; the two entry reservations are committed atomically.
+   */
+  async createPaidMatchFromEntries(matchId, playerXId, playerOId, entryCoins, reservationXId, reservationOId) {
+    for (const id of [matchId, playerXId, playerOId, reservationXId, reservationOId]) {
+      if (typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id)) throw new Error("invalid-match");
+    }
+    if (playerXId === playerOId || reservationXId === reservationOId) throw new Error("invalid-match");
+    const table = getPaidTable(entryCoins);
+    if (!table) throw new Error("invalid-match-table");
+    const entryMicros = table.entryCoins * 1_000_000;
+    const prizeMicros = table.prizeCoins * 1_000_000;
+    const feeMicros = table.feeCoins * 1_000_000;
+    const now = new Date().toISOString();
+
+    this.ctx.storage.transactionSync(() => {
+      const existingMatch = this.rows("SELECT * FROM paid_matches WHERE id = ?", matchId)[0];
+      if (existingMatch) {
+        if (existingMatch.status === "reserved" &&
+            existingMatch.player_x_id === playerXId &&
+            existingMatch.player_o_id === playerOId &&
+            Number(existingMatch.entry_micros) === entryMicros) return;
+        throw new Error("match-already-processed");
+      }
+
+      const reservations = this.rows(
+        "SELECT * FROM match_entry_reservations WHERE id IN (?, ?)",
+        reservationXId, reservationOId,
+      );
+      const xEntry = reservations.find((item) => item.id === reservationXId);
+      const oEntry = reservations.find((item) => item.id === reservationOId);
+      for (const [reservation, expectedUserId] of [[xEntry, playerXId], [oEntry, playerOId]]) {
+        assertMatchEntryReservation(reservation, expectedUserId, entryMicros);
+        if (Number(reservation.prize_micros) !== prizeMicros ||
+            Number(reservation.fee_micros) !== feeMicros) {
+          throw new Error("match-entry-unavailable");
+        }
+      }
+
+      const players = this.rows(
+        "SELECT id, banned FROM users WHERE id IN (?, ?)",
+        playerXId, playerOId,
+      );
+      if (players.length !== 2 || players.some((player) => player.banned)) {
+        throw new Error("match-player-unavailable");
+      }
+
+      this.ctx.storage.sql.exec(
+        "INSERT INTO paid_matches (id, player_x_id, player_o_id, entry_micros, prize_micros, fee_micros, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'reserved', ?)",
+        matchId, playerXId, playerOId, entryMicros, prizeMicros, feeMicros, now,
+      );
+      this.ctx.storage.sql.exec(
+        "UPDATE match_entry_reservations SET status = 'committed' WHERE id IN (?, ?) AND status = 'reserved'",
+        reservationXId, reservationOId,
+      );
+    });
+
+    return { matchId, entryCoins: table.entryCoins, prizeCoins: table.prizeCoins, feeCoins: table.feeCoins };
   }
 
   async reserveMatch(matchId, playerXId, playerOId, entryCoins) {
