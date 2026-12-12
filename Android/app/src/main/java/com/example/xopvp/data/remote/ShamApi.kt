@@ -25,7 +25,10 @@ object ShamApi {
                 requestMethod = "GET"
                 connectTimeout = 15_000
                 readTimeout = 20_000
+                useCaches = false
                 setRequestProperty("Accept", "image/jpeg")
+                setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+                setRequestProperty("Pragma", "no-cache")
                 if (!token.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $token")
             }
             try {

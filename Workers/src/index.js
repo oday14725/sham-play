@@ -176,7 +176,8 @@ export default {
           headers: {
             ...corsHeaders,
             "Content-Type": "image/jpeg",
-            "Cache-Control": "public, max-age=300",
+            "Cache-Control": "no-store, no-cache, max-age=0, must-revalidate",
+            Pragma: "no-cache",
             ETag: `"${avatar.updatedAt}"`,
           },
         }));

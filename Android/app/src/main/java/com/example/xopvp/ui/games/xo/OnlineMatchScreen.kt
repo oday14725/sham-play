@@ -1,6 +1,7 @@
 package com.example.xopvp.ui.games.xo
 
 import android.graphics.BitmapFactory
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -617,9 +618,10 @@ private fun PlayerAvatar(userId: String) {
             null
         } else {
             try {
-                val bytes = ShamApi.getBytes("/api/users/$userId/avatar")
+                val bytes = ShamApi.getBytes("/api/users/$userId/avatar?v=${System.currentTimeMillis()}")
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                Log.w("ShamPlayAvatar", "Could not load avatar for user $userId", error)
                 null
             }
         }
