@@ -172,17 +172,17 @@ class ChessEngineTest {
     fun localComputerDoesNotKeepReturningItsDevelopedKnightToItsHomeSquare() {
         var position = ChessEngine.applyUci(ChessEngine.initialPosition(), "e2e4")
         val firstComputerMove = ChessEngine.chooseComputerMove(position)
-        assertNotNull(firstComputerMove)
-        position = ChessEngine.apply(position, firstComputerMove!!)
+            ?: throw AssertionError("The computer must have a legal reply.")
+        position = ChessEngine.apply(position, firstComputerMove)
         val whiteReply = ChessEngine.legalMoves(position).first {
             it.from == ChessEngine.parseSquare("e4") && it.to == ChessEngine.parseSquare("e5")
         }
         position = ChessEngine.apply(position, whiteReply)
         val secondComputerMove = ChessEngine.chooseComputerMove(position)
-        assertNotNull(secondComputerMove)
+            ?: throw AssertionError("The computer must have a second legal reply.")
         assertFalse(
             "The computer should not simply reverse its previous development move",
-            firstComputerMove.from == secondComputerMove!!.to &&
+            firstComputerMove.from == secondComputerMove.to &&
                 firstComputerMove.to == secondComputerMove.from,
         )
     }
