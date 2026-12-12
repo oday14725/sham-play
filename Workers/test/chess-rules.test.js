@@ -53,7 +53,7 @@ test("en passant is generated only for the immediately available capture", () =>
 test("promotion offers all four legal pieces", () => {
   const fen = "4k3/P7/8/8/8/8/8/4K3 w - - 0 1";
   const promotions = legalChessMoves(parseChessFen(fen))
-    .filter((move) => move[0] === 16 && move[1] === 8)
+    .filter((move) => move[0] === 16 && move[1] === 0)
     .map((move) => move[2])
     .sort();
   assert.deepEqual(promotions, ["b", "n", "q", "r"]);
