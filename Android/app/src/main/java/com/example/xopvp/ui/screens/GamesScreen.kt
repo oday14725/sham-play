@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.xopvp.R
 import com.example.xopvp.ui.theme.AccentBlue
+import com.example.xopvp.ui.theme.AccentPink
+import com.example.xopvp.ui.theme.AccentViolet
+import com.example.xopvp.ui.theme.AccentCyan
 import com.example.xopvp.ui.theme.Emerald
 import com.example.xopvp.ui.theme.Gold
 import com.example.xopvp.ui.theme.Ink
@@ -50,7 +53,7 @@ import com.example.xopvp.ui.theme.TextPrimary
 @Composable
 fun GamesScreen(english: Boolean = false, onOpenXo: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16)))).verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF091A39), Color(0xFF171A42), Color(0xFF080D21)))).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -71,7 +74,7 @@ fun GamesScreen(english: Boolean = false, onOpenXo: () -> Unit) {
             else "العب محليًا، تحدَّ لاعبًا أونلاين، أو ادخل إحدى طاولات Coins.",
             state = if (english) "Available now" else "متاحة الآن",
             enabled = true,
-            accent = Emerald,
+            accent = AccentCyan,
             onClick = onOpenXo,
         )
         GameCatalogCard(
@@ -81,11 +84,11 @@ fun GamesScreen(english: Boolean = false, onOpenXo: () -> Unit) {
             else "نعمل على تجهيز تجربة شطرنج متكاملة.",
             state = if (english) "In development" else "قيد التطوير",
             enabled = false,
-            accent = AccentBlue,
+            accent = AccentViolet,
             onClick = {},
         )
         Card(
-            modifier = Modifier.fillMaxWidth().border(1.dp, AccentBlue.copy(alpha = 0.18f), RoundedCornerShape(18.dp)),
+            modifier = Modifier.fillMaxWidth().border(1.dp, AccentPink.copy(alpha = 0.28f), RoundedCornerShape(18.dp)),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = Panel),
         ) {
@@ -115,8 +118,8 @@ private fun GamesIntroCard(english: Boolean) {
     Box(
         modifier = Modifier.fillMaxWidth().height(132.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF0A1B37), Color(0xFF0B3550), Color(0xFF075849))))
-            .border(1.dp, Gold.copy(alpha = 0.26f), RoundedCornerShape(22.dp)),
+            .background(Brush.linearGradient(listOf(Color(0xFF10275A), Color(0xFF174E78), Color(0xFF59348D), Color(0xFF08736F))))
+            .border(1.dp, Brush.linearGradient(listOf(Gold, AccentBlue, AccentViolet)), RoundedCornerShape(22.dp)),
     ) {
         androidx.compose.foundation.Image(
             painter = painterResource(R.drawable.sham_play_trophy),
@@ -156,8 +159,8 @@ private fun GameCatalogCard(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (enabled) 4.dp else 1.dp),
+        colors = CardDefaults.cardColors(containerColor = PanelRaised),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (enabled) 6.dp else 1.dp),
         modifier = Modifier.fillMaxWidth().border(1.dp, accent.copy(alpha = if (enabled) 0.38f else 0.18f), RoundedCornerShape(22.dp)),
     ) {
         Row(
@@ -167,7 +170,7 @@ private fun GameCatalogCard(
         ) {
             Box(
                 modifier = Modifier.size(78.dp).clip(RoundedCornerShape(18.dp))
-                    .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.2f), PanelRaised))),
+                    .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.42f), AccentViolet.copy(alpha = 0.18f), PanelRaised))),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(symbol, color = accent, fontSize = 27.sp, fontWeight = FontWeight.Black)
@@ -198,7 +201,7 @@ fun GameHubScreen(
     onPlayPaid: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16)))).verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF091A39), Color(0xFF171A42), Color(0xFF080D21)))).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         Card(
@@ -235,7 +238,7 @@ fun GameHubScreen(
             title = if (english) "Play vs computer" else "العب ضد الكمبيوتر",
             subtitle = if (english) "A free practice match" else "مباراة مجانية للتدرب",
             action = if (english) "Start" else "ابدأ",
-            accent = Emerald,
+            accent = AccentCyan,
             onClick = onPlayLocal,
         )
         ModeCard(
@@ -243,7 +246,7 @@ fun GameHubScreen(
             title = if (english) "Play online" else "العب أونلاين ضد لاعب",
             subtitle = if (english) "Find an opponent online" else "ابحث عن خصم عبر الإنترنت",
             action = if (english) "Play online" else "العب أونلاين",
-            accent = AccentBlue,
+            accent = AccentViolet,
             onClick = onPlayOnline,
         )
         ModeCard(

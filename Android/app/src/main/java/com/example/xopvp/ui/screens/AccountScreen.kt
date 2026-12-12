@@ -52,6 +52,9 @@ import com.example.xopvp.data.remote.ShamApi
 import com.example.xopvp.data.remote.ShamApiException
 import com.example.xopvp.data.session.SessionStore
 import com.example.xopvp.data.session.UserSession
+import com.example.xopvp.ui.theme.AccentBlue
+import com.example.xopvp.ui.theme.AccentPink
+import com.example.xopvp.ui.theme.AccentViolet
 import com.example.xopvp.ui.theme.Emerald
 import com.example.xopvp.ui.theme.Gold
 import com.example.xopvp.ui.theme.GoldLight
@@ -101,7 +104,7 @@ fun AccountScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16))))
+            .background(Brush.verticalGradient(listOf(Color(0xFF091A39), Color(0xFF161A42), Color(0xFF080D21))))
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -110,9 +113,10 @@ fun AccountScreen(
         ImageBrandHeader(english)
         if (session != null) {
             Card(
-                modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.26f), RoundedCornerShape(26.dp)),
+                modifier = Modifier.fillMaxWidth().border(1.dp, Brush.linearGradient(listOf(Gold, AccentBlue, AccentViolet)), RoundedCornerShape(26.dp)),
                 shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = Panel),
+                colors = CardDefaults.cardColors(containerColor = PanelRaised),
+                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(20.dp),
@@ -121,7 +125,7 @@ fun AccountScreen(
                 ) {
                     Box(
                         modifier = Modifier.size(72.dp).clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(Gold, Emerald))),
+                            .background(Brush.linearGradient(listOf(AccentBlue, AccentViolet, AccentPink))),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -313,7 +317,7 @@ private fun ImageBrandHeader(english: Boolean) {
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         androidx.compose.material3.Surface(
-            modifier = Modifier.size(110.dp).border(1.dp, Gold.copy(alpha = 0.42f), RoundedCornerShape(28.dp)),
+            modifier = Modifier.size(110.dp).border(1.dp, Brush.linearGradient(listOf(Gold, AccentBlue, AccentViolet)), RoundedCornerShape(28.dp)),
             shape = RoundedCornerShape(28.dp),
             color = PanelRaised,
             shadowElevation = 12.dp,
@@ -345,19 +349,19 @@ private fun AuthTab(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) PanelRaised else Color.Transparent)
+            .background(if (selected) AccentBlue.copy(alpha = 0.25f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(title, color = if (selected) GoldLight else TextMuted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text(title, color = if (selected) AccentCyan else TextMuted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
     }
 }
 
 @Composable
 private fun SupportContactCard(english: Boolean, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().border(1.dp, Emerald.copy(alpha = 0.32f), RoundedCornerShape(22.dp)),
+        modifier = Modifier.fillMaxWidth().border(1.dp, Brush.linearGradient(listOf(AccentViolet, AccentBlue, AccentCyan)), RoundedCornerShape(22.dp)),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = PanelRaised),
     ) {

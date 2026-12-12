@@ -46,6 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.xopvp.data.session.SessionStore
 import com.example.xopvp.ui.theme.AccentBlue
+import com.example.xopvp.ui.theme.AccentPink
+import com.example.xopvp.ui.theme.AccentCyan
+import com.example.xopvp.ui.theme.AccentViolet
 import com.example.xopvp.ui.theme.Emerald
 import com.example.xopvp.ui.theme.Gold
 import com.example.xopvp.ui.theme.GoldLight
@@ -78,7 +81,7 @@ fun PaidMatchSetup(
 ) {
     BackHandler(onBack = onBack)
     Column(
-        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16)))).padding(16.dp),
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF091A39), Color(0xFF171A42), Color(0xFF080D21)))).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(if (english) "Coin match tables" else "طاولات مباريات Coins", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
@@ -386,7 +389,7 @@ fun OnlineMatchScreen(
             colors = CardDefaults.cardColors(containerColor = PanelRaised),
             elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
             shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.3f), RoundedCornerShape(16.dp)),
+            modifier = Modifier.fillMaxWidth().border(1.dp, Brush.linearGradient(listOf(Gold, AccentBlue, AccentViolet)), RoundedCornerShape(16.dp)),
         ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
@@ -432,8 +435,8 @@ fun OnlineMatchScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("X  $xPlayer", color = GoldLight, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            Text("O  $oPlayer", color = Emerald, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("X  $xPlayer", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("O  $oPlayer", color = AccentPink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
 
         LazyVerticalGrid(
@@ -442,8 +445,8 @@ fun OnlineMatchScreen(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(9.dp))
-                .background(Color(0xFF0A1930))
-                .border(2.dp, AccentBlue.copy(alpha = 0.48f), RoundedCornerShape(9.dp))
+                .background(Color(0xFF0A102A))
+                .border(2.dp, Brush.linearGradient(listOf(AccentBlue, AccentViolet, AccentPink)), RoundedCornerShape(9.dp))
                 .padding(2.dp),
             userScrollEnabled = false,
         ) {
@@ -454,7 +457,7 @@ fun OnlineMatchScreen(
                         .aspectRatio(1f)
                         .padding(0.6.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(if ((index / ONLINE_BOARD_SIZE + index % ONLINE_BOARD_SIZE) % 2 == 0) Color(0xFF10243F) else Color(0xFF17304F))
+                        .background(if ((index / ONLINE_BOARD_SIZE + index % ONLINE_BOARD_SIZE) % 2 == 0) Color(0xFF17234A) else Color(0xFF202C59))
                         .clickable(enabled = inMatch && !gameOver && currentMark == myMark && mark.isBlank()) {
                             send("move", JSONObject().put("index", index))
                         },
@@ -463,7 +466,7 @@ fun OnlineMatchScreen(
                     if (mark == "X" || mark == "O") {
                         Text(
                             mark,
-                            color = if (mark == "X") AccentBlue else Emerald,
+                            color = if (mark == "X") AccentCyan else AccentPink,
                             fontWeight = FontWeight.Black,
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,

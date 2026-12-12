@@ -40,6 +40,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.xopvp.ui.theme.AccentBlue
+import com.example.xopvp.ui.theme.AccentPink
+import com.example.xopvp.ui.theme.AccentCyan
+import com.example.xopvp.ui.theme.AccentViolet
 import com.example.xopvp.ui.theme.Emerald
 import com.example.xopvp.ui.theme.Gold
 import com.example.xopvp.ui.theme.GoldLight
@@ -167,7 +170,7 @@ fun GomokuScreen(onBack: () -> Unit, english: Boolean = false) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16))))
+            .background(Brush.verticalGradient(listOf(Color(0xFF091A39), Color(0xFF171A42), Color(0xFF080D21))))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -176,7 +179,7 @@ fun GomokuScreen(onBack: () -> Unit, english: Boolean = false) {
             colors = CardDefaults.cardColors(containerColor = PanelRaised),
             elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
             shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
+            modifier = Modifier.fillMaxWidth().border(1.dp, Brush.linearGradient(listOf(Gold, AccentBlue, AccentViolet)), RoundedCornerShape(18.dp)),
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -192,7 +195,7 @@ fun GomokuScreen(onBack: () -> Unit, english: Boolean = false) {
                         currentMark == 'X' -> if (english) "Your turn — place X" else "دورك الآن — ضع X"
                         else -> if (english) "Computer turn" else "دور الكمبيوتر"
                     },
-                    color = if (winner == 'X') Emerald else GoldLight,
+                    color = if (winner == 'X') AccentCyan else GoldLight,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
                 )
@@ -205,11 +208,11 @@ fun GomokuScreen(onBack: () -> Unit, english: Boolean = false) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
-                Text(if (english) "You  X" else "أنت  X", color = GoldLight, fontWeight = FontWeight.Bold)
+                Text(if (english) "You  X" else "أنت  X", color = AccentCyan, fontWeight = FontWeight.Bold)
                 Text(if (english) "Your move" else "ابدأ المباراة", color = TextMuted, fontSize = 10.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(if (english) "Computer  O" else "الكمبيوتر  O", color = Emerald, fontWeight = FontWeight.Bold)
+                Text(if (english) "Computer  O" else "الكمبيوتر  O", color = AccentPink, fontWeight = FontWeight.Bold)
                 Text(if (english) "Easy level" else "مستوى سهل", color = TextMuted, fontSize = 10.sp)
             }
         }
@@ -220,8 +223,8 @@ fun GomokuScreen(onBack: () -> Unit, english: Boolean = false) {
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF0A1930))
-                .border(2.dp, AccentBlue.copy(alpha = 0.48f), RoundedCornerShape(10.dp))
+                .background(Color(0xFF0A102A))
+                .border(2.dp, Brush.linearGradient(listOf(AccentBlue, AccentViolet, AccentPink)), RoundedCornerShape(10.dp))
                 .padding(2.dp),
             userScrollEnabled = false,
         ) {
@@ -235,7 +238,7 @@ fun GomokuScreen(onBack: () -> Unit, english: Boolean = false) {
                         .padding(0.6.dp)
                         .clip(RoundedCornerShape(3.dp))
                         .background(
-                            if ((row + col) % 2 == 0) Color(0xFF10243F) else Color(0xFF17304F)
+                            if ((row + col) % 2 == 0) Color(0xFF17234A) else Color(0xFF202C59)
                         )
                         .clickable(
                             enabled = !isThinking && winner == null && !draw && currentMark == 'X' && mark == '.',
@@ -246,7 +249,7 @@ fun GomokuScreen(onBack: () -> Unit, english: Boolean = false) {
                     if (mark != '.') {
                         Text(
                             mark.toString(),
-                            color = if (mark == 'X') AccentBlue else Emerald,
+                            color = if (mark == 'X') AccentCyan else AccentPink,
                             fontWeight = FontWeight.Black,
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,

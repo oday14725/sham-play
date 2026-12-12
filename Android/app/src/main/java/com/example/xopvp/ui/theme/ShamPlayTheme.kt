@@ -7,9 +7,9 @@ import androidx.compose.runtime.Composable
 private val ShamColorScheme = darkColorScheme(
     primary = Gold,
     onPrimary = Ink,
-    secondary = Emerald,
+    secondary = AccentCyan,
     onSecondary = Ink,
-    tertiary = AccentBlue,
+    tertiary = AccentViolet,
     onTertiary = Ink,
     background = Ink,
     onBackground = TextPrimary,

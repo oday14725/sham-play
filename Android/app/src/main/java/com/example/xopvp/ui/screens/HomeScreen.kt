@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.xopvp.R
 import com.example.xopvp.ui.theme.AccentBlue
+import com.example.xopvp.ui.theme.AccentCyan
+import com.example.xopvp.ui.theme.AccentPink
+import com.example.xopvp.ui.theme.AccentViolet
 import com.example.xopvp.ui.theme.Emerald
 import com.example.xopvp.ui.theme.EmeraldDark
 import com.example.xopvp.ui.theme.Gold
@@ -62,7 +65,7 @@ fun HomeScreen(
     Column(
         modifier = Modifier
             .verticalScroll(rememberScrollState())
-            .background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16))))
+            .background(Brush.verticalGradient(listOf(Color(0xFF091A39), Color(0xFF111B3D), Color(0xFF080D21))))
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(17.dp),
     ) {
@@ -93,7 +96,7 @@ fun HomeScreen(
             FeaturePill(
                 title = if (english) "More games" else "ألعاب قادمة",
                 icon = "+",
-                accent = Gold,
+                accent = AccentViolet,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -111,8 +114,8 @@ private fun WelcomeCard(english: Boolean, onOpenGames: () -> Unit) {
             .fillMaxWidth()
             .height(208.dp)
             .clip(RoundedCornerShape(28.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF07152C), Color(0xFF0B3151), Color(0xFF075A50))))
-            .border(1.dp, Gold.copy(alpha = 0.42f), RoundedCornerShape(28.dp)),
+            .background(Brush.linearGradient(listOf(Color(0xFF092447), Color(0xFF14527A), Color(0xFF51318A), Color(0xFF075F66))))
+            .border(1.dp, Brush.linearGradient(listOf(Gold, AccentBlue, AccentViolet)), RoundedCornerShape(28.dp)),
     ) {
         androidx.compose.foundation.Image(
             painter = painterResource(R.drawable.sham_play_trophy),
@@ -131,7 +134,7 @@ private fun WelcomeCard(english: Boolean, onOpenGames: () -> Unit) {
                 .align(Alignment.CenterStart)
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color(0xFF102B4C), Color(0xCC102B4C), Color.Transparent),
+                        listOf(Color(0xFF10254A), Color(0xDD10254A), Color.Transparent),
                     ),
                 ),
         )
@@ -206,7 +209,7 @@ private fun FeaturedGameCard(english: Boolean, onClick: () -> Unit) {
         elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AccentBlue.copy(alpha = 0.30f), RoundedCornerShape(22.dp)),
+            .border(1.dp, Brush.linearGradient(listOf(AccentBlue, AccentViolet)), RoundedCornerShape(22.dp)),
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -256,7 +259,7 @@ private fun GameMarkBoard() {
                     ) {
                         Text(
                             mark,
-                            color = if (mark == "X") GoldLight else Emerald,
+                            color = if (mark == "X") AccentBlue else AccentPink,
                             fontWeight = FontWeight.Black,
                             fontSize = 10.sp,
                         )
@@ -295,7 +298,7 @@ private fun WalletCard(english: Boolean, onOpenWallet: () -> Unit) {
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Gold.copy(alpha = 0.30f), RoundedCornerShape(20.dp)),
+            .border(1.dp, Brush.linearGradient(listOf(Gold, AccentBlue, AccentViolet)), RoundedCornerShape(20.dp)),
     ) {
         Row(
             modifier = Modifier.padding(15.dp),
@@ -328,9 +331,9 @@ private fun WalletCard(english: Boolean, onOpenWallet: () -> Unit) {
 @Composable
 private fun SupportCard(english: Boolean, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().border(1.dp, Emerald.copy(alpha = 0.25f), RoundedCornerShape(22.dp)),
+        modifier = Modifier.fillMaxWidth().border(1.dp, Brush.linearGradient(listOf(AccentViolet, AccentBlue, AccentCyan)), RoundedCornerShape(22.dp)),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel),
+        colors = CardDefaults.cardColors(containerColor = PanelRaised),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(13.dp),
@@ -356,7 +359,7 @@ private fun SupportCard(english: Boolean, onClick: () -> Unit) {
                     Icon(Icons.Outlined.HeadsetMic, contentDescription = null, tint = Emerald, modifier = Modifier.size(15.dp))
                     Text(
                         if (english) "Contact us" else "تواصل مع الدعم",
-                        color = Gold,
+                        color = AccentViolet,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp),

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -56,6 +59,8 @@ import com.example.xopvp.ui.screens.GameHubScreen
 import com.example.xopvp.ui.screens.GamesScreen
 import com.example.xopvp.ui.screens.HomeScreen
 import com.example.xopvp.ui.screens.WalletScreen
+import com.example.xopvp.ui.theme.AccentCyan
+import com.example.xopvp.ui.theme.AccentViolet
 import com.example.xopvp.ui.theme.Gold
 import com.example.xopvp.ui.theme.Ink
 import com.example.xopvp.ui.theme.Panel
@@ -282,9 +287,9 @@ private fun AppTopBar(
     onOpenSupport: () -> Unit,
     onToggleLanguage: () -> Unit,
 ) {
-    Surface(color = Panel, shadowElevation = 4.dp) {
+    Surface(color = Panel, shadowElevation = 8.dp) {
         androidx.compose.foundation.layout.Row(
-            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 13.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF111C3B), Panel, Color(0xFF211B48)))).statusBarsPadding().padding(horizontal = 13.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -321,13 +326,13 @@ private fun AppTopBar(
             }
             androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onToggleLanguage) {
-                    Text(if (english) "عربي" else "EN", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(if (english) "عربي" else "EN", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 IconButton(onClick = onOpenSupport) {
                     Icon(
                         Icons.Outlined.HelpOutline,
                         contentDescription = if (english) "Contact support" else "تواصل مع الدعم",
-                        tint = Gold,
+                        tint = AccentViolet,
                     )
                 }
             }
@@ -371,9 +376,9 @@ private fun MainBottomBar(
                     icon = { Icon(icon, contentDescription = label) },
                     label = { Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold) },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Gold,
-                        selectedTextColor = Gold,
-                        indicatorColor = Gold.copy(alpha = 0.14f),
+                        selectedIconColor = AccentCyan,
+                        selectedTextColor = AccentCyan,
+                        indicatorColor = AccentViolet.copy(alpha = 0.24f),
                         unselectedIconColor = TextMuted,
                         unselectedTextColor = TextMuted,
                     ),

@@ -44,6 +44,8 @@ import com.example.xopvp.data.remote.ShamApi
 import com.example.xopvp.data.remote.ShamApiException
 import com.example.xopvp.data.session.SessionStore
 import com.example.xopvp.ui.theme.AccentBlue
+import com.example.xopvp.ui.theme.AccentViolet
+import com.example.xopvp.ui.theme.AccentCyan
 import com.example.xopvp.ui.theme.Emerald
 import com.example.xopvp.ui.theme.Ink
 import com.example.xopvp.ui.theme.Gold
@@ -127,7 +129,7 @@ fun WalletScreen(english: Boolean = false, onOpenAccount: () -> Unit) {
     Column(
         modifier = Modifier
             .verticalScroll(rememberScrollState())
-            .background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16))))
+            .background(Brush.verticalGradient(listOf(Color(0xFF091A39), Color(0xFF131C40), Color(0xFF080D21))))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -148,13 +150,13 @@ fun WalletScreen(english: Boolean = false, onOpenAccount: () -> Unit) {
             }
         } else {
             Card(
-                colors = CardDefaults.cardColors(containerColor = PanelRaised),
-                shape = RoundedCornerShape(22.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.38f), RoundedCornerShape(22.dp)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2D59)),
+                shape = RoundedCornerShape(24.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                modifier = Modifier.fillMaxWidth().border(1.dp, Brush.linearGradient(listOf(Gold, AccentCyan, AccentViolet)), RoundedCornerShape(24.dp)),
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(if (english) "Available balance" else "رصيدك المتاح", color = TextMuted, fontSize = 12.sp)
+                    Text(if (english) "Available balance" else "رصيدك المتاح", color = AccentCyan, fontSize = 12.sp)
                     Text("$balance Coins", color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp)
                     Text("1 Coin = 1 USDT", color = TextMuted, fontSize = 11.sp)
                 }
@@ -164,7 +166,7 @@ fun WalletScreen(english: Boolean = false, onOpenAccount: () -> Unit) {
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(if (english) "Add Coins via Binance" else "شحن Coins إلى Binance", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text(if (english) "Select TRON TRC20 only when sending USDT." else "اختر شبكة TRON TRC20 فقط عند إرسال USDT.", color = Gold, fontSize = 12.sp)
+                        Text(if (english) "Select TRON TRC20 only when sending USDT." else "اختر شبكة TRON TRC20 فقط عند إرسال USDT.", color = AccentCyan, fontSize = 12.sp)
                         Text(if (english) "Deposit address" else "عنوان الإيداع", color = TextMuted, fontSize = 12.sp)
                         SelectionContainer {
                             Text(depositAddress, color = TextPrimary, fontSize = 13.sp)
@@ -179,7 +181,7 @@ fun WalletScreen(english: Boolean = false, onOpenAccount: () -> Unit) {
                             label = { Text(if (english) "Transaction ID (TXID)" else "رقم المعاملة TXID") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = PanelRaised, focusedLabelColor = Gold, unfocusedLabelColor = TextMuted, cursorColor = Gold, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary),
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = AccentCyan, unfocusedBorderColor = Color(0xFF40547C), focusedLabelColor = AccentCyan, unfocusedLabelColor = TextMuted, cursorColor = AccentCyan, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary),
                         )
                         Button(
                             enabled = !busy && txid.length == 64,
@@ -276,7 +278,7 @@ fun WalletScreen(english: Boolean = false, onOpenAccount: () -> Unit) {
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentBlue, contentColor = Ink),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet, contentColor = Color.White),
                         ) { Text(if (english) "Withdraw" else "سحب الرصيد", fontWeight = FontWeight.Bold) }
                     }
                 }
