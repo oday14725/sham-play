@@ -244,6 +244,58 @@ class ChessEngineTest {
     }
 
     @Test
+    fun kiwipetePositionMatchesCanonicalMoveGenerationCounts() {
+        fun perft(position: ChessPosition, depth: Int): Long {
+            if (depth == 0) return 1L
+            return ChessEngine.legalMoves(position).sumOf { move ->
+                perft(ChessEngine.apply(position, move), depth - 1)
+            }
+        }
+
+        // Standard tactical perft position covering pins, checks, captures and castling.
+        val position = ChessEngine.fromFen(
+            "r3k2r/p1ppqpb1/bn2pnp1/2pPp3/1p2P3/2N2N2/PPQBBPPP/R3K2R w KQkq - 0 1"
+        )
+        assertEquals(48L, perft(position, 1))
+        assertEquals(2_039L, perft(position, 2))
+        assertEquals(97_862L, perft(position, 3))
+    }
+
+    @Test
+    fun fullRandomGameSimulationKeepsTurnsAndCapturesConsistent() {
+        val random = kotlin.random.Random(20261212)
+        var position = ChessEngine.initialPosition()
+        var plies = 0
+        var captures = 0
+
+        while (!ChessEngine.status(position).finished && plies < 400) {
+            val movingSide = position.whiteToMove
+            val moves = ChessEngine.legalMoves(position)
+            assertTrue("A non-terminal position must have a legal move at ply $plies", moves.isNotEmpty())
+
+            val move = moves[random.nextInt(moves.size)]
+            val target = position.board[move.to]
+            val isEnPassant = position.board[move.from].lowercaseChar() == 'p' &&
+                position.enPassantSquare == move.to && target == '.'
+            if (target != '.' || isEnPassant) captures++
+
+            val next = ChessEngine.apply(position, move)
+            assertEquals("Turn must alternate after every move", !movingSide, next.whiteToMove)
+            assertEquals("Exactly one white king must remain", 1, next.board.count { it == 'K' })
+            assertEquals("Exactly one black king must remain", 1, next.board.count { it == 'k' })
+
+            // Every move generated for the current side must survive apply and be legal
+            // in the resulting state; this is the same transition used by the UI.
+            position = next
+            plies++
+        }
+
+        assertTrue("Simulation should run through a meaningful middle game", plies > 40)
+        assertTrue("A full game must exercise captures", captures > 0)
+        assertTrue("The game must reach a legal terminal position or automatic draw", ChessEngine.status(position).finished)
+    }
+
+    @Test
     fun startingPositionPerftDepthThreeMatchesKnownChessCount() {
         fun perft(position: ChessPosition, depth: Int): Long {
             if (depth == 0) return 1L
