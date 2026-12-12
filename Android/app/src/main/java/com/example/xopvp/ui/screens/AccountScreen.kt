@@ -24,6 +24,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -100,6 +101,7 @@ fun AccountScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16))))
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -160,7 +162,8 @@ fun AccountScreen(
             Card(
                 modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.24f), RoundedCornerShape(26.dp)),
                 shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = Panel),
+                colors = CardDefaults.cardColors(containerColor = PanelRaised),
+                elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(18.dp),
@@ -208,6 +211,7 @@ fun AccountScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(15.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = PanelRaised, focusedLabelColor = Gold, unfocusedLabelColor = TextMuted, cursorColor = Gold, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary),
                     )
                     OutlinedTextField(
                         value = password,
@@ -218,6 +222,7 @@ fun AccountScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(15.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = PanelRaised, focusedLabelColor = Gold, unfocusedLabelColor = TextMuted, cursorColor = Gold, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary),
                     )
                     if (isRegister && password.isNotEmpty() && password.length < 9) {
                         Text(
@@ -308,7 +313,7 @@ private fun ImageBrandHeader(english: Boolean) {
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         androidx.compose.material3.Surface(
-            modifier = Modifier.size(104.dp),
+            modifier = Modifier.size(110.dp).border(1.dp, Gold.copy(alpha = 0.42f), RoundedCornerShape(28.dp)),
             shape = RoundedCornerShape(28.dp),
             color = PanelRaised,
             shadowElevation = 12.dp,

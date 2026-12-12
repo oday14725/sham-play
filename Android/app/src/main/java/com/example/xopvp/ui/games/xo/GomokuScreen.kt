@@ -33,11 +33,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.xopvp.ui.theme.AccentBlue
 import com.example.xopvp.ui.theme.Emerald
 import com.example.xopvp.ui.theme.Gold
 import com.example.xopvp.ui.theme.GoldLight
@@ -165,13 +167,14 @@ fun GomokuScreen(onBack: () -> Unit, english: Boolean = false) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Ink)
+            .background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16))))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Card(
-            colors = CardDefaults.cardColors(containerColor = Panel),
+            colors = CardDefaults.cardColors(containerColor = PanelRaised),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
         ) {
@@ -217,8 +220,8 @@ fun GomokuScreen(onBack: () -> Unit, english: Boolean = false) {
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFB88A59))
-                .border(2.dp, Gold.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                .background(Color(0xFF0A1930))
+                .border(2.dp, AccentBlue.copy(alpha = 0.48f), RoundedCornerShape(10.dp))
                 .padding(2.dp),
             userScrollEnabled = false,
         ) {
@@ -232,7 +235,7 @@ fun GomokuScreen(onBack: () -> Unit, english: Boolean = false) {
                         .padding(0.6.dp)
                         .clip(RoundedCornerShape(3.dp))
                         .background(
-                            if ((row + col) % 2 == 0) Color(0xFF203753) else Color(0xFF294564)
+                            if ((row + col) % 2 == 0) Color(0xFF10243F) else Color(0xFF17304F)
                         )
                         .clickable(
                             enabled = !isThinking && winner == null && !draw && currentMark == 'X' && mark == '.',
@@ -243,7 +246,7 @@ fun GomokuScreen(onBack: () -> Unit, english: Boolean = false) {
                     if (mark != '.') {
                         Text(
                             mark.toString(),
-                            color = if (mark == 'X') GoldLight else Color(0xFF6BF0BE),
+                            color = if (mark == 'X') AccentBlue else Emerald,
                             fontWeight = FontWeight.Black,
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,

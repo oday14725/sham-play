@@ -282,7 +282,7 @@ private fun AppTopBar(
     onOpenSupport: () -> Unit,
     onToggleLanguage: () -> Unit,
 ) {
-    Surface(color = Ink) {
+    Surface(color = Panel, shadowElevation = 4.dp) {
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 13.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -356,6 +356,7 @@ private fun MainBottomBar(
         NavigationBar(
             containerColor = Panel,
             modifier = Modifier.navigationBarsPadding(),
+            tonalElevation = 8.dp,
         ) {
             val items = listOf(
                 Triple(AppRoute.HOME, if (english) "Home" else "الرئيسية", Icons.Outlined.Home),

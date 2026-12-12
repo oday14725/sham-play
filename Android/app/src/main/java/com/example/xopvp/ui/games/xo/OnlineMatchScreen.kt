@@ -38,12 +38,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.xopvp.data.session.SessionStore
+import com.example.xopvp.ui.theme.AccentBlue
 import com.example.xopvp.ui.theme.Emerald
 import com.example.xopvp.ui.theme.Gold
 import com.example.xopvp.ui.theme.GoldLight
@@ -76,7 +78,7 @@ fun PaidMatchSetup(
 ) {
     BackHandler(onBack = onBack)
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16)))).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(if (english) "Coin match tables" else "طاولات مباريات Coins", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
@@ -91,7 +93,8 @@ fun PaidMatchSetup(
             Triple(5, 8, 2),
         ).forEach { (entry, prize, fee) ->
             Card(
-                colors = CardDefaults.cardColors(containerColor = Panel),
+                colors = CardDefaults.cardColors(containerColor = PanelRaised),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
             ) {
@@ -375,12 +378,13 @@ fun OnlineMatchScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Ink).padding(10.dp),
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16)))).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Card(
-            colors = CardDefaults.cardColors(containerColor = Panel),
+            colors = CardDefaults.cardColors(containerColor = PanelRaised),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.3f), RoundedCornerShape(16.dp)),
         ) {
@@ -438,8 +442,8 @@ fun OnlineMatchScreen(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(9.dp))
-                .background(Color(0xFFB88A59))
-                .border(2.dp, Gold.copy(alpha = 0.55f), RoundedCornerShape(9.dp))
+                .background(Color(0xFF0A1930))
+                .border(2.dp, AccentBlue.copy(alpha = 0.48f), RoundedCornerShape(9.dp))
                 .padding(2.dp),
             userScrollEnabled = false,
         ) {
@@ -450,7 +454,7 @@ fun OnlineMatchScreen(
                         .aspectRatio(1f)
                         .padding(0.6.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(if ((index / ONLINE_BOARD_SIZE + index % ONLINE_BOARD_SIZE) % 2 == 0) Color(0xFF203753) else Color(0xFF294564))
+                        .background(if ((index / ONLINE_BOARD_SIZE + index % ONLINE_BOARD_SIZE) % 2 == 0) Color(0xFF10243F) else Color(0xFF17304F))
                         .clickable(enabled = inMatch && !gameOver && currentMark == myMark && mark.isBlank()) {
                             send("move", JSONObject().put("index", index))
                         },
@@ -459,7 +463,7 @@ fun OnlineMatchScreen(
                     if (mark == "X" || mark == "O") {
                         Text(
                             mark,
-                            color = if (mark == "X") GoldLight else Color(0xFF6BF0BE),
+                            color = if (mark == "X") AccentBlue else Emerald,
                             fontWeight = FontWeight.Black,
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,

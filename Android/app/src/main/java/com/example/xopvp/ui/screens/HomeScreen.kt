@@ -62,6 +62,7 @@ fun HomeScreen(
     Column(
         modifier = Modifier
             .verticalScroll(rememberScrollState())
+            .background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16))))
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(17.dp),
     ) {
@@ -108,25 +109,25 @@ private fun WelcomeCard(english: Boolean, onOpenGames: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(194.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF0B3C4B), EmeraldDark)))
-            .border(1.dp, Gold.copy(alpha = 0.30f), RoundedCornerShape(26.dp)),
+            .height(208.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF07152C), Color(0xFF0B3151), Color(0xFF075A50))))
+            .border(1.dp, Gold.copy(alpha = 0.42f), RoundedCornerShape(28.dp)),
     ) {
         androidx.compose.foundation.Image(
             painter = painterResource(R.drawable.sham_play_trophy),
             contentDescription = null,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .width(164.dp)
-                .height(142.dp)
+                .width(174.dp)
+                .height(156.dp)
                 .clip(RoundedCornerShape(20.dp)),
             contentScale = ContentScale.Crop,
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.68f)
-                .height(194.dp)
+                .height(208.dp)
                 .align(Alignment.CenterStart)
                 .background(
                     Brush.horizontalGradient(
@@ -136,9 +137,9 @@ private fun WelcomeCard(english: Boolean, onOpenGames: () -> Unit) {
         )
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.68f)
+                .fillMaxWidth(0.70f)
                 .align(Alignment.CenterStart)
-                .padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+                .padding(start = 18.dp, end = 8.dp, top = 15.dp, bottom = 15.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("SHAM PLAY", color = GoldLight, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.8.sp)
@@ -201,10 +202,11 @@ private fun FeaturedGameCard(english: Boolean, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel),
+        colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.96f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, AccentBlue.copy(alpha = 0.24f), RoundedCornerShape(22.dp)),
+            .border(1.dp, AccentBlue.copy(alpha = 0.30f), RoundedCornerShape(22.dp)),
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -275,8 +277,8 @@ private fun FeaturePill(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Panel)
-            .border(1.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+            .background(Brush.verticalGradient(listOf(PanelRaised, Panel)))
+            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
             .padding(horizontal = 8.dp, vertical = 11.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -293,7 +295,7 @@ private fun WalletCard(english: Boolean, onOpenWallet: () -> Unit) {
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Gold.copy(alpha = 0.22f), RoundedCornerShape(20.dp)),
+            .border(1.dp, Gold.copy(alpha = 0.30f), RoundedCornerShape(20.dp)),
     ) {
         Row(
             modifier = Modifier.padding(15.dp),

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,7 +50,7 @@ import com.example.xopvp.ui.theme.TextPrimary
 @Composable
 fun GamesScreen(english: Boolean = false, onOpenXo: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16)))).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -114,7 +115,7 @@ private fun GamesIntroCard(english: Boolean) {
     Box(
         modifier = Modifier.fillMaxWidth().height(132.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF112B4D), Color(0xFF103C4B), PanelRaised)))
+            .background(Brush.linearGradient(listOf(Color(0xFF0A1B37), Color(0xFF0B3550), Color(0xFF075849))))
             .border(1.dp, Gold.copy(alpha = 0.26f), RoundedCornerShape(22.dp)),
     ) {
         androidx.compose.foundation.Image(
@@ -156,7 +157,8 @@ private fun GameCatalogCard(
         enabled = enabled,
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
-        modifier = Modifier.fillMaxWidth().border(1.dp, accent.copy(alpha = if (enabled) 0.32f else 0.14f), RoundedCornerShape(22.dp)),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (enabled) 4.dp else 1.dp),
+        modifier = Modifier.fillMaxWidth().border(1.dp, accent.copy(alpha = if (enabled) 0.38f else 0.18f), RoundedCornerShape(22.dp)),
     ) {
         Row(
             modifier = Modifier.padding(15.dp),
@@ -196,11 +198,12 @@ fun GameHubScreen(
     onPlayPaid: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF08162D), Ink, Color(0xFF040A16)))).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         Card(
             colors = CardDefaults.cardColors(containerColor = PanelRaised),
+            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.30f), RoundedCornerShape(24.dp)),
         ) {
@@ -266,8 +269,9 @@ private fun ModeCard(
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(19.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        modifier = Modifier.fillMaxWidth().border(1.dp, accent.copy(alpha = 0.24f), RoundedCornerShape(19.dp)),
+        colors = CardDefaults.cardColors(containerColor = PanelRaised),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        modifier = Modifier.fillMaxWidth().border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(19.dp)),
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
