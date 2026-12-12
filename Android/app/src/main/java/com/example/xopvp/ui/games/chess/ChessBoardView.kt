@@ -81,15 +81,16 @@ fun ChessBoardView(
                     ) {
                         if (isDestination && piece == '.') {
                             Box(
-                                modifier = Modifier.fillMaxSize(0.25f)
+                                modifier = Modifier.fillMaxSize(0.34f)
                                     .clip(CircleShape)
-                                    .background(Color(0x88405E3A)),
+                                    .background(Color(0xCC274B34))
+                                    .border(1.5.dp, Color(0xDDFFFFFF), CircleShape),
                             )
                         } else if (isDestination) {
                             Box(
                                 modifier = Modifier.fillMaxSize(0.88f)
                                     .clip(RoundedCornerShape(50))
-                                    .border(3.dp, Color(0xAA315B39), RoundedCornerShape(50)),
+                                    .border(4.dp, Color(0xEE274B34), RoundedCornerShape(50)),
                             )
                         }
                         if (piece != '.') {
