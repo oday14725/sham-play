@@ -754,12 +754,9 @@ export class GameLobby extends DurableObject {
     if (!userId) return;
     this.waiting = this.waiting.filter((item) => item.user?.id !== userId);
     await this.deleteQueueEntry(userId);
-    const room = Array.from(this.rooms.values()).find((candidate) =>
-      candidate.status === "active" && (
-        (candidate.players.X.user.id === userId && candidate.players.X.forfeited !== true) ||
-        (candidate.players.O.user.id === userId && candidate.players.O.forfeited !== true)
-      ),
-    );
+    // Also mark a player as departed while a finished/settling result is still
+    // awaiting delivery, so the Leave button can never restore that same room.
+    const room = this.findRoomForUser(userId);
     if (!room) return;
     const mark = room.players.X.user.id === userId ? "X" : "O";
     const player = room.players[mark];
@@ -778,13 +775,16 @@ export class GameLobby extends DurableObject {
       sourceConnection.roomId = null;
       sourceConnection.mark = null;
     }
-    if (room.players.X.forfeited === true && room.players.O.forfeited === true) {
+    if (room.status === "active" &&
+        room.players.X.forfeited === true && room.players.O.forfeited === true) {
       await this.finish(room, null, "double-forfeit");
       return;
     }
     await this.persistRoom(room);
-    this.broadcastState(room);
-    await this.scheduleNextAlarm();
+    if (room.status === "active") {
+      this.broadcastState(room);
+      await this.scheduleNextAlarm();
+    }
   }
 
   async onClose(socket) {
