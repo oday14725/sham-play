@@ -192,21 +192,61 @@ object ChessEngine {
         return ChessGameStatus(false, inCheck, claimableDrawReason = claimable)
     }
 
-    /** A modest practice opponent that always chooses a legal move. */
+    /**
+     * A modest practice opponent. In addition to captures and checks, it values
+     * development and pawn progress. Randomizing equally scored moves prevents
+     * the previous maxByOrNull tie behaviour from repeatedly bouncing the same
+     * knight between its two earliest generated squares.
+     */
     fun chooseComputerMove(position: ChessPosition): ChessMove? {
         val moves = legalMoves(position)
-        return moves.maxByOrNull { move ->
+        if (moves.isEmpty()) return null
+
+        fun positionalBonus(move: ChessMove): Int {
+            val piece = position.board[move.from].lowercaseChar()
+            val fromRow = move.from / 8
+            val toRow = move.to / 8
+            val toFile = move.to % 8
+            val homeRow = if (position.whiteToMove) 7 else 0
+            val centerDistance = kotlin.math.abs(toRow * 2 - 7) +
+                kotlin.math.abs(toFile * 2 - 7)
+            val centerBonus = (14 - centerDistance) / 2
+
+            return when (piece) {
+                'p' -> {
+                    val advance = if (position.whiteToMove) fromRow - toRow else toRow - fromRow
+                    advance * 4 + if (toFile in 2..5) 3 else 0
+                }
+                'n', 'b' -> when {
+                    fromRow == homeRow && toRow != homeRow -> 18 + centerBonus
+                    fromRow != homeRow && toRow == homeRow -> -22 + centerBonus
+                    else -> centerBonus
+                }
+                'q' -> if (position.fullmoveNumber < 8 && fromRow == homeRow) -8 else centerBonus
+                'r' -> if (position.fullmoveNumber < 8 && fromRow == homeRow) -8 else centerBonus
+                'k' -> if (kotlin.math.abs(move.to % 8 - move.from % 8) == 2) 28 else {
+                    if (position.fullmoveNumber < 8) -12 else centerBonus
+                }
+                else -> 0
+            }
+        }
+
+        fun score(move: ChessMove): Int {
             val next = applyUnchecked(position, move)
             val captured = position.board[move.to].takeIf { it != '.' }
                 ?: if (position.board[move.from].lowercaseChar() == 'p' &&
                     position.enPassantSquare == move.to
                 ) 'p' else '.'
             val outcome = statusWithoutHistory(next)
-            (pieceValues[captured.lowercaseChar()] ?: 0) +
+            return (pieceValues[captured.lowercaseChar()] ?: 0) +
                 (if (move.promotion != null) (pieceValues[move.promotion] ?: 0) else 0) +
                 (if (isInCheck(next.board, next.whiteToMove)) 35 else 0) +
-                (if (outcome.reason == ChessEndReason.CHECKMATE) 100_000 else 0)
+                (if (outcome.reason == ChessEndReason.CHECKMATE) 100_000 else 0) +
+                positionalBonus(move)
         }
+
+        val bestScore = moves.maxOf(::score)
+        return moves.filter { score(it) == bestScore }.random()
     }
 
     private fun statusWithoutHistory(position: ChessPosition): ChessGameStatus {
