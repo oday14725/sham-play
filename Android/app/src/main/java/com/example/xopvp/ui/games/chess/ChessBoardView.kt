@@ -90,7 +90,8 @@ fun ChessBoardView(
                             Box(
                                 modifier = Modifier.fillMaxSize(0.88f)
                                     .clip(RoundedCornerShape(50))
-                                    .border(4.dp, Color(0xEE274B34), RoundedCornerShape(50)),
+                                    .background(Color(0x335E1B23))
+                                    .border(4.dp, Color(0xFFE04A5A), RoundedCornerShape(50)),
                             )
                         }
                         if (piece != '.') {
