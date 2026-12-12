@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.example.xopvp.domain.games.ChessEngine
 import com.example.xopvp.domain.games.ChessEndReason
 import com.example.xopvp.domain.games.ChessMove
+import com.example.xopvp.domain.games.ChessTapResult
 import com.example.xopvp.ui.theme.AccentCyan
 import com.example.xopvp.ui.theme.AccentPink
 import com.example.xopvp.ui.theme.Emerald

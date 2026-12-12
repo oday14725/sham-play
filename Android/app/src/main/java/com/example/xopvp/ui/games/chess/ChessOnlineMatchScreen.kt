@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.example.xopvp.data.session.SessionStore
 import com.example.xopvp.domain.games.ChessEngine
 import com.example.xopvp.domain.games.ChessMove
+import com.example.xopvp.domain.games.ChessTapResult
 import com.example.xopvp.domain.games.ChessPosition
 import com.example.xopvp.service.MatchKeepAliveService
 import com.example.xopvp.service.MatchNotifications
