@@ -39,7 +39,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: Android
-        run: gradle --no-daemon --stacktrace assembleDebug
+        run: gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

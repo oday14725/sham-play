@@ -38,6 +38,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.xopvp.R
+import com.example.xopvp.domain.games.GameAccent
+import com.example.xopvp.domain.games.GameAvailability
+import com.example.xopvp.domain.games.GameCatalog
 import com.example.xopvp.ui.theme.AccentBlue
 import com.example.xopvp.ui.theme.AccentPink
 import com.example.xopvp.ui.theme.AccentViolet
@@ -67,26 +70,24 @@ fun GamesScreen(english: Boolean = false, onOpenXo: () -> Unit) {
         }
         GamesIntroCard(english)
         Text(if (english) "Available games" else "الألعاب المتاحة", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        GameCatalogCard(
-            symbol = "X O",
-            title = if (english) "Five in a Row" else "خمسة متتالية",
-            description = if (english) "Play locally, challenge a player online, or enter a Coins table."
-            else "العب محليًا، تحدَّ لاعبًا أونلاين، أو ادخل إحدى طاولات Coins.",
-            state = if (english) "Available now" else "متاحة الآن",
-            enabled = true,
-            accent = AccentCyan,
-            onClick = onOpenXo,
-        )
-        GameCatalogCard(
-            symbol = "♟",
-            title = if (english) "Chess" else "الشطرنج",
-            description = if (english) "A full chess experience is being prepared."
-            else "نعمل على تجهيز تجربة شطرنج متكاملة.",
-            state = if (english) "In development" else "قيد التطوير",
-            enabled = false,
-            accent = AccentViolet,
-            onClick = {},
-        )
+        GameCatalog.games.forEach { game ->
+            val isAvailable = game.availability == GameAvailability.AVAILABLE
+            val accent = when (game.accent) {
+                GameAccent.CYAN -> AccentCyan
+                GameAccent.VIOLET -> AccentViolet
+            }
+            GameCatalogCard(
+                symbol = game.symbol,
+                title = game.title(english),
+                description = game.description(english),
+                state = game.availabilityLabel(english),
+                enabled = isAvailable,
+                accent = accent,
+                onClick = {
+                    if (game.id == GameCatalog.FIVE_IN_A_ROW_ID) onOpenXo()
+                },
+            )
+        }
         Card(
             modifier = Modifier.fillMaxWidth().border(1.dp, AccentPink.copy(alpha = 0.28f), RoundedCornerShape(18.dp)),
             shape = RoundedCornerShape(18.dp),
