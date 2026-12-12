@@ -156,6 +156,38 @@ class ChessEngineTest {
     }
 
     @Test
+    fun positionShownInPracticeScreenshotAllowsThePawnToContinue() {
+        val position = ChessEngine.fromFen(
+            "r1bqkbnr/pppppppp/n7/8/2PPP3/PPN2N2/5PPP/R1BQKB1R w KQkq - 0 8"
+        )
+        val e4Moves = ChessEngine.legalMovesFrom(position, ChessEngine.parseSquare("e4"))
+        assertTrue("The pawn on e4 must be able to advance to e5", e4Moves.any {
+            it.to == ChessEngine.parseSquare("e5")
+        })
+        val c3Moves = ChessEngine.legalMovesFrom(position, ChessEngine.parseSquare("c3"))
+        assertTrue("The knight on c3 must still have moves", c3Moves.isNotEmpty())
+    }
+
+    @Test
+    fun localComputerDoesNotKeepReturningItsDevelopedKnightToItsHomeSquare() {
+        var position = ChessEngine.applyUci(ChessEngine.initialPosition(), "e2e4")
+        val firstComputerMove = ChessEngine.chooseComputerMove(position)
+        assertNotNull(firstComputerMove)
+        position = ChessEngine.apply(position, firstComputerMove!!)
+        val whiteReply = ChessEngine.legalMoves(position).first {
+            it.from == ChessEngine.parseSquare("e4") && it.to == ChessEngine.parseSquare("e5")
+        }
+        position = ChessEngine.apply(position, whiteReply)
+        val secondComputerMove = ChessEngine.chooseComputerMove(position)
+        assertNotNull(secondComputerMove)
+        assertFalse(
+            "The computer should not simply reverse its previous development move",
+            firstComputerMove.from == secondComputerMove!!.to &&
+                firstComputerMove.to == secondComputerMove.from,
+        )
+    }
+
+    @Test
     fun startingPositionPerftDepthThreeMatchesKnownChessCount() {
         fun perft(position: ChessPosition, depth: Int): Long {
             if (depth == 0) return 1L
