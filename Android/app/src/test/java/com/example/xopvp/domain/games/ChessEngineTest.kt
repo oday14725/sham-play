@@ -316,7 +316,14 @@ class ChessEngineTest {
             assertEquals("Move $plies must alternate the side to move", !sideToMove, position.whiteToMove)
             assertEquals("Move $plies must leave one white king", 1, position.board.count { it == 'K' })
             assertEquals("Move $plies must leave one black king", 1, position.board.count { it == 'k' })
-            assertEquals("Move $plies must round-trip through FEN", position, ChessEngine.fromFen(ChessEngine.toFen(position)))
+            val fen = ChessEngine.toFen(position)
+            val restored = ChessEngine.fromFen(fen)
+            assertEquals("Move $plies must round-trip through FEN", fen, ChessEngine.toFen(restored))
+            assertEquals(
+                "Move $plies must preserve the legal move set after FEN round-trip",
+                ChessEngine.legalMoves(position).map { ChessEngine.toUci(it) }.toSet(),
+                ChessEngine.legalMoves(restored).map { ChessEngine.toUci(it) }.toSet(),
+            )
             history += before.fullmoveNumber.toString() + (if (sideToMove) "." else "...") + uci
             plies++
         }
@@ -378,6 +385,35 @@ class ChessEngineTest {
             ChessTapResult.Ignore,
             ChessEngine.resolveSquareTap(position, e2, e5),
         )
+    }
+
+
+    @Test
+    fun tapResolverAcceptsCaptureDestinationsForEveryPieceType() {
+        val cases = listOf(
+            "4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1" to "e4d5",
+            "4k3/8/3p4/8/2N5/8/8/4K3 w - - 0 1" to "c4d6",
+            "4k3/8/5p2/8/3B4/8/8/4K3 w - - 0 1" to "d4f6",
+            "4k3/8/4p3/8/4R3/8/8/4K3 w - - 0 1" to "e4e6",
+            "4k3/8/8/4p3/3Q4/8/8/4K3 w - - 0 1" to "d4e5",
+            "8/8/8/8/4Kp2/8/8/4k3 w - - 0 1" to "e4f4",
+        )
+
+        for ((fen, uci) in cases) {
+            val position = ChessEngine.fromFen(fen)
+            val from = ChessEngine.parseSquare(uci.substring(0, 2))
+            val to = ChessEngine.parseSquare(uci.substring(2, 4))
+            assertEquals(
+                "The attacking piece at ${uci.substring(0, 2)} must be selectable",
+                ChessTapResult.Select(from),
+                ChessEngine.resolveSquareTap(position, null, from),
+            )
+            assertEquals(
+                "The occupied enemy destination ${uci.substring(2, 4)} must execute a capture",
+                ChessTapResult.PlayMove(ChessMove(from, to)),
+                ChessEngine.resolveSquareTap(position, from, to),
+            )
+        }
     }
 
     @Test
