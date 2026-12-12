@@ -493,7 +493,7 @@ object ChessEngine {
                 if (piece != '.') {
                     if (piece.isUpperCase() == byWhite) {
                         val kind = piece.lowercaseChar()
-                        val diagonal = direction == -9 || direction == -7 || direction == 7 || direction == 9
+                        val diagonal = direction == -17 || direction == -15 || direction == 15 || direction == 17
                         if (kind == 'q' || (distance == 1 && kind == 'k') ||
                             (diagonal && kind == 'b') || (!diagonal && kind == 'r')) return true
                     }
