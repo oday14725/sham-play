@@ -357,7 +357,7 @@ private fun SupportCard(english: Boolean, onClick: () -> Unit) {
                         color = Gold,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(onClick = onClick).padding(start = 6.dp, vertical = 4.dp),
+                        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp),
                     )
                 }
             }
