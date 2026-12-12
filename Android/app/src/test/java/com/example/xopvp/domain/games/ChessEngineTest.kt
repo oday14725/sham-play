@@ -188,6 +188,62 @@ class ChessEngineTest {
     }
 
     @Test
+    fun capturesAreGeneratedAndAppliedForEveryPieceType() {
+        fun assertCapture(fen: String, uci: String, capturedSquare: String, movingPiece: Char) {
+            val position = ChessEngine.fromFen(fen)
+            val from = ChessEngine.parseSquare(uci.substring(0, 2))
+            val to = ChessEngine.parseSquare(uci.substring(2, 4))
+            assertTrue(
+                "Expected capture $uci to appear in legal moves",
+                ChessEngine.legalMovesFrom(position, from).any { it.to == to }
+            )
+            val next = ChessEngine.applyUci(position, uci)
+            assertEquals(movingPiece, next.board[to])
+            assertEquals('.', next.board[from])
+            assertFalse("Captured piece must be removed from its square", next.board[ChessEngine.parseSquare(capturedSquare)].isLowerCase())
+        }
+
+        // Pawn captures diagonally, not straight ahead.
+        assertCapture("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5", "d5", 'P')
+        // Knights jump to a square occupied by an opposing piece.
+        assertCapture("4k3/8/3p4/8/2N5/8/8/4K3 w - - 0 1", "c4d6", "d6", 'N')
+        // Sliding pieces capture the first opposing piece on their ray.
+        assertCapture("4k3/8/5p2/8/3B4/8/8/4K3 w - - 0 1", "d4f6", "f6", 'B')
+        assertCapture("4k3/8/4p3/8/4R3/8/8/4K3 w - - 0 1", "e4e6", "e6", 'R')
+        assertCapture("4k3/8/8/4p3/3Q4/8/8/4K3 w - - 0 1", "d4e5", "e5", 'Q')
+        // A king may capture an adjacent enemy piece only if the destination is safe.
+        assertCapture("8/8/8/8/4Kp2/8/8/4k3 w - - 0 1", "e4f4", "f4", 'K')
+    }
+
+    @Test
+    fun pawnCanAdvanceAgainAfterTheOpponentReplies() {
+        var position = ChessEngine.initialPosition()
+        for (move in listOf("e2e4", "a7a6")) {
+            position = ChessEngine.applyUci(position, move)
+        }
+        assertTrue(
+            ChessEngine.legalMovesFrom(position, ChessEngine.parseSquare("e4"))
+                .any { it.to == ChessEngine.parseSquare("e5") }
+        )
+        position = ChessEngine.applyUci(position, "e4e5")
+        assertEquals('P', position.board[ChessEngine.parseSquare("e5")])
+    }
+
+    @Test
+    fun knightCanMoveAgainAfterTheOpponentReplies() {
+        var position = ChessEngine.initialPosition()
+        for (move in listOf("g1f3", "g8f6")) {
+            position = ChessEngine.applyUci(position, move)
+        }
+        assertTrue(
+            ChessEngine.legalMovesFrom(position, ChessEngine.parseSquare("f3"))
+                .any { it.to == ChessEngine.parseSquare("g5") }
+        )
+        position = ChessEngine.applyUci(position, "f3g5")
+        assertEquals('N', position.board[ChessEngine.parseSquare("g5")])
+    }
+
+    @Test
     fun startingPositionPerftDepthThreeMatchesKnownChessCount() {
         fun perft(position: ChessPosition, depth: Int): Long {
             if (depth == 0) return 1L
