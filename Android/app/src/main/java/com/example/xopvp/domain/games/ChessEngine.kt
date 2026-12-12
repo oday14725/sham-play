@@ -300,63 +300,53 @@ object ChessEngine {
         return ChessGameStatus(false, check)
     }
 
+    private fun toMailbox(square: Int): Int = (square / 8) * 16 + square % 8
+    private fun fromMailbox(square: Int): Int = (square / 16) * 8 + square % 16
+    private fun onMailbox(square: Int): Boolean = (square and 0x88) == 0
+
     private fun pseudoLegalMoves(position: ChessPosition): List<ChessMove> {
         val board = position.board
-        val moves = ArrayList<ChessMove>(64)
-        val white = position.whiteToMove
-
-        fun addMove(from: Int, to: Int) {
-            if (to !in 0..63) return
+        val result = ArrayList<ChessMove>(64)
+        val movingWhite = position.whiteToMove
+        fun add(from88: Int, to88: Int) {
+            if (!onMailbox(to88)) return
+            val from = fromMailbox(from88)
+            val to = fromMailbox(to88)
             val target = board[to]
-            if (target != '.' && target.isUpperCase() == white) return
+            if (target != '.' && target.isUpperCase() == movingWhite) return
             if (target.lowercaseChar() == 'k') return
-            val targetRow = to / 8
-            if (board[from].lowercaseChar() == 'p' && (targetRow == 0 || targetRow == 7)) {
-                promotionPieces.forEach { moves += ChessMove(from, to, it) }
-            } else {
-                moves += ChessMove(from, to)
-            }
+            if (board[from].lowercaseChar() == 'p' && (to / 8 == 0 || to / 8 == 7))
+                promotionPieces.forEach { result += ChessMove(from, to, it) }
+            else result += ChessMove(from, to)
         }
-
         for (from in 0 until 64) {
             val piece = board[from]
-            if (piece == '.' || piece.isUpperCase() != white) continue
-            val row = from / 8
-            val file = from % 8
+            if (piece == '.' || piece.isUpperCase() != movingWhite) continue
+            val from88 = toMailbox(from)
             when (piece.lowercaseChar()) {
                 'p' -> {
-                    val direction = if (white) -1 else 1
-                    val nextRow = row + direction
-                    if (nextRow in 0..7) {
-                        val forward = nextRow * 8 + file
-                        if (board[forward] == '.') {
-                            addMove(from, forward)
-                            val startingRow = if (white) 6 else 1
-                            val doubleRow = row + direction * 2
-                            if (row == startingRow && board[doubleRow * 8 + file] == '.') {
-                                addMove(from, doubleRow * 8 + file)
-                            }
-                        }
-                        for (fileDelta in listOf(-1, 1)) {
-                            val targetFile = file + fileDelta
-                            if (targetFile !in 0..7) continue
-                            val target = nextRow * 8 + targetFile
-                            if (board[target] != '.' && board[target].isUpperCase() != white) {
-                                addMove(from, target)
-                            } else if (position.enPassantSquare == target) {
-                                moves += ChessMove(from, target)
-                            }
-                        }
+                    val step = if (movingWhite) -16 else 16
+                    val one = from88 + step
+                    if (onMailbox(one) && board[fromMailbox(one)] == '.') {
+                        add(from88, one)
+                        val startRank = if (movingWhite) 6 else 1
+                        val two = from88 + step * 2
+                        if (from / 8 == startRank && onMailbox(two) && board[fromMailbox(two)] == '.') add(from88, two)
+                    }
+                    for (fileStep in intArrayOf(-1, 1)) {
+                        val target88 = from88 + step + fileStep
+                        if (!onMailbox(target88)) continue
+                        val target = fromMailbox(target88)
+                        val occupant = board[target]
+                        if (occupant != '.' && occupant.isUpperCase() != movingWhite && occupant.lowercaseChar() != 'k')
+                            add(from88, target88)
+                        else if (position.enPassantSquare == target) add(from88, target88)
                     }
                 }
-                'n' -> {
-                    for (step in knightSteps) {
-                        val to = from + step
-                        if (to !in 0..63) continue
-                        if (kotlin.math.abs(to / 8 - row) + kotlin.math.abs(to % 8 - file) == 3 &&
-                            to / 8 != row && to % 8 != file
-                        ) addMove(from, to)
-                    }
+                'n' -> knightSteps.forEach { add(from88, from88 + it) }
+                'k' -> {
+                    kingSteps.forEach { add(from88, from88 + it) }
+                    addCastlingMoves(position, from, result)
                 }
                 'b', 'r', 'q' -> {
                     val directions = when (piece.lowercaseChar()) {
@@ -365,38 +355,22 @@ object ChessEngine {
                         else -> bishopDirections + rookDirections
                     }
                     for (direction in directions) {
-                        val (dr, df) = directionToDelta(direction)
-                        var r = row + dr
-                        var f = file + df
-                        while (r in 0..7 && f in 0..7) {
-                            val to = r * 8 + f
-                            val target = board[to]
-                            if (target == '.') {
-                                moves += ChessMove(from, to)
-                            } else {
-                                if (target.isUpperCase() != white && target.lowercaseChar() != 'k') {
-                                    moves += ChessMove(from, to)
-                                }
+                        var target88 = from88 + direction
+                        while (onMailbox(target88)) {
+                            val target = board[fromMailbox(target88)]
+                            if (target == '.') result += ChessMove(from, fromMailbox(target88))
+                            else {
+                                if (target.isUpperCase() != movingWhite && target.lowercaseChar() != 'k')
+                                    result += ChessMove(from, fromMailbox(target88))
                                 break
                             }
-                            r += dr
-                            f += df
+                            target88 += direction
                         }
                     }
                 }
-                'k' -> {
-                    for (step in kingSteps) {
-                        val to = from + step
-                        if (to !in 0..63) continue
-                        if (kotlin.math.abs(to / 8 - row) <= 1 &&
-                            kotlin.math.abs(to % 8 - file) <= 1
-                        ) addMove(from, to)
-                    }
-                    addCastlingMoves(position, from, moves)
-                }
             }
         }
-        return moves
+        return result
     }
 
     private fun addCastlingMoves(position: ChessPosition, from: Int, moves: MutableList<ChessMove>) {
@@ -497,47 +471,35 @@ object ChessEngine {
     }
 
     private fun isSquareAttacked(board: List<Char>, target: Int, byWhite: Boolean): Boolean {
-        val row = target / 8
-        val file = target % 8
-        val pawnRow = row + if (byWhite) 1 else -1
-        if (pawnRow in 0..7) {
-            for (df in listOf(-1, 1)) {
-                val pawnFile = file + df
-                if (pawnFile in 0..7) {
-                    if (board[pawnRow * 8 + pawnFile] == (if (byWhite) 'P' else 'p')) return true
-                }
-            }
+        val target88 = toMailbox(target)
+        val pawnSource = target88 + if (byWhite) 16 else -16
+        for (fileStep in intArrayOf(-1, 1)) {
+            val source = pawnSource + fileStep
+            if (onMailbox(source) && board[fromMailbox(source)] == (if (byWhite) 'P' else 'p')) return true
         }
-
-        for ((dr, df) in listOf(
-            -2 to -1, -2 to 1, -1 to -2, -1 to 2,
-            1 to -2, 1 to 2, 2 to -1, 2 to 1,
-        )) {
-            val r = row + dr
-            val f = file + df
-            if (r in 0..7 && f in 0..7) {
-                if (board[r * 8 + f] == (if (byWhite) 'N' else 'n')) return true
-            }
+        for (offset in knightSteps) {
+            val source = target88 + offset
+            if (onMailbox(source) && board[fromMailbox(source)] == (if (byWhite) 'N' else 'n')) return true
         }
-
-        val rayDirections = bishopDirections.map(::directionToDelta) + rookDirections.map(::directionToDelta)
-        for ((dr, df) in rayDirections) {
-            var r = row + dr
-            var f = file + df
+        for (offset in kingSteps) {
+            val source = target88 + offset
+            if (onMailbox(source) && board[fromMailbox(source)] == (if (byWhite) 'K' else 'k')) return true
+        }
+        for (direction in bishopDirections + rookDirections) {
+            var source = target88 + direction
             var distance = 1
-            while (r in 0..7 && f in 0..7) {
-                val piece = board[r * 8 + f]
+            while (onMailbox(source)) {
+                val piece = board[fromMailbox(source)]
                 if (piece != '.') {
                     if (piece.isUpperCase() == byWhite) {
                         val kind = piece.lowercaseChar()
+                        val diagonal = direction == -9 || direction == -7 || direction == 7 || direction == 9
                         if (kind == 'q' || (distance == 1 && kind == 'k') ||
-                            (if (kotlin.math.abs(dr) == kotlin.math.abs(df)) kind == 'b' else kind == 'r')
-                        ) return true
+                            (diagonal && kind == 'b') || (!diagonal && kind == 'r')) return true
                     }
                     break
                 }
-                r += dr
-                f += df
+                source += direction
                 distance++
             }
         }

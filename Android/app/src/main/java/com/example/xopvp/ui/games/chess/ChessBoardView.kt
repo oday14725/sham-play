@@ -15,15 +15,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,8 +60,6 @@ fun ChessBoardView(
     onSquareTap: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val latestOnSquareTap = rememberUpdatedState(onSquareTap)
-
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
             modifier = modifier
@@ -72,18 +68,7 @@ fun ChessBoardView(
                 .clip(RoundedCornerShape(12.dp))
                 .border(2.dp, Color(0xFF33435E), RoundedCornerShape(12.dp))
                 .background(DarkSquare)
-                .padding(2.dp)
-                .pointerInput(enabled, flipBoard) {
-                    val boardSize = size
-                    detectTapGestures { offset ->
-                        if (!enabled || boardSize.width <= 0 || boardSize.height <= 0) {
-                            return@detectTapGestures
-                        }
-                        val row = (offset.y / boardSize.height * 8f).toInt().coerceIn(0, 7)
-                        val file = (offset.x / boardSize.width * 8f).toInt().coerceIn(0, 7)
-                        latestOnSquareTap.value(chessBoardIndexForDisplay(row, file, flipBoard))
-                    }
-                },
+                .padding(2.dp),
         ) {
             for (row in 0 until 8) {
                 Row(modifier = Modifier.weight(1f)) {
@@ -104,7 +89,8 @@ fun ChessBoardView(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .background(squareColor),
+                                .background(squareColor)
+                                .clickable(enabled = enabled) { onSquareTap(index) },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (isDestination && piece == '.') {
