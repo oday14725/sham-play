@@ -295,6 +295,61 @@ class ChessEngineTest {
         assertTrue("The game must reach a legal terminal position or automatic draw", ChessEngine.status(position).finished)
     }
 
+
+    @Test
+    fun tapResolverAllowsPawnToAdvanceAgainAfterOpponentReply() {
+        var position = ChessEngine.initialPosition()
+        val e2 = ChessEngine.parseSquare("e2")
+        val e4 = ChessEngine.parseSquare("e4")
+        val e5 = ChessEngine.parseSquare("e5")
+
+        assertEquals(ChessTapResult.Select(e2), ChessEngine.resolveSquareTap(position, null, e2))
+        assertEquals(
+            ChessTapResult.PlayMove(ChessMove(e2, e4)),
+            ChessEngine.resolveSquareTap(position, e2, e4),
+        )
+
+        position = ChessEngine.applyUci(position, "e2e4")
+        position = ChessEngine.applyUci(position, "a7a6")
+        assertEquals(ChessTapResult.Select(e4), ChessEngine.resolveSquareTap(position, null, e4))
+        assertEquals(
+            ChessTapResult.PlayMove(ChessMove(e4, e5)),
+            ChessEngine.resolveSquareTap(position, e4, e5),
+        )
+    }
+
+    @Test
+    fun tapResolverAllowsKnightToMoveRepeatedlyAcrossTurns() {
+        var position = ChessEngine.initialPosition()
+        val g1 = ChessEngine.parseSquare("g1")
+        val f3 = ChessEngine.parseSquare("f3")
+        val g5 = ChessEngine.parseSquare("g5")
+        assertEquals(ChessTapResult.Select(g1), ChessEngine.resolveSquareTap(position, null, g1))
+        assertEquals(
+            ChessTapResult.PlayMove(ChessMove(g1, f3)),
+            ChessEngine.resolveSquareTap(position, g1, f3),
+        )
+
+        position = ChessEngine.applyUci(position, "g1f3")
+        position = ChessEngine.applyUci(position, "g8f6")
+        assertEquals(ChessTapResult.Select(f3), ChessEngine.resolveSquareTap(position, null, f3))
+        assertEquals(
+            ChessTapResult.PlayMove(ChessMove(f3, g5)),
+            ChessEngine.resolveSquareTap(position, f3, g5),
+        )
+    }
+
+    @Test
+    fun tapResolverKeepsSelectionAfterAnInvalidDestination() {
+        val position = ChessEngine.initialPosition()
+        val e2 = ChessEngine.parseSquare("e2")
+        val e5 = ChessEngine.parseSquare("e5")
+        assertEquals(
+            ChessTapResult.Ignore,
+            ChessEngine.resolveSquareTap(position, e2, e5),
+        )
+    }
+
     @Test
     fun startingPositionPerftDepthThreeMatchesKnownChessCount() {
         fun perft(position: ChessPosition, depth: Int): Long {

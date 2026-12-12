@@ -7,6 +7,15 @@ package com.example.xopvp.domain.games
  */
 data class ChessMove(val from: Int, val to: Int, val promotion: Char? = null)
 
+/** Pure result of tapping a square on a chess board. */
+sealed class ChessTapResult {
+    data class Select(val square: Int) : ChessTapResult()
+    object ClearSelection : ChessTapResult()
+    data class PlayMove(val move: ChessMove) : ChessTapResult()
+    data class Promote(val moves: List<ChessMove>) : ChessTapResult()
+    object Ignore : ChessTapResult()
+}
+
 data class ChessPosition(
     val board: List<Char>,
     val whiteToMove: Boolean,
@@ -128,6 +137,36 @@ object ChessEngine {
 
     fun legalMovesFrom(position: ChessPosition, square: Int): List<ChessMove> =
         legalMoves(position).filter { it.from == square }
+
+    /**
+     * Resolves one board tap consistently for local practice and online play.
+     * A valid destination is handled before piece reselection, so captures and
+     * promotion squares cannot be mistaken for a new selection. Invalid taps
+     * deliberately preserve the current selection.
+     */
+    fun resolveSquareTap(
+        position: ChessPosition,
+        selectedSquare: Int?,
+        tappedSquare: Int,
+        availableMoves: List<ChessMove> = legalMoves(position),
+    ): ChessTapResult {
+        require(tappedSquare in 0..63) { "Invalid tapped square." }
+        require(selectedSquare == null || selectedSquare in 0..63) { "Invalid selected square." }
+
+        if (selectedSquare == tappedSquare) return ChessTapResult.ClearSelection
+
+        val destinationMoves = selectedSquare?.let { from ->
+            availableMoves.filter { it.from == from && it.to == tappedSquare }
+        }.orEmpty()
+        if (destinationMoves.size > 1) return ChessTapResult.Promote(destinationMoves)
+        if (destinationMoves.size == 1) return ChessTapResult.PlayMove(destinationMoves.first())
+
+        val piece = position.board[tappedSquare]
+        if (piece != '.' && piece.isUpperCase() == position.whiteToMove) {
+            return ChessTapResult.Select(tappedSquare)
+        }
+        return ChessTapResult.Ignore
+    }
 
     fun apply(position: ChessPosition, move: ChessMove): ChessPosition {
         val accepted = legalMoves(position).firstOrNull {

@@ -90,26 +90,17 @@ fun ChessLocalScreen(english: Boolean, onBack: () -> Unit) {
 
     fun tapSquare(square: Int) {
         if (finished || computerThinking || !position.whiteToMove || pendingPromotion.isNotEmpty()) return
-        val piece = position.board[square]
-        if (selectedSquare < 0) {
-            if (piece != '.' && piece.isUpperCase()) selectedSquare = square
-            return
-        }
-        if (square == selectedSquare) {
-            selectedSquare = -1
-            return
-        }
-        if (piece != '.' && piece.isUpperCase()) {
-            selectedSquare = square
-            return
-        }
-        val choices = legalMoves.filter { it.from == selectedSquare && it.to == square }
-        when {
-            choices.size > 1 -> pendingPromotion = choices
-            choices.size == 1 -> commitMove(choices.first())
-            // Keep the source selected after an invalid destination tap. This lets
-            // the player try another square without selecting the piece again.
-            else -> Unit
+        when (val result = ChessEngine.resolveSquareTap(
+            position = position,
+            selectedSquare = selectedSquare.takeIf { it >= 0 },
+            tappedSquare = square,
+            availableMoves = legalMoves,
+        )) {
+            is ChessTapResult.Select -> selectedSquare = result.square
+            ChessTapResult.ClearSelection -> selectedSquare = -1
+            is ChessTapResult.PlayMove -> commitMove(result.move)
+            is ChessTapResult.Promote -> pendingPromotion = result.moves
+            ChessTapResult.Ignore -> Unit
         }
     }
 

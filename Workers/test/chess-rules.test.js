@@ -148,3 +148,55 @@ test("starting position perft through depth three matches the canonical counts",
   assert.equal(perft(START_CHESS_FEN, 2), 400);
   assert.equal(perft(START_CHESS_FEN, 3), 8902);
 });
+
+
+function boardIndex(square) {
+  return (8 - Number(square[1])) * 8 + "abcdefgh".indexOf(square[0]);
+}
+
+test("server generates and applies captures for every piece type", () => {
+  const cases = [
+    ["4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5", "P"],
+    ["4k3/8/3p4/8/2N5/8/8/4K3 w - - 0 1", "c4d6", "N"],
+    ["4k3/8/5p2/8/3B4/8/8/4K3 w - - 0 1", "d4f6", "B"],
+    ["4k3/8/4p3/8/4R3/8/8/4K3 w - - 0 1", "e4e6", "R"],
+    ["4k3/8/8/4p3/3Q4/8/8/4K3 w - - 0 1", "d4e5", "Q"],
+    ["8/8/8/8/4Kp2/8/8/4k3 w - - 0 1", "e4f4", "K"],
+  ];
+
+  for (const [fen, uci, movingPiece] of cases) {
+    const before = parseChessFen(fen);
+    const from = boardIndex(uci.slice(0, 2));
+    const to = boardIndex(uci.slice(2, 4));
+    assert.ok(
+      legalChessMoves(before).some((move) => move[0] === from && move[1] === to),
+      `expected legal capture ${uci}`,
+    );
+    const after = play(fen, uci);
+    assert.equal(after.board[to], movingPiece, `moving piece must occupy ${uci.slice(2, 4)}`);
+    assert.equal(after.board[from], ".", `source square must be empty after ${uci}`);
+  }
+});
+
+test("a pawn and a knight remain movable on later turns", () => {
+  let fen = START_CHESS_FEN;
+  fen = play(fen, "e2e4").fen;
+  fen = play(fen, "a7a6").fen;
+  assert.ok(legalChessMoves(parseChessFen(fen)).some((move) =>
+    move[0] === boardIndex("e4") && move[1] === boardIndex("e5")
+  ));
+  fen = play(fen, "e4e5").fen;
+  fen = play(fen, "g8f6").fen;
+  fen = play(fen, "g1f3").fen;
+  fen = play(fen, "b7b6").fen;
+  assert.ok(legalChessMoves(parseChessFen(fen)).some((move) =>
+    move[0] === boardIndex("f3") && move[1] === boardIndex("g5")
+  ));
+});
+
+test("server matches canonical Kiwipete tactical move counts", () => {
+  const fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+  assert.equal(perft(fen, 1), 48);
+  assert.equal(perft(fen, 2), 2039);
+  assert.equal(perft(fen, 3), 97862);
+});

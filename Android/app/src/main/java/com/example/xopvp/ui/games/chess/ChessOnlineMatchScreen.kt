@@ -131,28 +131,17 @@ fun ChessOnlineMatchScreen(
 
     fun tapSquare(square: Int) {
         if (!canMove) return
-        val piece = position.board[square]
-        val mineIsWhite = myMark == "X"
-        if (selectedSquare < 0) {
-            if (piece != '.' && piece.isUpperCase() == mineIsWhite) selectedSquare = square
-            return
-        }
-        if (square == selectedSquare) {
-            selectedSquare = -1
-            return
-        }
-        if (piece != '.' && piece.isUpperCase() == mineIsWhite) {
-            selectedSquare = square
-            return
-        }
-        val choices = legalMoves.filter { it.from == selectedSquare && it.to == square }
-        when {
-            choices.size > 1 -> pendingPromotion = choices
-            choices.size == 1 -> submitMove(choices.first())
-            // Keep the source selected after an invalid destination tap. A legal
-            // capture is still accepted below because occupied enemy targets are
-            // checked against the exact legal-move list before this fallback.
-            else -> Unit
+        when (val result = ChessEngine.resolveSquareTap(
+            position = position,
+            selectedSquare = selectedSquare.takeIf { it >= 0 },
+            tappedSquare = square,
+            availableMoves = legalMoves,
+        )) {
+            is ChessTapResult.Select -> selectedSquare = result.square
+            ChessTapResult.ClearSelection -> selectedSquare = -1
+            is ChessTapResult.PlayMove -> submitMove(result.move)
+            is ChessTapResult.Promote -> pendingPromotion = result.moves
+            ChessTapResult.Ignore -> Unit
         }
     }
 
