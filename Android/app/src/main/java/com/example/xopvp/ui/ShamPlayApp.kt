@@ -100,9 +100,11 @@ fun ShamPlayApp() {
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .build()
     }
-    val openSupport = {
-        runCatching {
+    val openSupport: () -> Unit = {
+        try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Nmr14725")))
+        } catch (_: Exception) {
+            // The support shortcut remains optional when no browser is available.
         }
     }
 
