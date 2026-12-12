@@ -150,7 +150,12 @@ test("starting position perft through depth three matches the canonical counts",
 });
 
 
+// Worker legal-move squares use 0x88 indices; API board snapshots are flat 0..63.
 function boardIndex(square) {
+  return ((8 - Number(square[1])) << 4) + "abcdefgh".indexOf(square[0]);
+}
+
+function boardArrayIndex(square) {
   return (8 - Number(square[1])) * 8 + "abcdefgh".indexOf(square[0]);
 }
 
@@ -166,15 +171,17 @@ test("server generates and applies captures for every piece type", () => {
 
   for (const [fen, uci, movingPiece] of cases) {
     const before = parseChessFen(fen);
-    const from = boardIndex(uci.slice(0, 2));
-    const to = boardIndex(uci.slice(2, 4));
+    const fromSquare = uci.slice(0, 2);
+    const toSquare = uci.slice(2, 4);
+    const from = boardIndex(fromSquare);
+    const to = boardIndex(toSquare);
     assert.ok(
       legalChessMoves(before).some((move) => move[0] === from && move[1] === to),
       `expected legal capture ${uci}`,
     );
     const after = play(fen, uci);
-    assert.equal(after.board[to], movingPiece, `moving piece must occupy ${uci.slice(2, 4)}`);
-    assert.equal(after.board[from], ".", `source square must be empty after ${uci}`);
+    assert.equal(after.board[boardArrayIndex(toSquare)], movingPiece, `moving piece must occupy ${toSquare}`);
+    assert.equal(after.board[boardArrayIndex(fromSquare)], ".", `source square must be empty after ${uci}`);
   }
 });
 
