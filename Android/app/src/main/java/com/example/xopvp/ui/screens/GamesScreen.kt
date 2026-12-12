@@ -54,7 +54,7 @@ import com.example.xopvp.ui.theme.TextMuted
 import com.example.xopvp.ui.theme.TextPrimary
 
 @Composable
-fun GamesScreen(english: Boolean = false, onOpenXo: () -> Unit, onOpenChess: () -> Unit) {
+fun GamesScreen(english: Boolean = false, onOpenXo: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF091A39), Color(0xFF171A42), Color(0xFF080D21)))).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp),
@@ -84,10 +84,7 @@ fun GamesScreen(english: Boolean = false, onOpenXo: () -> Unit, onOpenChess: () 
                 enabled = isAvailable,
                 accent = accent,
                 onClick = {
-                    when (game.id) {
-                        GameCatalog.FIVE_IN_A_ROW_ID -> onOpenXo()
-                        GameCatalog.CHESS_ID -> onOpenChess()
-                    }
+                    if (game.id == GameCatalog.FIVE_IN_A_ROW_ID) onOpenXo()
                 },
             )
         }

@@ -64,9 +64,9 @@ object GameCatalog {
             symbol = "♟",
             titleArabic = "الشطرنج",
             titleEnglish = "Chess",
-            descriptionArabic = "العب ضد الكمبيوتر أو نافس لاعبًا أونلاين وعلى طاولات Coins.",
-            descriptionEnglish = "Practice against the computer or compete online and in Coins matches.",
-            availability = GameAvailability.AVAILABLE,
+            descriptionArabic = "ستتوفر هذه اللعبة لاحقًا.",
+            descriptionEnglish = "This game will be available in a future update.",
+            availability = GameAvailability.IN_DEVELOPMENT,
             accent = GameAccent.VIOLET,
         ),
     )

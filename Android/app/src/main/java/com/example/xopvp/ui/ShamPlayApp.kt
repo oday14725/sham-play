@@ -55,9 +55,6 @@ import com.example.xopvp.service.MatchNotifications
 import com.example.xopvp.ui.games.xo.GomokuScreen
 import com.example.xopvp.ui.games.xo.OnlineMatchScreen
 import com.example.xopvp.ui.games.xo.PaidMatchSetup
-import com.example.xopvp.ui.games.chess.ChessHubScreen
-import com.example.xopvp.ui.games.chess.ChessLocalScreen
-import com.example.xopvp.ui.games.chess.ChessOnlineMatchScreen
 import com.example.xopvp.ui.screens.AccountScreen
 import com.example.xopvp.ui.screens.GameHubScreen
 import com.example.xopvp.ui.screens.GamesScreen
@@ -85,7 +82,6 @@ import java.util.concurrent.TimeUnit
 private enum class AppRoute {
     HOME, GAMES, WALLET, PROFILE,
     XO_HUB, XO_LOCAL, XO_ONLINE, XO_PAID_SETUP, XO_PAID_MATCH,
-    CHESS_HUB, CHESS_LOCAL, CHESS_ONLINE, CHESS_PAID_SETUP, CHESS_PAID_MATCH
 }
 
 private val AppRoute.isMainTab: Boolean
@@ -105,7 +101,6 @@ fun ShamPlayApp() {
         mutableStateOf(if (activeSessionToken.isBlank()) AppRoute.PROFILE else AppRoute.HOME)
     }
     var selectedEntryCoins by rememberSaveable { mutableIntStateOf(2) }
-    var selectedChessEntryCoins by rememberSaveable { mutableIntStateOf(2) }
     val resumeScope = androidx.compose.runtime.rememberCoroutineScope()
     val resumeClient = androidx.compose.runtime.remember {
         OkHttpClient.Builder()
@@ -145,16 +140,11 @@ fun ShamPlayApp() {
                     "queue" -> {
                         if (event.optString("status") == "waiting") {
                             val entry = event.optInt("entryCoins", 0).coerceAtLeast(0)
-                            val gameType = event.optString("gameType", "gomoku")
+                            
                             resumeScope.launch(Dispatchers.Main.immediate) {
                                 if (activeSessionToken == tokenAtStart) {
-                                    if (gameType == "chess") {
-                                        selectedChessEntryCoins = entry.coerceAtLeast(2)
-                                        route = if (entry > 0) AppRoute.CHESS_PAID_MATCH else AppRoute.CHESS_ONLINE
-                                    } else {
-                                        selectedEntryCoins = entry
-                                        route = if (entry > 0) AppRoute.XO_PAID_MATCH else AppRoute.XO_ONLINE
-                                    }
+                                    selectedEntryCoins = entry
+                                    route = if (entry > 0) AppRoute.XO_PAID_MATCH else AppRoute.XO_ONLINE
                                 }
                             }
                             resolved.complete(Unit)
@@ -163,14 +153,11 @@ fun ShamPlayApp() {
                     "match_found" -> {
                         val entry = event.optInt("entryCoins", 0).coerceAtLeast(0)
                         val opponent = event.optString("opponent")
-                        val gameType = event.optString("gameType", "gomoku")
+                        
                         val resumed = event.optBoolean("resumed", false)
                         resumeScope.launch(Dispatchers.Main.immediate) {
                             if (activeSessionToken == tokenAtStart) {
-                                if (gameType == "chess") {
-                                    selectedChessEntryCoins = entry.coerceAtLeast(2)
-                                    route = if (entry > 0) AppRoute.CHESS_PAID_MATCH else AppRoute.CHESS_ONLINE
-                                } else if (entry > 0) {
+                                if (entry > 0) {
                                     selectedEntryCoins = entry
                                     route = AppRoute.XO_PAID_MATCH
                                 } else {
@@ -226,9 +213,6 @@ fun ShamPlayApp() {
         route = when (route) {
             AppRoute.XO_LOCAL, AppRoute.XO_ONLINE, AppRoute.XO_PAID_MATCH -> AppRoute.XO_HUB
             AppRoute.XO_PAID_SETUP -> AppRoute.XO_HUB
-            AppRoute.CHESS_LOCAL, AppRoute.CHESS_ONLINE -> AppRoute.CHESS_HUB
-            AppRoute.CHESS_PAID_MATCH -> AppRoute.CHESS_PAID_SETUP
-            AppRoute.CHESS_PAID_SETUP -> AppRoute.CHESS_HUB
             else -> AppRoute.GAMES
         }
     }
@@ -273,7 +257,6 @@ fun ShamPlayApp() {
                     AppRoute.GAMES -> GamesScreen(
                         english = english,
                         onOpenXo = { route = AppRoute.XO_HUB },
-                        onOpenChess = { route = AppRoute.CHESS_HUB },
                     )
                     AppRoute.WALLET -> WalletScreen(english = english, onOpenAccount = { route = AppRoute.PROFILE })
                     AppRoute.PROFILE -> AccountScreen(
@@ -309,38 +292,6 @@ fun ShamPlayApp() {
                         entryCoins = selectedEntryCoins,
                         english = english,
                         onBack = { route = AppRoute.XO_PAID_SETUP },
-                        onOpenAccount = { route = AppRoute.PROFILE },
-                    )
-                    AppRoute.CHESS_HUB -> ChessHubScreen(
-                        english = english,
-                        onPlayLocal = { route = AppRoute.CHESS_LOCAL },
-                        onPlayOnline = { route = AppRoute.CHESS_ONLINE },
-                        onPlayPaid = { route = AppRoute.CHESS_PAID_SETUP },
-                    )
-                    AppRoute.CHESS_LOCAL -> ChessLocalScreen(
-                        english = english,
-                        onBack = { route = AppRoute.CHESS_HUB },
-                    )
-                    AppRoute.CHESS_ONLINE -> ChessOnlineMatchScreen(
-                        entryCoins = 0,
-                        english = english,
-                        onBack = { route = AppRoute.CHESS_HUB },
-                        onOpenAccount = { route = AppRoute.PROFILE },
-                    )
-                    AppRoute.CHESS_PAID_SETUP -> PaidMatchSetup(
-                        english = english,
-                        onBack = { route = AppRoute.CHESS_HUB },
-                        gameTitleArabic = "الشطرنج",
-                        gameTitleEnglish = "Chess",
-                        onChoose = {
-                            selectedChessEntryCoins = it
-                            route = AppRoute.CHESS_PAID_MATCH
-                        },
-                    )
-                    AppRoute.CHESS_PAID_MATCH -> ChessOnlineMatchScreen(
-                        entryCoins = selectedChessEntryCoins,
-                        english = english,
-                        onBack = { route = AppRoute.CHESS_PAID_SETUP },
                         onOpenAccount = { route = AppRoute.PROFILE },
                     )
                 }
@@ -420,10 +371,6 @@ private fun AppRoute.title(english: Boolean): String = when (this) {
     AppRoute.XO_LOCAL -> if (english) "Play vs computer" else "اللعب المجاني"
     AppRoute.XO_ONLINE -> if (english) "Online match" else "اللعب أونلاين"
     AppRoute.XO_PAID_SETUP, AppRoute.XO_PAID_MATCH -> if (english) "Coin matches" else "مباريات Coins"
-    AppRoute.CHESS_HUB -> if (english) "Chess" else "الشطرنج"
-    AppRoute.CHESS_LOCAL -> if (english) "Chess practice" else "تدريب الشطرنج"
-    AppRoute.CHESS_ONLINE -> if (english) "Online chess" else "شطرنج أونلاين"
-    AppRoute.CHESS_PAID_SETUP, AppRoute.CHESS_PAID_MATCH -> if (english) "Chess Coins" else "شطرنج Coins"
 }
 
 @Composable

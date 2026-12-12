@@ -25,13 +25,15 @@ class GameCatalogTest {
     }
 
     @Test
-    fun currentGameAvailabilityIsExplicit() {
+    fun onlyImplementedGameIsAvailableAndChessRemainsAPlaceholder() {
         val gomoku = GameCatalog.games.firstOrNull { it.id == GameCatalog.FIVE_IN_A_ROW_ID }
-        val chess = GameCatalog.games.firstOrNull { it.id == GameCatalog.CHESS_ID }
+        val chessPlaceholder = GameCatalog.games.firstOrNull { it.id == GameCatalog.CHESS_ID }
 
         assertNotNull(gomoku)
-        assertNotNull(chess)
+        assertNotNull(chessPlaceholder)
         assertEquals(GameAvailability.AVAILABLE, gomoku?.availability)
-        assertEquals(GameAvailability.AVAILABLE, chess?.availability)
+        assertEquals(GameAvailability.IN_DEVELOPMENT, chessPlaceholder?.availability)
+        assertEquals("الشطرنج", chessPlaceholder?.titleArabic)
+        assertEquals("قيد التطوير", chessPlaceholder?.availabilityLabel(false))
     }
 }

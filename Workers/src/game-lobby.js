@@ -2,10 +2,6 @@ import { DurableObject } from "cloudflare:workers";
 import { BOARD_SIZE, chooseEasyMove, hasFive, isBoardFull } from "./game-rules.js";
 import { getPaidTable } from "./game-tables.js";
 import { getTurnDeadline, hasTurnExpired } from "./game-timing.js";
-import {
-  CHESS_TURN_TIMEOUT_MS, START_CHESS_FEN, applyLegalChessMove, chessBoardArray,
-  chessFen, chessPositionKey, chessStatus, chooseChessComputerMove, parseChessFen,
-} from "./chess-rules.js";
 
 const ROOM_HISTORY_MS = 7 * 24 * 60 * 60 * 1_000;
 const MAX_MESSAGE_LENGTH = 2_048;
@@ -68,8 +64,6 @@ export class GameLobby extends DurableObject {
       gameType: room.gameType || "gomoku",
       board: room.board,
       currentMark: room.currentMark,
-      chessFen: room.chessFen || null,
-      chessHistory: room.chessHistory || [],
       status: room.status,
       deadlineAt: room.deadlineAt,
       lastMoveBy: room.lastMoveBy,
@@ -113,11 +107,14 @@ export class GameLobby extends DurableObject {
     for (const row of this.rows("SELECT room_id, room_json FROM game_rooms")) {
       try {
         const saved = JSON.parse(row.room_json);
+        if (saved.gameType && saved.gameType !== "gomoku") {
+          // Remove obsolete non-Gomoku rooms. Paid reservations are recovered and refunded below.
+          this.ctx.storage.sql.exec("DELETE FROM game_rooms WHERE room_id = ?", row.room_id);
+          continue;
+        }
         const room = {
           ...saved,
-          gameType: saved.gameType || "gomoku",
-          chessFen: saved.chessFen || null,
-          chessHistory: saved.chessHistory || [],
+          gameType: "gomoku",
           timer: null,
           players: {
             X: {
@@ -148,7 +145,7 @@ export class GameLobby extends DurableObject {
     for (const row of this.rows(
       "SELECT user_id, username, avatar_updated_at, entry_coins, game_type FROM queued_players ORDER BY joined_at ASC",
     )) {
-      if (this.findRoomForUser(row.user_id)) {
+      if (row.game_type !== "gomoku" || this.findRoomForUser(row.user_id)) {
         await this.deleteQueueEntry(row.user_id);
         continue;
       }
@@ -158,7 +155,7 @@ export class GameLobby extends DurableObject {
         user: { id: row.user_id, username: row.username, avatarUpdatedAt: row.avatar_updated_at || "" },
         authenticated: true,
         entryCoins: Number(row.entry_coins) || 0,
-        gameType: row.game_type === "chess" ? "chess" : "gomoku",
+        gameType: "gomoku",
         away: true,
       });
     }
@@ -178,7 +175,7 @@ export class GameLobby extends DurableObject {
       connection.user.username,
       connection.user.avatarUpdatedAt || "",
       Number(connection.entryCoins) || 0,
-      connection.gameType === "chess" ? "chess" : "gomoku",
+      "gomoku",
       new Date().toISOString(),
     );
   }
@@ -224,12 +221,7 @@ export class GameLobby extends DurableObject {
       if (room.status === "active" && hasTurnExpired(room.deadlineAt, now)) {
         const mark = room.currentMark;
         const player = room.players[mark];
-        if (room.gameType === "chess") {
-          if (player.botControlled) await this.playChessComputerMove(room, mark, "away");
-          else await this.finish(room, mark === "X" ? "O" : "X", "timeout");
-        } else {
-          await this.playComputerMove(room, mark, player.botControlled ? "away" : "timeout");
-        }
+        await this.playComputerMove(room, mark, player.botControlled ? "away" : "timeout");
       } else if (room.status === "settling" && room.settlementRetryAt <= now) {
         await this.finish(room, room.settlementWinnerMark, room.finishReason, true);
       } else if (room.status === "finished" && room.cleanupAt > 0 && room.cleanupAt <= now) {
@@ -428,7 +420,7 @@ export class GameLobby extends DurableObject {
       this.send(socket, {
         type: "authenticated",
         username: user.username,
-        supportedGames: ["gomoku", "chess"],
+        supportedGames: ["gomoku"],
         resumed: !!existingRoom || !!existingQueue,
       });
       if (existingRoom) {
@@ -449,7 +441,7 @@ export class GameLobby extends DurableObject {
       return;
     }
 
-    if (message.type === "find_match" || message.type === "move" || message.type === "claim_draw") {
+    if (message.type === "find_match" || message.type === "move") {
       try {
         await this.accountStore().me(connection.sessionToken);
       } catch {
@@ -460,12 +452,7 @@ export class GameLobby extends DurableObject {
     if (message.type === "find_match") {
       return this.findMatch(connection, Number(message.entryCoins || 0), message.gameType || "gomoku");
     }
-    if (message.type === "move") {
-      return connection.gameType === "chess"
-        ? this.makeChessMove(connection, message)
-        : this.makeMove(connection, message.index);
-    }
-    if (message.type === "claim_draw") return this.claimChessDraw(connection);
+    if (message.type === "move") return this.makeMove(connection, message.index);
     if (message.type === "away") return this.setAway(connection, true);
     if (message.type === "resume") return this.setAway(connection, false);
     if (message.type === "leave") return this.leave(connection, "left-match");
@@ -475,7 +462,7 @@ export class GameLobby extends DurableObject {
 
   async findMatch(connection, entryCoins = 0, gameType = "gomoku") {
     if (!connection.authenticated) return;
-    if (gameType !== "gomoku" && gameType !== "chess") {
+    if (gameType !== "gomoku") {
       return this.send(connection.socket, { type: "error", code: "invalid-game-type" });
     }
     connection.gameType = gameType;
@@ -566,18 +553,13 @@ export class GameLobby extends DurableObject {
       }
     }
 
-    const initialChess = gameType === "chess" ? parseChessFen(START_CHESS_FEN) : null;
     const room = {
       id,
-      gameType,
-      board: initialChess ? chessBoardArray(initialChess) : Array(BOARD_SIZE * BOARD_SIZE).fill(""),
-      chessFen: initialChess ? chessFen(initialChess) : null,
-      chessHistory: initialChess ? [chessPositionKey(initialChess)] : [],
+      gameType: "gomoku",
+      board: Array(BOARD_SIZE * BOARD_SIZE).fill(""),
       currentMark: "X",
       status: "active",
-      deadlineAt: gameType === "chess"
-        ? getTurnDeadline(Date.now(), CHESS_TURN_TIMEOUT_MS)
-        : getTurnDeadline(),
+      deadlineAt: getTurnDeadline(),
       lastMoveBy: null,
       entryCoins,
       prizeCoins: table?.prizeCoins || 0,
@@ -629,8 +611,7 @@ export class GameLobby extends DurableObject {
   }
 
   async scheduleTurn(room) {
-    const duration = room.gameType === "chess" ? CHESS_TURN_TIMEOUT_MS : undefined;
-    room.deadlineAt = duration ? getTurnDeadline(Date.now(), duration) : getTurnDeadline();
+    room.deadlineAt = getTurnDeadline();
     await this.persistRoom(room);
     await this.scheduleNextAlarm();
   }
@@ -641,10 +622,6 @@ export class GameLobby extends DurableObject {
       roomId: room.id,
       gameType: room.gameType || "gomoku",
       board: room.board,
-      ...(room.gameType === "chess" ? {
-        fen: room.chessFen,
-        claimableDrawReason: chessStatus(parseChessFen(room.chessFen), room.chessHistory || []).claimableDrawReason || null,
-      } : {}),
       currentMark: room.currentMark,
       deadlineAt: room.deadlineAt,
       players: { X: room.players.X.user.username, O: room.players.O.user.username },
@@ -669,9 +646,6 @@ export class GameLobby extends DurableObject {
 
   async makeMove(connection, index) {
     const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
-    if (room?.gameType === "chess") {
-      return this.send(connection.socket, { type: "error", code: "wrong-game-move" });
-    }
     if (!room || room.status !== "active") {
       return this.send(connection.socket, { type: "error", code: "no-active-match" });
     }
@@ -698,90 +672,6 @@ export class GameLobby extends DurableObject {
     if (isBoardFull(room.board)) return this.finish(room, null, "draw");
 
     room.currentMark = room.currentMark === "X" ? "O" : "X";
-    await this.scheduleTurn(room);
-    this.broadcastState(room);
-  }
-
-  async makeChessMove(connection, moveInput) {
-    const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
-    if (!room || room.status !== "active" || room.gameType !== "chess") {
-      return this.send(connection.socket, { type: "error", code: "no-active-match" });
-    }
-    const mark = connection.mark;
-    if (!mark || connection.away || room.players[mark]?.botControlled) {
-      return this.send(connection.socket, { type: "error", code: "computer-playing" });
-    }
-    if (mark !== room.currentMark) return this.send(connection.socket, { type: "error", code: "not-your-turn" });
-    if (hasTurnExpired(room.deadlineAt, Date.now())) {
-      await this.finish(room, mark === "X" ? "O" : "X", "timeout");
-      return this.send(connection.socket, { type: "error", code: "turn-expired" });
-    }
-
-    let result;
-    try {
-      result = applyLegalChessMove(room.chessFen || START_CHESS_FEN, moveInput);
-    } catch (error) {
-      const code = error instanceof Error && error.message === "illegal-chess-move"
-        ? "illegal-chess-move" : "invalid-chess-move";
-      return this.send(connection.socket, { type: "error", code });
-    }
-
-    room.chessFen = result.fen;
-    room.board = result.board;
-    room.chessHistory ||= [];
-    const nextPosition = parseChessFen(room.chessFen);
-    room.chessHistory.push(chessPositionKey(nextPosition));
-    room.currentMark = result.currentMark;
-    room.lastMoveBy = {
-      mark, actor: "player", from: result.move.from, to: result.move.to, promotion: result.move.promotion,
-    };
-    const outcome = chessStatus(nextPosition, room.chessHistory);
-    if (outcome.done) return this.finish(room, outcome.winnerMark, outcome.reason);
-    await this.scheduleTurn(room);
-    this.broadcastState(room);
-  }
-
-  async claimChessDraw(connection) {
-    const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
-    if (!room || room.status !== "active" || room.gameType !== "chess" ||
-        !connection.mark || connection.away || room.players[connection.mark]?.botControlled) {
-      return this.send(connection.socket, { type: "error", code: "no-active-match" });
-    }
-    if (connection.mark !== room.currentMark) {
-      return this.send(connection.socket, { type: "error", code: "not-your-turn" });
-    }
-    if (hasTurnExpired(room.deadlineAt, Date.now())) {
-      await this.finish(room, connection.mark === "X" ? "O" : "X", "timeout");
-      return this.send(connection.socket, { type: "error", code: "turn-expired" });
-    }
-    const status = chessStatus(parseChessFen(room.chessFen || START_CHESS_FEN), room.chessHistory || []);
-    if (!status.claimableDrawReason) {
-      return this.send(connection.socket, { type: "error", code: "draw-not-claimable" });
-    }
-    await this.finish(room, null, status.claimableDrawReason);
-  }
-
-  async playChessComputerMove(room, mark, trigger = "away") {
-    if (!room || room.status !== "active" || room.gameType !== "chess" || room.currentMark !== mark) return;
-    if (room.players[mark]?.forfeited === true) {
-      return this.finish(room, mark === "X" ? "O" : "X", "opponent-forfeit");
-    }
-    const result = chooseChessComputerMove(room.chessFen || START_CHESS_FEN, room.chessHistory || []);
-    if (!result) {
-      const outcome = chessStatus(room.chessFen || START_CHESS_FEN, room.chessHistory || []);
-      return this.finish(room, outcome.winnerMark, outcome.reason || "stalemate");
-    }
-    room.chessFen = result.fen;
-    room.board = result.board;
-    room.chessHistory ||= [];
-    const nextPosition = parseChessFen(room.chessFen);
-    room.chessHistory.push(chessPositionKey(nextPosition));
-    room.currentMark = result.currentMark;
-    room.lastMoveBy = {
-      mark, actor: "computer", trigger, from: result.move.from, to: result.move.to, promotion: result.move.promotion,
-    };
-    const outcome = chessStatus(nextPosition, room.chessHistory);
-    if (outcome.done) return this.finish(room, outcome.winnerMark, outcome.reason);
     await this.scheduleTurn(room);
     this.broadcastState(room);
   }
@@ -865,7 +755,6 @@ export class GameLobby extends DurableObject {
       winnerMark: room.settlementWinnerMark,
       reason: room.finishReason,
       board: room.board,
-      ...(room.gameType === "chess" ? { fen: room.chessFen } : {}),
       settlement: settlement ? {
         status: settlement.status,
         prizeCoins: settlement.prizeCoins || "0",
