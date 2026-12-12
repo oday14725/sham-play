@@ -2,6 +2,10 @@ import { DurableObject } from "cloudflare:workers";
 import { BOARD_SIZE, chooseEasyMove, hasFive, isBoardFull } from "./game-rules.js";
 import { getPaidTable } from "./game-tables.js";
 import { getTurnDeadline, hasTurnExpired } from "./game-timing.js";
+import {
+  CHESS_TURN_TIMEOUT_MS, START_CHESS_FEN, applyLegalChessMove, chessBoardArray,
+  chessFen, chessPositionKey, chessStatus, chooseChessComputerMove, parseChessFen,
+} from "./chess-rules.js";
 
 const ROOM_HISTORY_MS = 7 * 24 * 60 * 60 * 1_000;
 const MAX_MESSAGE_LENGTH = 2_048;
@@ -48,7 +52,10 @@ export class GameLobby extends DurableObject {
   roomSnapshot(room) {
     return {
       id: room.id,
+      gameType: room.gameType || "gomoku",
       board: room.board,
+      chessFen: room.chessFen || null,
+      chessHistory: room.chessHistory || [],
       currentMark: room.currentMark,
       status: room.status,
       deadlineAt: room.deadlineAt,
@@ -95,6 +102,9 @@ export class GameLobby extends DurableObject {
         const saved = JSON.parse(row.room_json);
         const room = {
           ...saved,
+          gameType: saved.gameType || "gomoku",
+          chessFen: saved.chessFen || null,
+          chessHistory: saved.chessHistory || [],
           timer: null,
           players: {
             X: { user: saved.players.X.user, connection: null, botControlled: saved.status !== "finished" },
@@ -147,7 +157,12 @@ export class GameLobby extends DurableObject {
       if (room.status === "active" && hasTurnExpired(room.deadlineAt, now)) {
         const mark = room.currentMark;
         const player = room.players[mark];
-        await this.playComputerMove(room, mark, player.botControlled ? "away" : "timeout");
+        if (room.gameType === "chess") {
+          if (player.botControlled) await this.playChessComputerMove(room, mark, "away");
+          else await this.finish(room, mark === "X" ? "O" : "X", "timeout");
+        } else {
+          await this.playComputerMove(room, mark, player.botControlled ? "away" : "timeout");
+        }
       } else if (room.status === "settling" && room.settlementRetryAt <= now) {
         await this.finish(room, room.settlementWinnerMark, room.finishReason, true);
       } else if (room.status === "finished" && room.cleanupAt > 0 && room.cleanupAt <= now) {
@@ -190,6 +205,7 @@ export class GameLobby extends DurableObject {
       mark: null,
       authenticated: false,
       entryCoins: 0,
+      gameType: "gomoku",
       away: false,
     };
     this.connections.set(server, connection);
@@ -230,6 +246,7 @@ export class GameLobby extends DurableObject {
 
     player.connection = connection;
     player.botControlled = false;
+    connection.gameType = room.gameType || "gomoku";
     connection.roomId = room.id;
     connection.mark = mark;
     connection.away = false;
@@ -245,6 +262,7 @@ export class GameLobby extends DurableObject {
     this.send(connection.socket, {
       type: "match_found",
       roomId: room.id,
+      gameType: room.gameType || "gomoku",
       mark,
       opponent: room.players[opponentMark].user.username,
       entryCoins: room.entryCoins,
@@ -313,13 +331,23 @@ export class GameLobby extends DurableObject {
       connection.user = { id: user.id, username: user.username };
       connection.authenticated = true;
       const existingRoom = this.findRoomForUser(user.id);
-      this.send(socket, { type: "authenticated", username: user.username, resumed: !!existingRoom });
+      this.send(socket, {
+        type: "authenticated", username: user.username,
+        supportedGames: ["gomoku", "chess"], resumed: !!existingRoom,
+      });
       if (existingRoom) await this.attachToExistingMatch(connection, existingRoom);
       return;
     }
 
-    if (message.type === "find_match") return this.findMatch(connection, Number(message.entryCoins || 0));
-    if (message.type === "move") return this.makeMove(connection, message.index);
+    if (message.type === "find_match") {
+      return this.findMatch(connection, Number(message.entryCoins || 0), message.gameType || "gomoku");
+    }
+    if (message.type === "move") {
+      return connection.gameType === "chess"
+        ? this.makeChessMove(connection, message)
+        : this.makeMove(connection, message.index);
+    }
+    if (message.type === "claim_draw") return this.claimChessDraw(connection);
     if (message.type === "away") return this.setAway(connection, true);
     if (message.type === "resume") return this.setAway(connection, false);
     if (message.type === "leave") return this.leave(connection, "left-match");
@@ -327,8 +355,12 @@ export class GameLobby extends DurableObject {
     this.send(socket, { type: "error", code: "unknown-action" });
   }
 
-  async findMatch(connection, entryCoins = 0) {
+  async findMatch(connection, entryCoins = 0, gameType = "gomoku") {
     if (!connection.authenticated) return;
+    if (gameType !== "gomoku" && gameType !== "chess") {
+      return this.send(connection.socket, { type: "error", code: "invalid-game-type" });
+    }
+    connection.gameType = gameType;
     if (connection.roomId) return this.send(connection.socket, { type: "error", code: "already-in-match" });
     const userId = connection.user.id;
     const activeForUser = this.pendingUsers.has(userId) ||
@@ -344,7 +376,8 @@ export class GameLobby extends DurableObject {
     }
 
     const sameSocketQueueEntry = this.waiting.find((item) => item.socket === connection.socket);
-    if (sameSocketQueueEntry && sameSocketQueueEntry.entryCoins === entryCoins) {
+    if (sameSocketQueueEntry && sameSocketQueueEntry.entryCoins === entryCoins &&
+        (sameSocketQueueEntry.gameType || "gomoku") === gameType) {
       return this.send(connection.socket, { type: "queue", status: "waiting", entryCoins });
     }
 
@@ -358,11 +391,12 @@ export class GameLobby extends DurableObject {
     connection.entryCoins = entryCoins;
 
     const opponentIndex = this.waiting.findIndex((item) =>
-      item.socket.readyState === 1 && item.user?.id !== userId && item.entryCoins === entryCoins,
+      item.socket.readyState === 1 && item.user?.id !== userId && item.entryCoins === entryCoins &&
+      (item.gameType || "gomoku") === gameType,
     );
     if (opponentIndex < 0) {
       this.waiting.push(connection);
-      this.send(connection.socket, { type: "queue", status: "waiting", entryCoins });
+      this.send(connection.socket, { type: "queue", status: "waiting", entryCoins, gameType });
       return;
     }
 
@@ -407,12 +441,18 @@ export class GameLobby extends DurableObject {
       }
     }
 
+    const initialChess = gameType === "chess" ? parseChessFen(START_CHESS_FEN) : null;
     const room = {
       id,
-      board: Array(BOARD_SIZE * BOARD_SIZE).fill(""),
+      gameType,
+      board: initialChess ? chessBoardArray(initialChess) : Array(BOARD_SIZE * BOARD_SIZE).fill(""),
+      chessFen: initialChess ? chessFen(initialChess) : null,
+      chessHistory: initialChess ? [chessPositionKey(initialChess)] : [],
       currentMark: "X",
       status: "active",
-      deadlineAt: getTurnDeadline(),
+      deadlineAt: gameType === "chess"
+        ? getTurnDeadline(Date.now(), CHESS_TURN_TIMEOUT_MS)
+        : getTurnDeadline(),
       lastMoveBy: null,
       entryCoins,
       prizeCoins: table?.prizeCoins || 0,
@@ -440,17 +480,18 @@ export class GameLobby extends DurableObject {
       ? { entryCoins, prizeCoins: table.prizeCoins, feeCoins: table.feeCoins }
       : { entryCoins: 0 };
     this.send(opponent.socket, {
-      type: "match_found", roomId: id, mark: "X", opponent: connection.user.username, ...paidInfo,
+      type: "match_found", roomId: id, gameType, mark: "X", opponent: connection.user.username, ...paidInfo,
     });
     this.send(connection.socket, {
-      type: "match_found", roomId: id, mark: "O", opponent: opponent.user.username, ...paidInfo,
+      type: "match_found", roomId: id, gameType, mark: "O", opponent: opponent.user.username, ...paidInfo,
     });
     await this.scheduleNextAlarm();
     this.broadcastState(room);
   }
 
   async scheduleTurn(room) {
-    room.deadlineAt = getTurnDeadline();
+    const duration = room.gameType === "chess" ? CHESS_TURN_TIMEOUT_MS : undefined;
+    room.deadlineAt = duration ? getTurnDeadline(Date.now(), duration) : getTurnDeadline();
     await this.persistRoom(room);
     await this.scheduleNextAlarm();
   }
@@ -459,7 +500,12 @@ export class GameLobby extends DurableObject {
     return {
       type: "state",
       roomId: room.id,
+      gameType: room.gameType || "gomoku",
       board: room.board,
+      ...(room.gameType === "chess" ? {
+        fen: room.chessFen,
+        claimableDrawReason: chessStatus(parseChessFen(room.chessFen), room.chessHistory || []).claimableDrawReason || null,
+      } : {}),
       currentMark: room.currentMark,
       deadlineAt: room.deadlineAt,
       players: { X: room.players.X.user.username, O: room.players.O.user.username },
@@ -479,6 +525,9 @@ export class GameLobby extends DurableObject {
 
   async makeMove(connection, index) {
     const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
+    if (room?.gameType === "chess") {
+      return this.send(connection.socket, { type: "error", code: "wrong-game-move" });
+    }
     if (!room || room.status !== "active") {
       return this.send(connection.socket, { type: "error", code: "no-active-match" });
     }
@@ -505,6 +554,88 @@ export class GameLobby extends DurableObject {
     if (isBoardFull(room.board)) return this.finish(room, null, "draw");
 
     room.currentMark = room.currentMark === "X" ? "O" : "X";
+    await this.scheduleTurn(room);
+    this.broadcastState(room);
+  }
+
+  async makeChessMove(connection, moveInput) {
+    const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
+    if (!room || room.status !== "active" || room.gameType !== "chess") {
+      return this.send(connection.socket, { type: "error", code: "no-active-match" });
+    }
+    const mark = connection.mark;
+    if (!mark || connection.away || room.players[mark]?.botControlled) {
+      return this.send(connection.socket, { type: "error", code: "computer-playing" });
+    }
+    if (mark !== room.currentMark) return this.send(connection.socket, { type: "error", code: "not-your-turn" });
+    if (hasTurnExpired(room.deadlineAt, Date.now())) {
+      await this.finish(room, mark === "X" ? "O" : "X", "timeout");
+      return this.send(connection.socket, { type: "error", code: "turn-expired" });
+    }
+    let result;
+    try {
+      result = applyLegalChessMove(room.chessFen || START_CHESS_FEN, moveInput);
+    } catch (error) {
+      const code = error instanceof Error && error.message === "illegal-chess-move"
+        ? "illegal-chess-move" : "invalid-chess-move";
+      return this.send(connection.socket, { type: "error", code });
+    }
+    room.chessFen = result.fen;
+    room.board = result.board;
+    room.chessHistory ||= [];
+    const nextPosition = parseChessFen(room.chessFen);
+    room.chessHistory.push(chessPositionKey(nextPosition));
+    room.currentMark = result.currentMark;
+    room.lastMoveBy = {
+      mark, actor: "player", from: result.move.from, to: result.move.to, promotion: result.move.promotion,
+    };
+    const outcome = chessStatus(nextPosition, room.chessHistory);
+    if (outcome.done) return this.finish(room, outcome.winnerMark, outcome.reason);
+    await this.scheduleTurn(room);
+    this.broadcastState(room);
+  }
+
+  async claimChessDraw(connection) {
+    const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
+    if (!room || room.status !== "active" || room.gameType !== "chess" ||
+        !connection.mark || connection.away || room.players[connection.mark]?.botControlled) {
+      return this.send(connection.socket, { type: "error", code: "no-active-match" });
+    }
+    if (connection.mark !== room.currentMark) {
+      return this.send(connection.socket, { type: "error", code: "not-your-turn" });
+    }
+    if (hasTurnExpired(room.deadlineAt, Date.now())) {
+      await this.finish(room, connection.mark === "X" ? "O" : "X", "timeout");
+      return this.send(connection.socket, { type: "error", code: "turn-expired" });
+    }
+    const status = chessStatus(parseChessFen(room.chessFen || START_CHESS_FEN), room.chessHistory || []);
+    if (!status.claimableDrawReason) {
+      return this.send(connection.socket, { type: "error", code: "draw-not-claimable" });
+    }
+    await this.finish(room, null, status.claimableDrawReason);
+  }
+
+  async playChessComputerMove(room, mark, trigger = "away") {
+    if (!room || room.status !== "active" || room.gameType !== "chess" || room.currentMark !== mark) return;
+    if (room.players[mark]?.forfeited === true) {
+      return this.finish(room, mark === "X" ? "O" : "X", "opponent-forfeit");
+    }
+    const result = chooseChessComputerMove(room.chessFen || START_CHESS_FEN, room.chessHistory || []);
+    if (!result) {
+      const outcome = chessStatus(room.chessFen || START_CHESS_FEN, room.chessHistory || []);
+      return this.finish(room, outcome.winnerMark, outcome.reason || "stalemate");
+    }
+    room.chessFen = result.fen;
+    room.board = result.board;
+    room.chessHistory ||= [];
+    const nextPosition = parseChessFen(room.chessFen);
+    room.chessHistory.push(chessPositionKey(nextPosition));
+    room.currentMark = result.currentMark;
+    room.lastMoveBy = {
+      mark, actor: "computer", trigger, from: result.move.from, to: result.move.to, promotion: result.move.promotion,
+    };
+    const outcome = chessStatus(nextPosition, room.chessHistory);
+    if (outcome.done) return this.finish(room, outcome.winnerMark, outcome.reason);
     await this.scheduleTurn(room);
     this.broadcastState(room);
   }
@@ -584,6 +715,7 @@ export class GameLobby extends DurableObject {
       winnerMark: room.settlementWinnerMark,
       reason: room.finishReason,
       board: room.board,
+      ...(room.gameType === "chess" ? { fen: room.chessFen } : {}),
       settlement: settlement ? {
         status: settlement.status,
         prizeCoins: settlement.prizeCoins || "0",
