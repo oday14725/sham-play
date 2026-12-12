@@ -297,6 +297,36 @@ class ChessEngineTest {
 
 
     @Test
+    fun fullComputerVsComputerMatchReachesARealTerminalPosition() {
+        var position = ChessEngine.initialPosition()
+        val history = mutableListOf<String>()
+        var plies = 0
+        var captures = 0
+
+        while (!ChessEngine.status(position).finished && plies < 400) {
+            val sideToMove = position.whiteToMove
+            val move = ChessEngine.chooseComputerMove(position)
+                ?: throw AssertionError("Computer had no move before terminal state at ply $plies")
+            val before = position
+            if (before.board[move.to] != '.' ||
+                (before.board[move.from].lowercaseChar() == 'p' && before.enPassantSquare == move.to)
+            ) captures++
+            val uci = ChessEngine.toUci(move)
+            position = ChessEngine.apply(position, move)
+            assertEquals("Move $plies must alternate the side to move", !sideToMove, position.whiteToMove)
+            assertEquals("Move $plies must leave one white king", 1, position.board.count { it == 'K' })
+            assertEquals("Move $plies must leave one black king", 1, position.board.count { it == 'k' })
+            assertEquals("Move $plies must round-trip through FEN", position, ChessEngine.fromFen(ChessEngine.toFen(position)))
+            history += before.fullmoveNumber.toString() + (if (sideToMove) "." else "...") + uci
+            plies++
+        }
+
+        assertTrue("Computer-vs-computer game should pass the opening", plies > 40)
+        assertTrue("Computer-vs-computer game should include captures", captures > 0)
+        assertTrue("Computer-vs-computer game must end by mate or a rules-based draw, not hit the safety cap. Moves: " + history.joinToString(" "), ChessEngine.status(position).finished)
+    }
+
+    @Test
     fun tapResolverAllowsPawnToAdvanceAgainAfterOpponentReply() {
         var position = ChessEngine.initialPosition()
         val e2 = ChessEngine.parseSquare("e2")
