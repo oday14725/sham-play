@@ -32,6 +32,6 @@ class GameCatalogTest {
         assertNotNull(gomoku)
         assertNotNull(chess)
         assertEquals(GameAvailability.AVAILABLE, gomoku?.availability)
-        assertEquals(GameAvailability.IN_DEVELOPMENT, chess?.availability)
+        assertEquals(GameAvailability.AVAILABLE, chess?.availability)
     }
 }

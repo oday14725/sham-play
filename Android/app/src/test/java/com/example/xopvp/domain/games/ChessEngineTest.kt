@@ -1,0 +1,139 @@
+package com.example.xopvp.domain.games
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ChessEngineTest {
+    @Test
+    fun startingPositionHasTwentyLegalMoves() {
+        val position = ChessEngine.initialPosition()
+
+        assertEquals(20, ChessEngine.legalMoves(position).size)
+        assertEquals(ChessEngine.START_FEN, ChessEngine.toFen(position))
+    }
+
+    @Test
+    fun pawnMoveUpdatesFenAndTurn() {
+        val next = ChessEngine.applyUci(ChessEngine.initialPosition(), "e2e4")
+
+        assertEquals(
+            "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+            ChessEngine.toFen(next),
+        )
+        assertFalse(next.whiteToMove)
+    }
+
+    @Test
+    fun illegalMoveIsRejected() {
+        val position = ChessEngine.initialPosition()
+
+        val failure = runCatching { ChessEngine.applyUci(position, "e2e5") }.exceptionOrNull()
+        assertNotNull(failure)
+    }
+
+    @Test
+    fun castlingMovesKingAndRookAndRemovesWhiteRights() {
+        val position = ChessEngine.fromFen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")
+        val next = ChessEngine.applyUci(position, "e1g1")
+
+        assertEquals('K', next.board[62])
+        assertEquals('R', next.board[61])
+        assertFalse(next.castlingRights.contains('K'))
+        assertFalse(next.castlingRights.contains('Q'))
+        assertTrue(next.castlingRights.contains('k'))
+        assertTrue(next.castlingRights.contains('q'))
+    }
+
+    @Test
+    fun enPassantCaptureRemovesThePassedPawn() {
+        var position = ChessEngine.initialPosition()
+        for (move in listOf("e2e4", "a7a6", "e4e5", "d7d5")) {
+            position = ChessEngine.applyUci(position, move)
+        }
+
+        assertTrue(ChessEngine.legalMoves(position).any {
+            it.from == ChessEngine.parseSquare("e5") && it.to == ChessEngine.parseSquare("d6")
+        })
+        position = ChessEngine.applyUci(position, "e5d6")
+        assertEquals('P', position.board[ChessEngine.parseSquare("d6")])
+        assertEquals('.', position.board[ChessEngine.parseSquare("d5")])
+    }
+
+    @Test
+    fun promotionProvidesFourChoicesAndCanPromoteToQueen() {
+        val position = ChessEngine.fromFen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1")
+        val promotions = ChessEngine.legalMoves(position)
+            .filter { it.from == ChessEngine.parseSquare("a7") && it.to == ChessEngine.parseSquare("a8") }
+            .mapNotNull { it.promotion }
+            .toSet()
+
+        assertEquals(setOf('q', 'r', 'b', 'n'), promotions)
+        val next = ChessEngine.applyUci(position, "a7a8q")
+        assertEquals('Q', next.board[ChessEngine.parseSquare("a8")])
+    }
+
+    @Test
+    fun checkmateAndStalemateAreDifferentTerminalStates() {
+        var mate = ChessEngine.initialPosition()
+        for (move in listOf("f2f3", "e7e5", "g2g4", "d8h4")) {
+            mate = ChessEngine.applyUci(mate, move)
+        }
+        val mateStatus = ChessEngine.status(mate)
+        assertTrue(mateStatus.finished)
+        assertEquals(false, mateStatus.winnerIsWhite)
+        assertEquals(ChessEndReason.CHECKMATE, mateStatus.reason)
+
+        val stalemate = ChessEngine.fromFen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
+        val staleStatus = ChessEngine.status(stalemate)
+        assertTrue(staleStatus.finished)
+        assertEquals(null, staleStatus.winnerIsWhite)
+        assertEquals(ChessEndReason.STALEMATE, staleStatus.reason)
+    }
+
+    @Test
+    fun repeatedKnightCycleTriggersThreefoldRepetition() {
+        var position = ChessEngine.initialPosition()
+        for (move in listOf("g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1", "f6g8")) {
+            position = ChessEngine.applyUci(position, move)
+        }
+
+        val status = ChessEngine.status(position)
+        assertEquals(false, status.finished)
+        assertEquals(ChessEndReason.THREEFOLD_REPETITION, status.claimableDrawReason)
+    }
+
+    @Test
+    fun fiftyMoveRuleIsClaimableButSeventyFiveMoveRuleIsAutomatic() {
+        val claimable = ChessEngine.fromFen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 100 51")
+        val claimStatus = ChessEngine.status(claimable)
+        assertEquals(false, claimStatus.finished)
+        assertEquals(ChessEndReason.FIFTY_MOVE_RULE, claimStatus.claimableDrawReason)
+
+        val automatic = ChessEngine.fromFen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 150 76")
+        val automaticStatus = ChessEngine.status(automatic)
+        assertTrue(automaticStatus.finished)
+        assertEquals(ChessEndReason.SEVENTY_FIVE_MOVE_RULE, automaticStatus.reason)
+    }
+
+    @Test
+    fun fivefoldRepetitionEndsAutomatically() {
+        var position = ChessEngine.initialPosition()
+        repeat(4) {
+            for (move in listOf("g1f3", "g8f6", "f3g1", "f6g8")) {
+                position = ChessEngine.applyUci(position, move)
+            }
+        }
+
+        val status = ChessEngine.status(position)
+        assertTrue(status.finished)
+        assertEquals(ChessEndReason.FIVEFOLD_REPETITION, status.reason)
+    }
+
+    @Test
+    fun chessClockIsTwentyFiveSecondsPerTurn() {
+        assertEquals(25, ChessEngine.TURN_SECONDS)
+    }
+}

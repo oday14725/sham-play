@@ -93,13 +93,18 @@ fun PaidMatchSetup(
     english: Boolean,
     onBack: () -> Unit,
     onChoose: (Int) -> Unit,
+    gameTitleArabic: String = "خمسة متتالية",
+    gameTitleEnglish: String = "Five in a Row",
 ) {
     BackHandler(onBack = onBack)
     Column(
         modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF091A39), Color(0xFF171A42), Color(0xFF080D21)))).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(if (english) "Coin match tables" else "طاولات مباريات Coins", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            if (english) "$gameTitleEnglish · Coin match tables" else "طاولات Coins · $gameTitleArabic",
+            color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
+        )
         Text(
             if (english) "Your entry is reserved only after an opponent is found." else "لن يتم حجز رسوم الدخول إلا بعد العثور على خصم.",
             color = TextMuted,
