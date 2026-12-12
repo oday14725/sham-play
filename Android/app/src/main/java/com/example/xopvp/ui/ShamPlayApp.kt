@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
@@ -50,7 +51,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.xopvp.R
+import com.example.xopvp.data.remote.ShamApi
+import com.example.xopvp.data.remote.ShamApiException
 import com.example.xopvp.data.session.SessionStore
+import com.example.xopvp.domain.games.hasEnoughCoins
 import com.example.xopvp.service.MatchNotifications
 import com.example.xopvp.ui.games.xo.GomokuScreen
 import com.example.xopvp.ui.games.xo.OnlineMatchScreen
@@ -101,6 +105,11 @@ fun ShamPlayApp() {
         mutableStateOf(if (activeSessionToken.isBlank()) AppRoute.PROFILE else AppRoute.HOME)
     }
     var selectedEntryCoins by rememberSaveable { mutableIntStateOf(2) }
+    var entryCheckInProgress by rememberSaveable { mutableStateOf(false) }
+    var entryGateDialog by rememberSaveable { mutableStateOf("") }
+    var requiredEntryCoins by rememberSaveable { mutableIntStateOf(0) }
+    var entryBalanceCoins by rememberSaveable { mutableStateOf("0") }
+    var entryCheckError by rememberSaveable { mutableStateOf("") }
     val resumeScope = androidx.compose.runtime.rememberCoroutineScope()
     val resumeClient = androidx.compose.runtime.remember {
         OkHttpClient.Builder()
@@ -113,6 +122,51 @@ fun ShamPlayApp() {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Nmr14725")))
         } catch (_: Exception) {
             // The support shortcut remains optional when no browser is available.
+        }
+    }
+
+    // Do not open the paid match screen until the current wallet balance has
+    // been fetched and confirmed to cover this table's entry fee.
+    fun checkPaidEntry(entryCoins: Int) {
+        if (entryCheckInProgress) return
+        val token = activeSessionToken
+        if (token.isBlank()) {
+            route = AppRoute.PROFILE
+            return
+        }
+        entryCheckInProgress = true
+        entryGateDialog = ""
+        resumeScope.launch {
+            try {
+                val response = ShamApi.get("/api/wallet", token)
+                val wallet = response.optJSONObject("wallet")
+                    ?: throw IllegalStateException("wallet-data-unavailable")
+                val balanceText = wallet.optString("balanceCoins", "")
+                val enoughCoins = hasEnoughCoins(balanceText, entryCoins)
+                if (activeSessionToken != token) return@launch
+
+                entryBalanceCoins = balanceText
+                if (!enoughCoins) {
+                    requiredEntryCoins = entryCoins
+                    entryGateDialog = "insufficient"
+                } else {
+                    selectedEntryCoins = entryCoins
+                    route = AppRoute.XO_PAID_MATCH
+                }
+            } catch (error: Exception) {
+                if (activeSessionToken == token) {
+                    entryCheckError = when {
+                        error is ShamApiException && error.code == "unauthorized" ->
+                            if (english) "Your session expired. Sign in again." else "انتهت الجلسة. سجّل الدخول مجدداً."
+                        else ->
+                            if (english) "We couldn't verify your balance. No match search was started. Please try again."
+                            else "تعذر التحقق من رصيدك. لم يبدأ البحث عن مباراة. حاول مرة أخرى."
+                    }
+                    entryGateDialog = "error"
+                }
+            } finally {
+                entryCheckInProgress = false
+            }
         }
     }
 
@@ -283,10 +337,8 @@ fun ShamPlayApp() {
                     AppRoute.XO_PAID_SETUP -> PaidMatchSetup(
                         english = english,
                         onBack = { route = AppRoute.XO_HUB },
-                        onChoose = {
-                            selectedEntryCoins = it
-                            route = AppRoute.XO_PAID_MATCH
-                        },
+                        checkingBalance = entryCheckInProgress,
+                        onChoose = { checkPaidEntry(it) },
                     )
                     AppRoute.XO_PAID_MATCH -> OnlineMatchScreen(
                         entryCoins = selectedEntryCoins,
@@ -296,6 +348,61 @@ fun ShamPlayApp() {
                     )
                 }
             }
+        }
+        if (entryGateDialog.isNotBlank()) {
+            AlertDialog(
+                onDismissRequest = { entryGateDialog = "" },
+                title = {
+                    Text(
+                        when (entryGateDialog) {
+                            "insufficient" -> if (english) "Insufficient balance" else "رصيد غير كافٍ"
+                            else -> if (english) "Could not verify balance" else "تعذر التحقق من الرصيد"
+                        },
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+                text = {
+                    Text(
+                        when (entryGateDialog) {
+                            "insufficient" -> if (english) {
+                                "This table requires $requiredEntryCoins Coins. Your current balance is $entryBalanceCoins Coins. Please add Coins before entering."
+                            } else {
+                                "هذه الطاولة تتطلب $requiredEntryCoins Coins، ورصيدك الحالي $entryBalanceCoins Coins. اشحن المحفظة أولاً قبل الدخول."
+                            }
+                            else -> entryCheckError
+                        },
+                        color = TextMuted,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val needsTopUp = entryGateDialog == "insufficient"
+                            entryGateDialog = ""
+                            if (needsTopUp) route = AppRoute.WALLET
+                        },
+                    ) {
+                        Text(
+                            if (entryGateDialog == "insufficient") {
+                                if (english) "Top up wallet" else "شحن الرصيد"
+                            } else {
+                                if (english) "OK" else "حسناً"
+                            },
+                            color = Gold,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                },
+                dismissButton = {
+                    if (entryGateDialog == "insufficient") {
+                        TextButton(onClick = { entryGateDialog = "" }) {
+                            Text(if (english) "Cancel" else "إلغاء", color = TextMuted)
+                        }
+                    }
+                },
+                containerColor = Panel,
+            )
         }
     }
 }

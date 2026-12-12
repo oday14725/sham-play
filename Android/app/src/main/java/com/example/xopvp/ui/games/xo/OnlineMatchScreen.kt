@@ -95,6 +95,7 @@ fun PaidMatchSetup(
     onChoose: (Int) -> Unit,
     gameTitleArabic: String = "خمسة متتالية",
     gameTitleEnglish: String = "Five in a Row",
+    checkingBalance: Boolean = false,
 ) {
     BackHandler(onBack = onBack)
     Column(
@@ -136,9 +137,17 @@ fun PaidMatchSetup(
                     }
                     Button(
                         onClick = { onChoose(entry) },
+                        enabled = !checkingBalance,
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = PanelRaised),
                     ) {
-                        Text(if (english) "Enter" else "دخول", fontWeight = FontWeight.Bold)
+                        Text(
+                            when {
+                                checkingBalance -> if (english) "Checking balance..." else "جارٍ التحقق من الرصيد..."
+                                english -> "Enter"
+                                else -> "دخول"
+                            },
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
