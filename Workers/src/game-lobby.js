@@ -378,7 +378,7 @@ export class GameLobby extends DurableObject {
     const sameSocketQueueEntry = this.waiting.find((item) => item.socket === connection.socket);
     if (sameSocketQueueEntry && sameSocketQueueEntry.entryCoins === entryCoins &&
         (sameSocketQueueEntry.gameType || "gomoku") === gameType) {
-      return this.send(connection.socket, { type: "queue", status: "waiting", entryCoins });
+      return this.send(connection.socket, { type: "queue", status: "waiting", entryCoins, gameType });
     }
 
     const removed = this.waiting.filter((item) => item.user?.id === userId && item.socket !== connection.socket);
