@@ -1,31 +1,22 @@
 package com.example.xopvp.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
-import com.example.xopvp.data.session.SessionStore
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
-import org.json.JSONObject
-import java.util.concurrent.TimeUnit
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.SportsEsports
@@ -49,11 +40,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.xopvp.R
+import com.example.xopvp.data.session.SessionStore
 import com.example.xopvp.ui.games.xo.GomokuScreen
 import com.example.xopvp.ui.games.xo.OnlineMatchScreen
 import com.example.xopvp.ui.games.xo.PaidMatchSetup
@@ -67,6 +60,17 @@ import com.example.xopvp.ui.theme.Ink
 import com.example.xopvp.ui.theme.Panel
 import com.example.xopvp.ui.theme.TextMuted
 import com.example.xopvp.ui.theme.TextPrimary
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 
 private enum class AppRoute {
     HOME, GAMES, WALLET, PROFILE, XO_HUB, XO_LOCAL, XO_ONLINE, XO_PAID_SETUP, XO_PAID_MATCH
@@ -85,7 +89,9 @@ fun ShamPlayApp() {
     val sessionStore = androidx.compose.runtime.remember { SessionStore(context.applicationContext) }
     var activeSessionToken by rememberSaveable { mutableStateOf(sessionStore.load()?.token.orEmpty()) }
     var english by rememberSaveable { mutableStateOf(languagePrefs.getBoolean("english", false)) }
-    var route by rememberSaveable { mutableStateOf(AppRoute.HOME) }
+    var route by rememberSaveable {
+        mutableStateOf(if (activeSessionToken.isBlank()) AppRoute.PROFILE else AppRoute.HOME)
+    }
     var selectedEntryCoins by rememberSaveable { mutableIntStateOf(2) }
     val resumeScope = androidx.compose.runtime.rememberCoroutineScope()
     val resumeClient = androidx.compose.runtime.remember {
@@ -94,15 +100,25 @@ fun ShamPlayApp() {
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .build()
     }
+    val openSupport = {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Nmr14725")))
+        }
+    }
 
-    // Authenticate once on launch (and after sign-in). The lobby reattaches an
-    // account to its unfinished room; use that response to reopen the right table.
+    // A user without a saved session always starts at the sign-in/create-account screen.
+    // The lobby attaches a valid signed-in user to an unfinished match on authentication.
     androidx.compose.runtime.LaunchedEffect(activeSessionToken) {
-        if (activeSessionToken.isBlank()) return@LaunchedEffect
+        if (activeSessionToken.isBlank()) {
+            route = AppRoute.PROFILE
+            return@LaunchedEffect
+        }
+
+        val tokenAtStart = activeSessionToken
         val resolved = CompletableDeferred<Unit>()
         val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                webSocket.send(JSONObject().put("type", "auth").put("token", activeSessionToken).toString())
+                webSocket.send(JSONObject().put("type", "auth").put("token", tokenAtStart).toString())
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -115,17 +131,28 @@ fun ShamPlayApp() {
                         if (event.optBoolean("resumed", false)) {
                             val entry = event.optInt("entryCoins", 0).coerceAtLeast(0)
                             resumeScope.launch(Dispatchers.Main.immediate) {
-                                if (entry > 0) {
-                                    selectedEntryCoins = entry
-                                    route = AppRoute.XO_PAID_MATCH
-                                } else {
-                                    route = AppRoute.XO_ONLINE
+                                if (activeSessionToken == tokenAtStart) {
+                                    if (entry > 0) {
+                                        selectedEntryCoins = entry
+                                        route = AppRoute.XO_PAID_MATCH
+                                    } else {
+                                        route = AppRoute.XO_ONLINE
+                                    }
                                 }
                             }
                             resolved.complete(Unit)
                         }
                     }
-                    "error" -> resolved.complete(Unit)
+                    "error" -> {
+                        if (event.optString("code") == "unauthorized" && activeSessionToken == tokenAtStart) {
+                            resumeScope.launch(Dispatchers.Main.immediate) {
+                                sessionStore.clear()
+                                activeSessionToken = ""
+                                route = AppRoute.PROFILE
+                            }
+                        }
+                        resolved.complete(Unit)
+                    }
                 }
             }
 
@@ -163,7 +190,7 @@ fun ShamPlayApp() {
         }
     }
 
-    BackHandler(enabled = !route.isMainTab) { backFromGame() }
+    BackHandler(enabled = activeSessionToken.isNotBlank() && !route.isMainTab) { backFromGame() }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides if (english) LayoutDirection.Ltr else LayoutDirection.Rtl,
@@ -175,9 +202,9 @@ fun ShamPlayApp() {
                 AppTopBar(
                     route = route,
                     english = english,
+                    authenticated = activeSessionToken.isNotBlank(),
                     onBack = ::backFromGame,
-                    onWallet = { route = AppRoute.WALLET },
-                    onProfile = { route = AppRoute.PROFILE },
+                    onOpenSupport = openSupport,
                     onToggleLanguage = {
                         english = !english
                         languagePrefs.edit().putBoolean("english", english).apply()
@@ -185,25 +212,31 @@ fun ShamPlayApp() {
                 )
             },
             bottomBar = {
-                if (route.isMainTab) {
+                if (activeSessionToken.isNotBlank() && route.isMainTab) {
                     MainBottomBar(route = route, english = english, onSelect = { route = it })
                 }
             },
         ) { padding ->
             Box(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize(),
+                modifier = Modifier.padding(padding).fillMaxSize(),
             ) {
                 when (route) {
                     AppRoute.HOME -> HomeScreen(
                         english = english,
                         onOpenGames = { route = AppRoute.GAMES },
                         onOpenWallet = { route = AppRoute.WALLET },
+                        onOpenSupport = openSupport,
                     )
                     AppRoute.GAMES -> GamesScreen(english = english, onOpenXo = { route = AppRoute.XO_HUB })
                     AppRoute.WALLET -> WalletScreen(english = english, onOpenAccount = { route = AppRoute.PROFILE })
-                    AppRoute.PROFILE -> AccountScreen(english = english, onSessionChanged = { activeSessionToken = it?.token.orEmpty() })
+                    AppRoute.PROFILE -> AccountScreen(
+                        english = english,
+                        onSessionChanged = { user ->
+                            activeSessionToken = user?.token.orEmpty()
+                            route = if (user == null) AppRoute.PROFILE else AppRoute.HOME
+                        },
+                        onOpenSupport = openSupport,
+                    )
                     AppRoute.XO_HUB -> GameHubScreen(
                         english = english,
                         onPlayLocal = { route = AppRoute.XO_LOCAL },
@@ -241,48 +274,27 @@ fun ShamPlayApp() {
 private fun AppTopBar(
     route: AppRoute,
     english: Boolean,
+    authenticated: Boolean,
     onBack: () -> Unit,
-    onWallet: () -> Unit,
-    onProfile: () -> Unit,
+    onOpenSupport: () -> Unit,
     onToggleLanguage: () -> Unit,
 ) {
     Surface(color = Ink) {
         androidx.compose.foundation.layout.Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 13.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            if (route.isMainTab) {
+            if (route.isMainTab || !authenticated) {
                 androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = RoundedCornerShape(13.dp),
-                        color = Panel,
-                        modifier = Modifier.clip(RoundedCornerShape(13.dp)),
-                    ) {
-                        Text(
-                            "SP",
-                            color = Gold,
-                            fontWeight = FontWeight.Black,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-                        )
-                    }
+                    Image(
+                        painter = painterResource(R.drawable.sham_play_emblem),
+                        contentDescription = "Sham Play",
+                        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)),
+                    )
                     androidx.compose.foundation.layout.Column(modifier = Modifier.padding(start = 9.dp)) {
-                        Text("SHAM PLAY", color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 1.2.sp)
-                        Text("GAMES • COMPETE • WIN", color = TextMuted, fontSize = 8.sp, letterSpacing = 1.sp)
-                    }
-                }
-                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onToggleLanguage) {
-                        Text(if (english) "عربي" else "EN", color = Gold, fontWeight = FontWeight.Bold)
-                    }
-                    IconButton(onClick = onWallet) {
-                        Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = if (english) "Wallet" else "المحفظة", tint = Gold)
-                    }
-                    IconButton(onClick = onProfile) {
-                        Icon(Icons.Outlined.AccountCircle, contentDescription = if (english) "Account" else "حسابي", tint = TextPrimary)
+                        Text("SHAM PLAY", color = TextPrimary, fontWeight = FontWeight.Black, fontSize = 15.sp, letterSpacing = 1.1.sp)
+                        Text("PLAY • COMPETE • ENJOY", color = TextMuted, fontSize = 8.sp, letterSpacing = 0.8.sp)
                     }
                 }
             } else {
@@ -290,18 +302,30 @@ private fun AppTopBar(
                     IconButton(onClick = onBack) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = if (english) "Back" else "رجوع", tint = Gold)
                     }
-                    androidx.compose.foundation.layout.Column {
-                        Text(route.title(english), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text("SHAM PLAY", color = TextMuted, fontSize = 9.sp, letterSpacing = 1.sp)
-                    }
+                    Image(
+                        painter = painterResource(R.drawable.sham_play_emblem),
+                        contentDescription = null,
+                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)),
+                    )
+                    Text(
+                        route.title(english),
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                 }
-                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onToggleLanguage) {
-                        Text(if (english) "عربي" else "EN", color = Gold, fontWeight = FontWeight.Bold)
-                    }
-                    Surface(shape = CircleShape, color = Panel) {
-                        Text("XO", color = Gold, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-                    }
+            }
+            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onToggleLanguage) {
+                    Text(if (english) "عربي" else "EN", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                IconButton(onClick = onOpenSupport) {
+                    Icon(
+                        Icons.Outlined.HelpOutline,
+                        contentDescription = if (english) "Contact support" else "تواصل مع الدعم",
+                        tint = Gold,
+                    )
                 }
             }
         }
@@ -345,7 +369,7 @@ private fun MainBottomBar(
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Gold,
                         selectedTextColor = Gold,
-                        indicatorColor = Gold.copy(alpha = 0.13f),
+                        indicatorColor = Gold.copy(alpha = 0.14f),
                         unselectedIconColor = TextMuted,
                         unselectedTextColor = TextMuted,
                     ),

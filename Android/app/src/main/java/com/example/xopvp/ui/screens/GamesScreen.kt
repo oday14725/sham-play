@@ -6,10 +6,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Lock
@@ -23,11 +29,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.xopvp.R
+import com.example.xopvp.ui.theme.AccentBlue
 import com.example.xopvp.ui.theme.Emerald
 import com.example.xopvp.ui.theme.Gold
+import com.example.xopvp.ui.theme.Ink
 import com.example.xopvp.ui.theme.Panel
 import com.example.xopvp.ui.theme.PanelRaised
 import com.example.xopvp.ui.theme.TextMuted
@@ -36,33 +49,95 @@ import com.example.xopvp.ui.theme.TextPrimary
 @Composable
 fun GamesScreen(english: Boolean = false, onOpenXo: () -> Unit) {
     Column(
-        modifier = Modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp),
     ) {
-        Text(if (english) "Games" else "مركز الألعاب", color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
-        Text(if (english) "Each game has its own experience, rules and matches." else "كل لعبة لها تجربة وقواعد ومباريات خاصة بها.", color = TextMuted, fontSize = 13.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (english) "Game center" else "مركز الألعاب", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                if (english) "A growing collection of games and challenges."
+                else "مجموعة ألعاب وتحديات تتوسع باستمرار.",
+                color = TextMuted,
+                fontSize = 12.sp,
+            )
+        }
+        GamesIntroCard(english)
+        Text(if (english) "Available games" else "الألعاب المتاحة", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         GameCatalogCard(
             symbol = "X O",
             title = if (english) "Five in a Row" else "خمسة متتالية",
-            description = if (english) "The current Sham Play game. Play locally, online or for Coins." else "لعبة Sham Play الحالية. العب محليًا أو أونلاين أو على Coins.",
+            description = if (english) "Play locally, challenge a player online, or enter a Coins table."
+            else "العب محليًا، تحدَّ لاعبًا أونلاين، أو ادخل إحدى طاولات Coins.",
             state = if (english) "Available now" else "متاحة الآن",
             enabled = true,
+            accent = Emerald,
             onClick = onOpenXo,
         )
         GameCatalogCard(
             symbol = "♟",
             title = if (english) "Chess" else "الشطرنج",
-            description = if (english) "Planned with a real rules engine, matches and move history." else "مخطط لها بمحرك قواعد حقيقي، مباريات، وسجل نقلات.",
+            description = if (english) "A full chess experience is being prepared."
+            else "نعمل على تجهيز تجربة شطرنج متكاملة.",
             state = if (english) "In development" else "قيد التطوير",
             enabled = false,
+            accent = AccentBlue,
             onClick = {},
         )
-        Text(
-            if (english) "New games will appear here as they are added to Sham Play." else "سيظهر هنا كل عنوان جديد تتم إضافته إلى منصة Sham Play.",
-            color = TextMuted,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 8.dp),
+        Card(
+            modifier = Modifier.fillMaxWidth().border(1.dp, AccentBlue.copy(alpha = 0.18f), RoundedCornerShape(18.dp)),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Panel),
+        ) {
+            Row(
+                modifier = Modifier.padding(15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(Modifier.size(34.dp).clip(CircleShape).background(AccentBlue.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                    Text("+", color = AccentBlue, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    if (english) "More genres and multiplayer games will appear here."
+                    else "ستظهر هنا ألعاب وأنواع جديدة عند إضافتها إلى المنصة.",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun GamesIntroCard(english: Boolean) {
+    Box(
+        modifier = Modifier.fillMaxWidth().height(132.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF112B4D), Color(0xFF103C4B), PanelRaised)))
+            .border(1.dp, Gold.copy(alpha = 0.26f), RoundedCornerShape(22.dp)),
+    ) {
+        androidx.compose.foundation.Image(
+            painter = painterResource(R.drawable.sham_play_trophy),
+            contentDescription = null,
+            modifier = Modifier.align(Alignment.CenterEnd).width(142.dp).height(110.dp).clip(RoundedCornerShape(16.dp)),
+            contentScale = ContentScale.Crop,
         )
+        Column(
+            modifier = Modifier.fillMaxWidth(0.66f).align(Alignment.CenterStart).padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(if (english) "YOUR NEXT CHALLENGE" else "تحديك القادم بانتظارك", color = Gold, fontWeight = FontWeight.Black, fontSize = 10.sp, letterSpacing = 1.sp)
+            Text(
+                if (english) "Find your game. Make your move."
+                else "اختر لعبتك وابدأ المنافسة.",
+                color = TextPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = 22.sp,
+            )
+            Text(if (english) "New experiences are on the way." else "تجارب جديدة قادمة قريبًا.", color = TextMuted, fontSize = 10.sp)
+        }
     }
 }
 
@@ -73,6 +148,7 @@ private fun GameCatalogCard(
     description: String,
     state: String,
     enabled: Boolean,
+    accent: Color,
     onClick: () -> Unit,
 ) {
     Card(
@@ -80,33 +156,33 @@ private fun GameCatalogCard(
         enabled = enabled,
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, if (enabled) Gold.copy(alpha = 0.5f) else PanelRaised, RoundedCornerShape(22.dp)),
+        modifier = Modifier.fillMaxWidth().border(1.dp, accent.copy(alpha = if (enabled) 0.32f else 0.14f), RoundedCornerShape(22.dp)),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(15.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(13.dp),
         ) {
             Box(
-                modifier = Modifier
-                    .size(76.dp)
-                    .clip(RoundedCornerShape(17.dp))
-                    .background(PanelRaised),
+                modifier = Modifier.size(78.dp).clip(RoundedCornerShape(18.dp))
+                    .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.2f), PanelRaised))),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(symbol, color = Gold, fontSize = 29.sp, fontWeight = FontWeight.Black)
+                Text(symbol, color = accent, fontSize = 27.sp, fontWeight = FontWeight.Black)
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text(description, color = TextMuted, fontSize = 11.sp, lineHeight = 16.sp)
-                Text(state, color = if (enabled) Emerald else Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(title, color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                Text(description, color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (enabled) accent else Gold))
+                    Text(state, color = if (enabled) accent else Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
             }
             Icon(
                 if (enabled) Icons.Outlined.ArrowForward else Icons.Outlined.Lock,
                 contentDescription = null,
                 tint = if (enabled) Gold else TextMuted,
+                modifier = Modifier.size(19.dp),
             )
         }
     }
@@ -120,50 +196,101 @@ fun GameHubScreen(
     onPlayPaid: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         Card(
             colors = CardDefaults.cardColors(containerColor = PanelRaised),
             shape = RoundedCornerShape(24.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, Gold.copy(alpha = 0.55f), RoundedCornerShape(24.dp)),
+            modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.30f), RoundedCornerShape(24.dp)),
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("SHAM PLAY • XO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Text(if (english) "Five in a Row" else "خمسة متتالية", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 25.sp)
-                Text(if (english) "Choose a game mode to play." else "اختر طريقة اللعب. ستُفتح اللعبة الحالية مع الاحتفاظ بنظامها وقواعدها.", color = TextMuted, fontSize = 12.sp)
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SHAM PLAY • XO", color = Gold, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    Text(if (english) "Five in a Row" else "خمسة متتالية", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp)
+                    Text(
+                        if (english) "Choose how you want to play."
+                        else "اختر طريقة اللعب التي تناسبك.",
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                    )
+                }
+                androidx.compose.foundation.Image(
+                    painter = painterResource(R.drawable.sham_play_trophy),
+                    contentDescription = null,
+                    modifier = Modifier.size(98.dp).clip(RoundedCornerShape(16.dp)),
+                    contentScale = ContentScale.Crop,
+                )
             }
         }
-        ModeCard(if (english) "Play vs computer" else "العب ضد الكمبيوتر", if (english) "A free practice match" else "مباراة مجانية للتدرب", if (english) "Start" else "ابدأ", onPlayLocal)
-        ModeCard(if (english) "Play online" else "العب أونلاين ضد لاعب", if (english) "Find an opponent online" else "ابحث عن خصم عبر الإنترنت", if (english) "Play online" else "العب أونلاين", onPlayOnline)
-        ModeCard(if (english) "Coin matches" else "مباريات Coins", if (english) "Choose a table and compete" else "اختر طاولة ونافس لاعبًا آخر", if (english) "View tables" else "عرض الطاولات", onPlayPaid)
+        ModeCard(
+            icon = "AI",
+            title = if (english) "Play vs computer" else "العب ضد الكمبيوتر",
+            subtitle = if (english) "A free practice match" else "مباراة مجانية للتدرب",
+            action = if (english) "Start" else "ابدأ",
+            accent = Emerald,
+            onClick = onPlayLocal,
+        )
+        ModeCard(
+            icon = "1v1",
+            title = if (english) "Play online" else "العب أونلاين ضد لاعب",
+            subtitle = if (english) "Find an opponent online" else "ابحث عن خصم عبر الإنترنت",
+            action = if (english) "Play online" else "العب أونلاين",
+            accent = AccentBlue,
+            onClick = onPlayOnline,
+        )
+        ModeCard(
+            icon = "₵",
+            title = if (english) "Coin matches" else "مباريات Coins",
+            subtitle = if (english) "Choose a table and compete" else "اختر طاولة ونافس لاعبًا آخر",
+            action = if (english) "View tables" else "عرض الطاولات",
+            accent = Gold,
+            onClick = onPlayPaid,
+        )
     }
 }
 
 @Composable
-private fun ModeCard(title: String, subtitle: String, action: String, onClick: () -> Unit) {
+private fun ModeCard(
+    icon: String,
+    title: String,
+    subtitle: String,
+    action: String,
+    accent: Color,
+    onClick: () -> Unit,
+) {
     Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(19.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, Gold.copy(alpha = 0.3f), RoundedCornerShape(18.dp)),
+        modifier = Modifier.fillMaxWidth().border(1.dp, accent.copy(alpha = 0.24f), RoundedCornerShape(19.dp)),
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Box(
+                modifier = Modifier.size(50.dp).clip(RoundedCornerShape(15.dp))
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(icon, color = accent, fontWeight = FontWeight.Black, fontSize = 15.sp)
+            }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, color = TextPrimary, fontWeight = FontWeight.Bold)
-                Text(subtitle, color = TextMuted, fontSize = 12.sp)
+                Text(title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(subtitle, color = TextMuted, fontSize = 10.sp)
             }
             Button(
                 onClick = onClick,
-                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Panel),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Ink),
             ) {
-                Text(action, fontWeight = FontWeight.Bold)
+                Text(action, fontWeight = FontWeight.Bold, fontSize = 10.sp)
             }
         }
     }

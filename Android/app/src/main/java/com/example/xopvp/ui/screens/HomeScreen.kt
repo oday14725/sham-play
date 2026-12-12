@@ -1,14 +1,15 @@
 package com.example.xopvp.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.HeadsetMic
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -32,13 +35,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.xopvp.R
+import com.example.xopvp.ui.theme.AccentBlue
 import com.example.xopvp.ui.theme.Emerald
 import com.example.xopvp.ui.theme.EmeraldDark
 import com.example.xopvp.ui.theme.Gold
 import com.example.xopvp.ui.theme.GoldLight
+import com.example.xopvp.ui.theme.Ink
 import com.example.xopvp.ui.theme.Panel
 import com.example.xopvp.ui.theme.PanelRaised
 import com.example.xopvp.ui.theme.TextMuted
@@ -49,88 +57,142 @@ fun HomeScreen(
     english: Boolean = false,
     onOpenGames: () -> Unit,
     onOpenWallet: () -> Unit,
+    onOpenSupport: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(17.dp),
     ) {
         WelcomeCard(english = english, onOpenGames = onOpenGames)
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column {
-                Text(if (english) "Sham Play games" else "ألعاب Sham Play", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(if (english) "Choose a game and start the challenge" else "اختر لعبة وابدأ التحدي", color = TextMuted, fontSize = 13.sp)
-            }
-            Text(if (english) "View all" else "عرض الكل", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onOpenGames))
-        }
+        SectionHeader(
+            title = if (english) "Explore games" else "اكتشف الألعاب",
+            subtitle = if (english) "Choose your next challenge" else "اختر التحدي القادم",
+            action = if (english) "View all" else "عرض الكل",
+            onAction = onOpenGames,
+        )
 
         FeaturedGameCard(english = english, onClick = onOpenGames)
-        WalletCard(english = english, onOpenWallet = onOpenWallet)
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(20.dp),
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+            FeaturePill(
+                title = if (english) "Online play" else "مباريات أونلاين",
+                icon = "1v1",
+                accent = AccentBlue,
+                modifier = Modifier.weight(1f),
+            )
+            FeaturePill(
+                title = if (english) "Fair competition" else "منافسة عادلة",
+                icon = "✓",
+                accent = Emerald,
+                modifier = Modifier.weight(1f),
+            )
+            FeaturePill(
+                title = if (english) "More games" else "ألعاب قادمة",
+                icon = "+",
+                accent = Gold,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        WalletCard(english = english, onOpenWallet = onOpenWallet)
+        SupportCard(english = english, onClick = onOpenSupport)
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun WelcomeCard(english: Boolean, onOpenGames: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(194.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF0B3C4B), EmeraldDark)))
+            .border(1.dp, Gold.copy(alpha = 0.30f), RoundedCornerShape(26.dp)),
+    ) {
+        androidx.compose.foundation.Image(
+            painter = painterResource(R.drawable.sham_play_trophy),
+            contentDescription = null,
             modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, Gold.copy(alpha = 0.35f), RoundedCornerShape(20.dp)),
+                .align(Alignment.CenterEnd)
+                .width(164.dp)
+                .height(142.dp)
+                .clip(RoundedCornerShape(20.dp)),
+            contentScale = ContentScale.Crop,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.68f)
+                .height(194.dp)
+                .align(Alignment.CenterStart)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF102B4C), Color(0xCC102B4C), Color.Transparent),
+                    ),
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.68f)
+                .align(Alignment.CenterStart)
+                .padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Text("SHAM PLAY", color = GoldLight, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.8.sp)
+            Text(
+                if (english) "Play beyond the ordinary" else "العب خارج حدود المعتاد",
+                color = TextPrimary,
+                fontSize = 21.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Text(
+                if (english) "Discover games. Challenge players. Enjoy every move."
+                else "اكتشف ألعابًا جديدة، نافس لاعبين، واستمتع بكل لحظة.",
+                color = TextPrimary.copy(alpha = 0.82f),
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+            Button(
+                onClick = onOpenGames,
+                modifier = Modifier.height(40.dp),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(Emerald.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(Emerald))
-                }
-                Column {
-                    Text(if (english) "Play online" else "اللعب أونلاين", color = TextPrimary, fontWeight = FontWeight.Bold)
-                    Text(if (english) "Join matchmaking from the game page." else "ادخل إلى طوابير المباريات من صفحة اللعبة.", color = TextMuted, fontSize = 12.sp)
-                }
+                Text(if (english) "Start playing" else "ابدأ اللعب", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.width(5.dp))
+                Icon(Icons.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
             }
         }
     }
 }
 
 @Composable
-private fun WelcomeCard(english: Boolean, onOpenGames: () -> Unit) {
-    Card(
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = EmeraldDark),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, Emerald.copy(alpha = 0.75f), RoundedCornerShape(26.dp)),
+private fun SectionHeader(
+    title: String,
+    subtitle: String,
+    action: String,
+    onAction: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .background(Brush.linearGradient(listOf(EmeraldDark, Color(0xFF0F674E), PanelRaised)))
-                .padding(20.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("SHAM PLAY", color = GoldLight, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                Text(if (english) "Welcome to the world of competition" else "مرحبًا بك في عالم التحدي", color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-                Text(if (english) "Competitive games, new friends and fun experiences." else "ألعاب تنافسية، أصدقاء جدد، وتجارب لعب ممتعة.", color = TextPrimary.copy(alpha = 0.84f), fontSize = 13.sp)
-                Button(
-                    onClick = onOpenGames,
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Panel),
-                ) {
-                    Text(if (english) "Explore games" else "استكشف الألعاب", fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(6.dp))
-                    Icon(Icons.Outlined.ArrowForward, contentDescription = null)
-                }
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+            Text(subtitle, color = TextMuted, fontSize = 11.sp)
         }
+        Text(
+            action,
+            color = Gold,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.clickable(onClick = onAction).padding(6.dp),
+        )
     }
 }
 
@@ -142,42 +204,51 @@ private fun FeaturedGameCard(english: Boolean, onClick: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = Panel),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Gold.copy(alpha = 0.4f), RoundedCornerShape(22.dp)),
+            .border(1.dp, AccentBlue.copy(alpha = 0.24f), RoundedCornerShape(22.dp)),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             GameMarkBoard()
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(if (english) "Five in a Row" else "خمسة متتالية", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(if (english) "Play the computer or challenge another player." else "العب ضد الكمبيوتر أو نافس لاعبًا آخر.", color = TextMuted, fontSize = 12.sp)
-                Text(if (english) "Available now • XO" else "متاحة الآن  •  XO", color = Emerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(if (english) "Five in a Row" else "خمسة متتالية", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    if (english) "Practice or challenge another player online."
+                    else "تدرّب أو تحدَّ لاعبًا آخر عبر الإنترنت.",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(Emerald))
+                    Text(if (english) "Available now" else "متاحة الآن", color = Emerald, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
             }
-            Icon(Icons.Outlined.ArrowForward, contentDescription = "فتح اللعبة", tint = Gold)
+            Icon(Icons.Outlined.ArrowForward, contentDescription = null, tint = Gold)
         }
     }
 }
 
 @Composable
 private fun GameMarkBoard() {
-    val marks = listOf("X", "", "O", "", "X", "", "", "O", "X")
+    val marks = listOf("", "X", "", "O", "", "X", "", "O", "", "", "O", "", "X", "", "")
     Column(
         modifier = Modifier
-            .size(92.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(PanelRaised)
-            .padding(5.dp),
+            .size(88.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(PanelRaised, Color(0xFF102644))))
+            .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        marks.chunked(3).forEach { row ->
+        marks.chunked(5).forEach { row ->
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 row.forEach { mark ->
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .background(Panel),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -185,12 +256,33 @@ private fun GameMarkBoard() {
                             mark,
                             color = if (mark == "X") GoldLight else Emerald,
                             fontWeight = FontWeight.Black,
-                            fontSize = 17.sp,
+                            fontSize = 10.sp,
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FeaturePill(
+    title: String,
+    icon: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Panel)
+            .border(1.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 8.dp, vertical = 11.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(icon, color = accent, fontSize = 16.sp, fontWeight = FontWeight.Black)
+        Text(title, color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -201,22 +293,73 @@ private fun WalletCard(english: Boolean, onOpenWallet: () -> Unit) {
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Gold.copy(alpha = 0.25f), RoundedCornerShape(20.dp)),
+            .border(1.dp, Gold.copy(alpha = 0.22f), RoundedCornerShape(20.dp)),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(15.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null, tint = Gold, modifier = Modifier.size(28.dp))
-                Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                Box(
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Gold.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null, tint = Gold, modifier = Modifier.size(25.dp))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(if (english) "Coins wallet" else "محفظة Coins", color = TextPrimary, fontWeight = FontWeight.Bold)
-                    Text(if (english) "View your balance and withdrawals" else "اعرض رصيدك وطلبات السحب", color = TextMuted, fontSize = 11.sp)
+                    Text(if (english) "Manage your balance securely" else "أدر رصيدك وطلباتك بسهولة", color = TextMuted, fontSize = 10.sp)
                 }
             }
-            OutlinedButton(onClick = onOpenWallet) {
-                Text(if (english) "Open" else "فتح", color = Gold)
+            OutlinedButton(
+                onClick = onOpenWallet,
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text(if (english) "Open" else "فتح", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SupportCard(english: Boolean, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().border(1.dp, Emerald.copy(alpha = 0.25f), RoundedCornerShape(22.dp)),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            androidx.compose.foundation.Image(
+                painter = painterResource(R.drawable.sham_play_support),
+                contentDescription = null,
+                modifier = Modifier.size(82.dp).clip(RoundedCornerShape(16.dp)),
+                contentScale = ContentScale.Crop,
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(if (english) "We are here to help" else "نحن هنا لمساعدتك", color = TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                Text(
+                    if (english) "Questions or feedback? Talk to our support team."
+                    else "لديك سؤال أو اقتراح؟ تواصل مباشرة مع فريق الدعم.",
+                    color = TextMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.HeadsetMic, contentDescription = null, tint = Emerald, modifier = Modifier.size(15.dp))
+                    Text(
+                        if (english) "Contact us" else "تواصل مع الدعم",
+                        color = Gold,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onClick).padding(start = 6.dp, vertical = 4.dp),
+                    )
+                }
             }
         }
     }

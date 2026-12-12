@@ -3,8 +3,8 @@
     <application
         android:allowBackup="false"
         android:label="Sham Play"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:icon="@drawable/sham_play_emblem"
+        android:roundIcon="@drawable/sham_play_emblem"
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.ShamPlay">
         <activity

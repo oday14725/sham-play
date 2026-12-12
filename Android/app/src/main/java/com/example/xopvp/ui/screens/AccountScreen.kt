@@ -1,15 +1,23 @@
 package com.example.xopvp.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -17,6 +25,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,19 +33,28 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.xopvp.R
 import com.example.xopvp.data.remote.ShamApi
 import com.example.xopvp.data.remote.ShamApiException
 import com.example.xopvp.data.session.SessionStore
 import com.example.xopvp.data.session.UserSession
 import com.example.xopvp.ui.theme.Emerald
 import com.example.xopvp.ui.theme.Gold
+import com.example.xopvp.ui.theme.GoldLight
+import com.example.xopvp.ui.theme.Ink
 import com.example.xopvp.ui.theme.Panel
 import com.example.xopvp.ui.theme.PanelRaised
 import com.example.xopvp.ui.theme.TextMuted
@@ -45,7 +63,11 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 @Composable
-fun AccountScreen(english: Boolean = false, onSessionChanged: (UserSession?) -> Unit = {}) {
+fun AccountScreen(
+    english: Boolean = false,
+    onSessionChanged: (UserSession?) -> Unit = {},
+    onOpenSupport: () -> Unit = {},
+) {
     val context = LocalContext.current.applicationContext
     val store = remember { SessionStore(context) }
     val scope = rememberCoroutineScope()
@@ -67,7 +89,7 @@ fun AccountScreen(english: Boolean = false, onSessionChanged: (UserSession?) -> 
                     store.clear()
                     session = null
                     onSessionChanged(null)
-                    message = if (english) "Session expired. Please sign in again." else "انتهت الجلسة. سجّل الدخول مرة أخرى."
+                    message = if (english) "Your session expired. Please sign in again." else "انتهت الجلسة. سجّل الدخول مرة أخرى."
                     success = false
                 }
             }
@@ -76,60 +98,115 @@ fun AccountScreen(english: Boolean = false, onSessionChanged: (UserSession?) -> 
 
     Column(
         modifier = Modifier
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(if (english) "Sham Play account" else "حساب Sham Play", color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
-        Text(if (english) "Your account keeps your balance, requests and matches." else "حسابك يحفظ رصيدك وطلباتك ومبارياتك.", color = TextMuted, fontSize = 13.sp)
-
+        Spacer(Modifier.height(4.dp))
+        ImageBrandHeader(english)
         if (session != null) {
             Card(
+                modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.26f), RoundedCornerShape(26.dp)),
+                shape = RoundedCornerShape(26.dp),
                 colors = CardDefaults.cardColors(containerColor = Panel),
-                shape = RoundedCornerShape(20.dp),
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(if (english) "Welcome ${session!!.username}" else "أهلًا ${session!!.username}", color = Emerald, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text(if (english) "You are signed in and can use the wallet and online matches." else "تم تسجيل الدخول. يمكنك الآن استخدام المحفظة ومباريات الإنترنت.", color = TextMuted, fontSize = 13.sp)
+                    Box(
+                        modifier = Modifier.size(72.dp).clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Gold, Emerald))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            session!!.username.take(1).uppercase(),
+                            color = Ink,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Black,
+                        )
+                    }
+                    Text(
+                        if (english) "Welcome back, ${session!!.username}" else "أهلًا بعودتك، ${session!!.username}",
+                        color = TextPrimary,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        if (english) "Your profile, wallet and matches are linked to this account."
+                        else "ملفك الشخصي ومحفظتك ومبارياتك مرتبطة بهذا الحساب.",
+                        color = TextMuted,
+                        fontSize = 13.sp,
+                    )
                     OutlinedButton(
                         onClick = {
-                            val old = session
                             session = null
-                            onSessionChanged(null)
                             store.clear()
-                            message = if (english) "Signed out from ${old?.username ?: "account"}." else "تم تسجيل الخروج من ${old?.username ?: "الحساب"}."
+                            onSessionChanged(null)
+                            message = if (english) "You have signed out." else "تم تسجيل الخروج."
                             success = true
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(16.dp),
                     ) {
-                        Text(if (english) "Sign out" else "تسجيل الخروج", color = Gold)
+                        Text(if (english) "Sign out" else "تسجيل الخروج", color = Gold, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         } else {
             Card(
+                modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.24f), RoundedCornerShape(26.dp)),
+                shape = RoundedCornerShape(26.dp),
                 colors = CardDefaults.cardColors(containerColor = Panel),
-                shape = RoundedCornerShape(20.dp),
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp),
                 ) {
                     Text(
-                        if (isRegister) { if (english) "Create account" else "إنشاء حساب جديد" } else { if (english) "Sign in" else "تسجيل الدخول" },
+                        if (english) "Your next game starts here" else "مغامرتك تبدأ من هنا",
                         color = TextPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
                     )
+                    Text(
+                        if (english) "Sign in to continue, or create a free account in a few steps."
+                        else "سجّل الدخول للمتابعة، أو أنشئ حسابًا مجانيًا خلال خطوات بسيطة.",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(Ink)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        AuthTab(
+                            selected = !isRegister,
+                            title = if (english) "Sign in" else "تسجيل الدخول",
+                            modifier = Modifier.weight(1f),
+                            onClick = { isRegister = false; message = "" },
+                        )
+                        AuthTab(
+                            selected = isRegister,
+                            title = if (english) "Create account" else "إنشاء حساب",
+                            modifier = Modifier.weight(1f),
+                            onClick = { isRegister = true; message = "" },
+                        )
+                    }
+
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
                         label = { Text(if (english) "Username" else "اسم المستخدم") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(15.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                     )
                     OutlinedTextField(
@@ -139,18 +216,20 @@ fun AccountScreen(english: Boolean = false, onSessionChanged: (UserSession?) -> 
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(15.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
                     if (isRegister && password.isNotEmpty() && password.length < 9) {
                         Text(
-                            if (english) "Password must be at least 9 characters (letters or numbers)."
-                            else "كلمة المرور يجب أن تكون 9 أحرف أو أرقام على الأقل.",
-                            color = Gold,
-                            fontSize = 12.sp,
+                            if (english) "Use at least 9 characters. Uppercase letters are not required."
+                            else "استخدم 9 أحرف أو أرقام على الأقل، ولا تحتاج إلى أحرف كبيرة.",
+                            color = GoldLight,
+                            fontSize = 11.sp,
                         )
                     }
                     Button(
-                        enabled = !busy && username.isNotBlank() && password.isNotBlank() && (!isRegister || password.length >= 9),
+                        enabled = !busy && username.isNotBlank() && password.isNotBlank() &&
+                            (!isRegister || password.length >= 9),
                         onClick = {
                             busy = true
                             message = ""
@@ -170,7 +249,11 @@ fun AccountScreen(english: Boolean = false, onSessionChanged: (UserSession?) -> 
                                     session = saved
                                     onSessionChanged(saved)
                                     password = ""
-                                    message = if (english) { if (isRegister) "Account created and signed in." else "Signed in successfully." } else { if (isRegister) "تم إنشاء الحساب وتسجيل الدخول." else "تم تسجيل الدخول بنجاح." }
+                                    message = if (english) {
+                                        if (isRegister) "Account created successfully." else "Signed in successfully."
+                                    } else {
+                                        if (isRegister) "تم إنشاء الحساب بنجاح." else "تم تسجيل الدخول بنجاح."
+                                    }
                                     success = true
                                 } catch (error: Exception) {
                                     message = accountError(error, english)
@@ -180,43 +263,123 @@ fun AccountScreen(english: Boolean = false, onSessionChanged: (UserSession?) -> 
                                 }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = PanelRaised),
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink),
                     ) {
                         Text(
                             when {
                                 busy -> if (english) "Connecting..." else "جارٍ الاتصال..."
                                 isRegister -> if (english) "Create account" else "إنشاء الحساب"
-                                else -> if (english) "Sign in" else "دخول"
+                                else -> if (english) "Sign in" else "تسجيل الدخول"
                             },
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            isRegister = !isRegister
-                            message = ""
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            if (isRegister) { if (english) "Already have an account? Sign in" else "لديك حساب؟ سجّل الدخول" } else { if (english) "New here? Create an account" else "ليس لديك حساب؟ أنشئ حسابًا" },
-                            color = Gold,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp,
                         )
                     }
                     if (message.isNotBlank()) {
                         Text(message, color = if (success) Emerald else Gold, fontSize = 12.sp)
                     }
+                    Text(
+                        if (english) "By continuing, you agree to use Sham Play fairly and responsibly."
+                        else "بالمتابعة، توافق على استخدام Sham Play بعدل ومسؤولية.",
+                        color = TextMuted,
+                        fontSize = 10.sp,
+                    )
                 }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        SupportContactCard(english = english, onClick = onOpenSupport)
         Text(
-            if (english) "Your session token is encrypted with Android Keystore on this device." else "يتم حفظ رمز الجلسة مشفرًا باستخدام Android Keystore على هذا الجهاز.",
+            if (english) "Your session is protected with Android Keystore on this device."
+            else "تتم حماية جلسة الدخول باستخدام Android Keystore على هذا الجهاز.",
+            color = TextMuted,
+            fontSize = 10.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable
+private fun ImageBrandHeader(english: Boolean) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        androidx.compose.material3.Surface(
+            modifier = Modifier.size(104.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = PanelRaised,
+            shadowElevation = 12.dp,
+        ) {
+            androidx.compose.foundation.Image(
+                painter = painterResource(R.drawable.sham_play_emblem),
+                contentDescription = "Sham Play",
+                contentScale = ContentScale.Crop,
+            )
+        }
+        Text("SHAM PLAY", color = GoldLight, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp)
+        Text(
+            if (english) "PLAY • COMPETE • ENJOY" else "العب • نافس • استمتع",
             color = TextMuted,
             fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.3.sp,
         )
+    }
+}
+
+@Composable
+private fun AuthTab(
+    selected: Boolean,
+    title: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) PanelRaised else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(title, color = if (selected) GoldLight else TextMuted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun SupportContactCard(english: Boolean, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().border(1.dp, Emerald.copy(alpha = 0.32f), RoundedCornerShape(22.dp)),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = PanelRaised),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            androidx.compose.foundation.Image(
+                painter = painterResource(R.drawable.sham_play_support),
+                contentDescription = null,
+                modifier = Modifier.size(76.dp).clip(RoundedCornerShape(16.dp)),
+                contentScale = ContentScale.Crop,
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(if (english) "Need a hand?" else "هل تحتاج إلى مساعدة؟", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Text(
+                    if (english) "Our support team is one tap away."
+                    else "فريق الدعم قريب منك، راسلنا مباشرة.",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                )
+                TextButton(onClick = onClick) {
+                    Text(if (english) "Contact support" else "تواصل مع الدعم", color = Gold, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 

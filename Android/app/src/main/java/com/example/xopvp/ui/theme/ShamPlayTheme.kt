@@ -9,6 +9,8 @@ private val ShamColorScheme = darkColorScheme(
     onPrimary = Ink,
     secondary = Emerald,
     onSecondary = Ink,
+    tertiary = AccentBlue,
+    onTertiary = Ink,
     background = Ink,
     onBackground = TextPrimary,
     surface = Panel,
@@ -20,5 +22,9 @@ private val ShamColorScheme = darkColorScheme(
 
 @Composable
 fun ShamPlayTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = ShamColorScheme, content = content)
+    MaterialTheme(
+        colorScheme = ShamColorScheme,
+        typography = MaterialTheme.typography,
+        content = content,
+    )
 }
