@@ -46,9 +46,9 @@ object ChessEngine {
 
     private val promotionPieces = listOf('q', 'r', 'b', 'n')
     private val knightSteps = listOf(-17, -15, -10, -6, 6, 10, 15, 17)
-    private val kingSteps = listOf(-9, -8, -7, -1, 1, 7, 8, 9)
-    private val rookDirections = listOf(-8, -1, 1, 8)
-    private val bishopDirections = listOf(-9, -7, 7, 9)
+    private val kingSteps = listOf(-17, -16, -15, -1, 1, 15, 16, 17)
+    private val rookDirections = listOf(-16, -1, 1, 16)
+    private val bishopDirections = listOf(-17, -15, 15, 17)
     private val pieceValues = mapOf('p' to 100, 'n' to 320, 'b' to 330, 'r' to 500, 'q' to 900, 'k' to 20_000)
 
     fun initialPosition(): ChessPosition = fromFen(START_FEN)
