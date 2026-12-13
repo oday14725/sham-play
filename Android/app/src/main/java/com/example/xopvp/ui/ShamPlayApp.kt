@@ -56,6 +56,7 @@ import com.example.xopvp.data.remote.ShamApiException
 import com.example.xopvp.data.session.SessionStore
 import com.example.xopvp.domain.games.hasEnoughCoins
 import com.example.xopvp.service.MatchNotifications
+import com.example.xopvp.ui.games.chess.ChessScreen
 import com.example.xopvp.ui.games.xo.GomokuScreen
 import com.example.xopvp.ui.games.xo.OnlineMatchScreen
 import com.example.xopvp.ui.games.xo.PaidMatchSetup
@@ -85,7 +86,7 @@ import java.util.concurrent.TimeUnit
 
 private enum class AppRoute {
     HOME, GAMES, WALLET, PROFILE,
-    XO_HUB, XO_LOCAL, XO_ONLINE, XO_PAID_SETUP, XO_PAID_MATCH,
+    CHESS, XO_HUB, XO_LOCAL, XO_ONLINE, XO_PAID_SETUP, XO_PAID_MATCH,
 }
 
 private val AppRoute.isMainTab: Boolean
@@ -265,6 +266,7 @@ fun ShamPlayApp() {
 
     fun backFromGame() {
         route = when (route) {
+            AppRoute.CHESS -> AppRoute.GAMES
             AppRoute.XO_LOCAL, AppRoute.XO_ONLINE, AppRoute.XO_PAID_MATCH -> AppRoute.XO_HUB
             AppRoute.XO_PAID_SETUP -> AppRoute.XO_HUB
             else -> AppRoute.GAMES
@@ -311,6 +313,7 @@ fun ShamPlayApp() {
                     AppRoute.GAMES -> GamesScreen(
                         english = english,
                         onOpenXo = { route = AppRoute.XO_HUB },
+                        onOpenChess = { route = AppRoute.CHESS },
                     )
                     AppRoute.WALLET -> WalletScreen(english = english, onOpenAccount = { route = AppRoute.PROFILE })
                     AppRoute.PROFILE -> AccountScreen(
@@ -321,6 +324,7 @@ fun ShamPlayApp() {
                         },
                         onOpenSupport = openSupport,
                     )
+                    AppRoute.CHESS -> ChessScreen(onBack = { route = AppRoute.GAMES }, english = english)
                     AppRoute.XO_HUB -> GameHubScreen(
                         english = english,
                         onPlayLocal = { route = AppRoute.XO_LOCAL },
@@ -474,6 +478,7 @@ private fun AppRoute.title(english: Boolean): String = when (this) {
     AppRoute.GAMES -> if (english) "Games" else "مركز الألعاب"
     AppRoute.WALLET -> if (english) "Wallet" else "المحفظة"
     AppRoute.PROFILE -> if (english) "Account" else "حسابي"
+    AppRoute.CHESS -> if (english) "Chess" else "الشطرنج"
     AppRoute.XO_HUB -> if (english) "Five in a Row" else "خمسة متتالية"
     AppRoute.XO_LOCAL -> if (english) "Play vs computer" else "اللعب المجاني"
     AppRoute.XO_ONLINE -> if (english) "Online match" else "اللعب أونلاين"
