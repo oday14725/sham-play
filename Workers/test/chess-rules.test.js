@@ -6,6 +6,7 @@ import {
   chessFen,
   chessPositionKey,
   chessStatus,
+  chooseChessComputerMove,
   legalChessMoves,
   parseChessFen,
 } from "../src/chess-rules.js";
@@ -17,6 +18,24 @@ function play(fen, uci) {
     promotion: uci[4],
   });
 }
+
+
+test("medium computer returns a legal move from the current position", () => {
+  const move = chooseChessComputerMove(START_CHESS_FEN, [chessPositionKey(parseChessFen(START_CHESS_FEN))]);
+  assert.ok(move);
+  assert.ok(legalChessMoves(parseChessFen(START_CHESS_FEN)).some((candidate) =>
+    candidate[0] === (8 - Number(move.move.from[1])) * 16 + "abcdefgh".indexOf(move.move.from[0]) &&
+    candidate[1] === (8 - Number(move.move.to[1])) * 16 + "abcdefgh".indexOf(move.move.to[0])
+  ));
+});
+
+test("medium computer promotes a pawn when promotion is available", () => {
+  const fen = "4k3/P7/8/8/8/8/8/4K3 w - - 0 1";
+  const move = chooseChessComputerMove(fen, [chessPositionKey(parseChessFen(fen))]);
+  assert.equal(move.move.from, "a7");
+  assert.equal(move.move.to, "a8");
+  assert.equal(move.move.promotion, "q");
+});
 
 test("starting position has the expected 20 legal moves", () => {
   const state = parseChessFen(START_CHESS_FEN);
