@@ -61,12 +61,12 @@ object GameCatalog {
         ),
         GameDefinition(
             id = CHESS_ID,
-            symbol = "♟",
+            symbol = "♞",
             titleArabic = "الشطرنج",
             titleEnglish = "Chess",
-            descriptionArabic = "ستتوفر هذه اللعبة لاحقًا.",
-            descriptionEnglish = "This game will be available in a future update.",
-            availability = GameAvailability.IN_DEVELOPMENT,
+            descriptionArabic = "مباراة محلية كاملة بقواعد شطرنج قانونية.",
+            descriptionEnglish = "A complete local match with full, legal chess rules.",
+            availability = GameAvailability.AVAILABLE,
             accent = GameAccent.VIOLET,
         ),
     )
