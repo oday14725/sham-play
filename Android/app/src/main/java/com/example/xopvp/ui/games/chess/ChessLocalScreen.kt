@@ -57,9 +57,10 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
     var secondsLeft by remember { mutableIntStateOf(25) }
     var resignDialog by remember { mutableStateOf(false) }
     var resignedWinner by remember { mutableStateOf<ChessSide?>(null) }
+    var claimedDraw by remember { mutableStateOf(false) }
     var thinking by remember { mutableStateOf(false) }
     val aiTurn = againstComputer && position.sideToMove == ChessSide.BLACK
-    val isOver = gameStatus.isOver || resignedWinner != null
+    val isOver = gameStatus.isOver || resignedWinner != null || claimedDraw
     val targets = if (selected >= 0) legalMoves.filter { it.from == selected }.map { it.to }.toSet() else emptySet()
 
     fun commit(move: ChessMove) {
@@ -73,7 +74,7 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
     }
     fun restart() {
         positions.clear(); positions.add(ChessEngine.initialPosition())
-        selected = -1; promotion = emptyList(); lastMove = null; resignedWinner = null
+        selected = -1; promotion = emptyList(); lastMove = null; resignedWinner = null; claimedDraw = false
         deadlineAt = System.currentTimeMillis() + LOCAL_CHESS_TURN_MS
         secondsLeft = 25; thinking = false
     }
@@ -83,7 +84,7 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
         if (againstComputer && positions.last().sideToMove == ChessSide.BLACK && positions.size > 1) {
             positions.removeAt(positions.lastIndex)
         }
-        selected = -1; promotion = emptyList(); resignedWinner = null; lastMove = null
+        selected = -1; promotion = emptyList(); resignedWinner = null; claimedDraw = false; lastMove = null
         deadlineAt = System.currentTimeMillis() + LOCAL_CHESS_TURN_MS
         secondsLeft = 25; thinking = false
     }
@@ -158,6 +159,7 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
             Text(if (english) "MOVE ${position.fullmoveNumber}" else "النقلة ${position.fullmoveNumber}", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text(
                 when {
+                    claimedDraw -> if (english) "Draw claimed" else "تم إعلان التعادل"
                     resignedWinner != null -> if (english) "${sideName(resignedWinner!!, true)} wins by resignation" else "فاز ${sideName(resignedWinner!!, false)} بالانسحاب"
                     gameStatus.isCheckmate -> if (english) "CHECKMATE · ${sideName(gameStatus.winner!!, true)} wins" else "كش مات · فاز ${sideName(gameStatus.winner!!, false)}"
                     gameStatus.drawReason != null -> if (english) "DRAW · ${gameStatus.drawReason}" else "تعادل · ${gameStatus.drawReason}"
@@ -217,7 +219,12 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
             Text(if (english) "Back to chess" else "العودة للشطرنج", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
         }
         if (gameStatus.claimableDrawReason != null && !isOver) {
-            Text(if (english) "Draw may be claimed: ${gameStatus.claimableDrawReason}" else "يمكن إعلان التعادل: ${gameStatus.claimableDrawReason}", color = AccentCyan, fontSize = 9.sp)
+            TextButton(onClick = { claimedDraw = true }) {
+                Text(
+                    if (english) "Claim draw · ${gameStatus.claimableDrawReason}" else "إعلان التعادل · ${gameStatus.claimableDrawReason}",
+                    color = AccentCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                )
+            }
         }
     }
 
