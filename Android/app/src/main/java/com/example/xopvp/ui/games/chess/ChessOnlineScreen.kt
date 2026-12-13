@@ -25,6 +25,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.xopvp.data.session.SessionStore
+import com.example.xopvp.service.MatchKeepAliveService
+import com.example.xopvp.service.MatchNotifications
 import com.example.xopvp.domain.games.chess.*
 import com.example.xopvp.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -127,6 +129,18 @@ fun ChessOnlineScreen(
 
     BackHandler(onBack = onBack)
 
+    DisposableEffect(session?.token, english) {
+        val active = session
+        if (active != null) {
+            MatchKeepAliveService.start(
+                context,
+                active.token,
+                if (english) "Connecting to an online chess match..." else "جارٍ الاتصال بمباراة شطرنج أونلاين...",
+            )
+        }
+        onDispose { MatchKeepAliveService.stop(context) }
+    }
+
     DisposableEffect(session?.token, entryCoins, reconnectAttempt) {
         val activeSession = session
         if (activeSession == null) return@DisposableEffect onDispose { }
@@ -160,6 +174,10 @@ fun ChessOnlineScreen(
                             "queue" -> {
                                 queueStatus = message.optString("status") == "waiting"
                                 errorMessage = ""
+                                if (queueStatus) MatchKeepAliveService.update(
+                                    context,
+                                    if (english) "Searching for a chess opponent..." else "جارٍ البحث عن خصم للشطرنج...",
+                                )
                             }
                             "match_found" -> {
                                 roomId = message.optString("roomId")
@@ -177,6 +195,11 @@ fun ChessOnlineScreen(
                                 promotion = emptyList()
                                 awaitingMove = false
                                 errorMessage = ""
+                                MatchKeepAliveService.update(
+                                    context,
+                                    if (english) "Chess match against $opponent" else "مباراة شطرنج ضد $opponent",
+                                )
+                                if (!message.optBoolean("resumed", false)) MatchNotifications.showGameStarted(context, opponent, english)
                             }
                             "state" -> {
                                 val fen = message.optString("fen", "")
@@ -211,6 +234,7 @@ fun ChessOnlineScreen(
                                 gameOver = true
                                 inMatch = false
                                 queueStatus = false
+                                MatchKeepAliveService.stop(context)
                                 deadlineAt = 0L
                                 awaitingMove = false
                                 val settlement = message.optJSONObject("settlement")
@@ -225,6 +249,9 @@ fun ChessOnlineScreen(
                             }
                             "error" -> {
                                 val code = message.optString("code")
+                                if (code in setOf("illegal-chess-move", "not-your-turn", "turn-expired-auto-moved", "computer-playing")) {
+                                    awaitingMove = false
+                                }
                                 errorMessage = when (code) {
                                     "match-balance-check-failed", "insufficient-balance" -> if (english) "Not enough Coins for this table." else "رصيد Coins غير كافٍ لهذه الطاولة."
                                     "paid-matches-disabled" -> if (english) "Paid tables are temporarily unavailable." else "طاولات Coins غير متاحة حالياً."
