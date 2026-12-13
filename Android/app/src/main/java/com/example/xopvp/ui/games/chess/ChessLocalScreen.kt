@@ -262,20 +262,33 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
 @Composable
 private fun RealisticChessPiece(piece: ChessPiece) {
     val white = piece.side == ChessSide.WHITE
-    val metal = if (white) listOf(Color(0xFFFFFFFF), Color(0xFFD8D5CC), Color(0xFF989A9A))
-        else listOf(Color(0xFF667789), Color(0xFF202C3A), Color(0xFF080E18))
-    Box(
-        Modifier.size(39.dp).shadow(5.dp, CircleShape).clip(CircleShape)
-            .background(Brush.verticalGradient(metal))
-            .border(1.2.dp, if (white) Color.White.copy(alpha = .9f) else Color(0xFF91A9C0).copy(alpha = .72f), CircleShape)
-            .padding(3.dp)
-            .background(Brush.verticalGradient(if (white) listOf(Color(0xFFFFFDF4), Color(0xFFD0C9B9)) else listOf(Color(0xFF40536A), Color(0xFF111B29)),), CircleShape)
-            .border(1.dp, if (white) Color(0xFFB0A997) else Color(0xFF080E16), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(localPieceGlyph(piece), color = if (white) Color(0xFF26313B) else Color(0xFFF2E5C8),
-            fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = if (piece.type == ChessPieceType.PAWN) 25.sp else 27.sp,
-            style = TextStyle(shadow = androidx.compose.ui.graphics.Shadow(if (white) Color(0xFF59616A).copy(alpha = .48f) else Color.Black.copy(alpha = .75f), blurRadius = 2.4f)))
+    val metal = if (white) {
+        listOf(Color(0xFFFFFFFF), Color(0xFFE5E1D6), Color(0xFF96999C))
+    } else {
+        listOf(Color(0xFFB8C6D3), Color(0xFF526477), Color(0xFF111C2B))
+    }
+    val base = if (white) listOf(Color(0xFFEDE9DF), Color(0xFF888D91)) else listOf(Color(0xFF40536A), Color(0xFF080E18))
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                .width(28.dp).height(5.dp).shadow(3.dp, RoundedCornerShape(50))
+                .background(Brush.verticalGradient(base), RoundedCornerShape(50))
+                .border(.6.dp, if (white) Color.White.copy(alpha = .8f) else Color(0xFF8DA0B2), RoundedCornerShape(50)),
+        )
+        Text(
+            localPieceGlyph(piece),
+            modifier = Modifier.padding(bottom = 3.dp),
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.Bold,
+            fontSize = if (piece.type == ChessPieceType.PAWN) 35.sp else 38.sp,
+            style = TextStyle(
+                brush = Brush.verticalGradient(metal),
+                shadow = androidx.compose.ui.graphics.Shadow(
+                    if (white) Color(0xFF34404B).copy(alpha = .7f) else Color.Black.copy(alpha = .9f),
+                    blurRadius = 3.2f,
+                ),
+            ),
+        )
     }
 }
 
