@@ -56,7 +56,9 @@ import com.example.xopvp.data.remote.ShamApiException
 import com.example.xopvp.data.session.SessionStore
 import com.example.xopvp.domain.games.hasEnoughCoins
 import com.example.xopvp.service.MatchNotifications
-import com.example.xopvp.ui.games.chess.ChessScreen
+import com.example.xopvp.ui.games.chess.ChessHubScreen
+import com.example.xopvp.ui.games.chess.ChessLocalScreen
+import com.example.xopvp.ui.games.chess.ChessOnlineScreen
 import com.example.xopvp.ui.games.xo.GomokuScreen
 import com.example.xopvp.ui.games.xo.OnlineMatchScreen
 import com.example.xopvp.ui.games.xo.PaidMatchSetup
@@ -86,7 +88,8 @@ import java.util.concurrent.TimeUnit
 
 private enum class AppRoute {
     HOME, GAMES, WALLET, PROFILE,
-    CHESS, XO_HUB, XO_LOCAL, XO_ONLINE, XO_PAID_SETUP, XO_PAID_MATCH,
+    CHESS, CHESS_LOCAL, CHESS_COMPUTER, CHESS_ONLINE, CHESS_PAID_SETUP, CHESS_PAID_MATCH,
+    XO_HUB, XO_LOCAL, XO_ONLINE, XO_PAID_SETUP, XO_PAID_MATCH,
 }
 
 private val AppRoute.isMainTab: Boolean
@@ -106,6 +109,7 @@ fun ShamPlayApp() {
         mutableStateOf(if (activeSessionToken.isBlank()) AppRoute.PROFILE else AppRoute.HOME)
     }
     var selectedEntryCoins by rememberSaveable { mutableIntStateOf(2) }
+    var selectedEntryGame by rememberSaveable { mutableStateOf("gomoku") }
     var entryCheckInProgress by rememberSaveable { mutableStateOf(false) }
     var entryGateDialog by rememberSaveable { mutableStateOf("") }
     var requiredEntryCoins by rememberSaveable { mutableIntStateOf(0) }
@@ -128,7 +132,7 @@ fun ShamPlayApp() {
 
     // Do not open the paid match screen until the current wallet balance has
     // been fetched and confirmed to cover this table's entry fee.
-    fun checkPaidEntry(entryCoins: Int) {
+    fun checkPaidEntry(entryCoins: Int, chess: Boolean = false) {
         if (entryCheckInProgress) return
         val token = activeSessionToken
         if (token.isBlank()) {
@@ -152,7 +156,8 @@ fun ShamPlayApp() {
                     entryGateDialog = "insufficient"
                 } else {
                     selectedEntryCoins = entryCoins
-                    route = AppRoute.XO_PAID_MATCH
+                    selectedEntryGame = if (chess) "chess" else "gomoku"
+                    route = if (chess) AppRoute.CHESS_PAID_MATCH else AppRoute.XO_PAID_MATCH
                 }
             } catch (error: Exception) {
                 if (activeSessionToken == token) {
@@ -199,7 +204,13 @@ fun ShamPlayApp() {
                             resumeScope.launch(Dispatchers.Main.immediate) {
                                 if (activeSessionToken == tokenAtStart) {
                                     selectedEntryCoins = entry
-                                    route = if (entry > 0) AppRoute.XO_PAID_MATCH else AppRoute.XO_ONLINE
+                                    selectedEntryGame = if (event.optString("gameType") == "chess") "chess" else "gomoku"
+                                    route = when {
+                                        selectedEntryGame == "chess" && entry > 0 -> AppRoute.CHESS_PAID_MATCH
+                                        selectedEntryGame == "chess" -> AppRoute.CHESS_ONLINE
+                                        entry > 0 -> AppRoute.XO_PAID_MATCH
+                                        else -> AppRoute.XO_ONLINE
+                                    }
                                 }
                             }
                             resolved.complete(Unit)
@@ -212,11 +223,13 @@ fun ShamPlayApp() {
                         val resumed = event.optBoolean("resumed", false)
                         resumeScope.launch(Dispatchers.Main.immediate) {
                             if (activeSessionToken == tokenAtStart) {
-                                if (entry > 0) {
-                                    selectedEntryCoins = entry
-                                    route = AppRoute.XO_PAID_MATCH
-                                } else {
-                                    route = AppRoute.XO_ONLINE
+                                selectedEntryGame = if (event.optString("gameType") == "chess") "chess" else "gomoku"
+                                if (entry > 0) selectedEntryCoins = entry
+                                route = when {
+                                    selectedEntryGame == "chess" && entry > 0 -> AppRoute.CHESS_PAID_MATCH
+                                    selectedEntryGame == "chess" -> AppRoute.CHESS_ONLINE
+                                    entry > 0 -> AppRoute.XO_PAID_MATCH
+                                    else -> AppRoute.XO_ONLINE
                                 }
                                 if (!resumed) {
                                     MatchNotifications.showGameStarted(context, opponent, english)
@@ -267,6 +280,8 @@ fun ShamPlayApp() {
     fun backFromGame() {
         route = when (route) {
             AppRoute.CHESS -> AppRoute.GAMES
+            AppRoute.CHESS_LOCAL, AppRoute.CHESS_COMPUTER, AppRoute.CHESS_ONLINE,
+            AppRoute.CHESS_PAID_SETUP, AppRoute.CHESS_PAID_MATCH -> AppRoute.CHESS
             AppRoute.XO_LOCAL, AppRoute.XO_ONLINE, AppRoute.XO_PAID_MATCH -> AppRoute.XO_HUB
             AppRoute.XO_PAID_SETUP -> AppRoute.XO_HUB
             else -> AppRoute.GAMES
@@ -324,7 +339,38 @@ fun ShamPlayApp() {
                         },
                         onOpenSupport = openSupport,
                     )
-                    AppRoute.CHESS -> ChessScreen(onBack = { route = AppRoute.GAMES }, english = english)
+                    AppRoute.CHESS -> ChessHubScreen(
+                        english = english,
+                        onBack = { route = AppRoute.GAMES },
+                        onLocalPlayers = { route = AppRoute.CHESS_LOCAL },
+                        onComputer = { route = AppRoute.CHESS_COMPUTER },
+                        onOnlineFree = { route = AppRoute.CHESS_ONLINE },
+                        onOnlinePaid = { route = AppRoute.CHESS_PAID_SETUP },
+                    )
+                    AppRoute.CHESS_LOCAL -> ChessLocalScreen(
+                        onBack = { route = AppRoute.CHESS }, english = english, againstComputer = false,
+                    )
+                    AppRoute.CHESS_COMPUTER -> ChessLocalScreen(
+                        onBack = { route = AppRoute.CHESS }, english = english, againstComputer = true,
+                    )
+                    AppRoute.CHESS_ONLINE -> ChessOnlineScreen(
+                        entryCoins = 0, english = english,
+                        onBack = { route = AppRoute.CHESS },
+                        onOpenAccount = { route = AppRoute.PROFILE },
+                    )
+                    AppRoute.CHESS_PAID_SETUP -> PaidMatchSetup(
+                        english = english,
+                        onBack = { route = AppRoute.CHESS },
+                        checkingBalance = entryCheckInProgress,
+                        onChoose = { checkPaidEntry(it, chess = true) },
+                        gameTitleArabic = "الشطرنج",
+                        gameTitleEnglish = "Chess",
+                    )
+                    AppRoute.CHESS_PAID_MATCH -> ChessOnlineScreen(
+                        entryCoins = selectedEntryCoins, english = english,
+                        onBack = { route = AppRoute.CHESS },
+                        onOpenAccount = { route = AppRoute.PROFILE },
+                    )
                     AppRoute.XO_HUB -> GameHubScreen(
                         english = english,
                         onPlayLocal = { route = AppRoute.XO_LOCAL },
@@ -479,6 +525,10 @@ private fun AppRoute.title(english: Boolean): String = when (this) {
     AppRoute.WALLET -> if (english) "Wallet" else "المحفظة"
     AppRoute.PROFILE -> if (english) "Account" else "حسابي"
     AppRoute.CHESS -> if (english) "Chess" else "الشطرنج"
+    AppRoute.CHESS_LOCAL -> if (english) "Local chess" else "شطرنج محلي"
+    AppRoute.CHESS_COMPUTER -> if (english) "Chess vs computer" else "الشطرنج ضد الكمبيوتر"
+    AppRoute.CHESS_ONLINE -> if (english) "Online chess" else "الشطرنج أونلاين"
+    AppRoute.CHESS_PAID_SETUP, AppRoute.CHESS_PAID_MATCH -> if (english) "Chess Coins tables" else "طاولات الشطرنج Coins"
     AppRoute.XO_HUB -> if (english) "Five in a Row" else "خمسة متتالية"
     AppRoute.XO_LOCAL -> if (english) "Play vs computer" else "اللعب المجاني"
     AppRoute.XO_ONLINE -> if (english) "Online match" else "اللعب أونلاين"
