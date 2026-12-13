@@ -58,13 +58,19 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
     var resignDialog by remember { mutableStateOf(false) }
     var resignedWinner by remember { mutableStateOf<ChessSide?>(null) }
     var claimedDraw by remember { mutableStateOf(false) }
+    var autoMoveNotice by remember { mutableStateOf("") }
     var thinking by remember { mutableStateOf(false) }
     val aiTurn = againstComputer && position.sideToMove == ChessSide.BLACK
     val isOver = gameStatus.isOver || resignedWinner != null || claimedDraw
     val targets = if (selected >= 0) legalMoves.filter { it.from == selected }.map { it.to }.toSet() else emptySet()
 
-    fun commit(move: ChessMove) {
+    fun commit(move: ChessMove, automaticMove: Boolean = false, computerMove: Boolean = false) {
         positions.add(position.play(move))
+        if (automaticMove) {
+            autoMoveNotice = if (english) "Time expired: the computer made one move for this side." else "انتهى الوقت: نفّذ الكمبيوتر نقلة واحدة عن صاحب الدور."
+        } else if (!computerMove) {
+            autoMoveNotice = ""
+        }
         lastMove = move
         selected = -1
         promotion = emptyList()
@@ -74,7 +80,7 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
     }
     fun restart() {
         positions.clear(); positions.add(ChessEngine.initialPosition())
-        selected = -1; promotion = emptyList(); lastMove = null; resignedWinner = null; claimedDraw = false
+        selected = -1; promotion = emptyList(); lastMove = null; resignedWinner = null; claimedDraw = false; autoMoveNotice = ""
         deadlineAt = System.currentTimeMillis() + LOCAL_CHESS_TURN_MS
         secondsLeft = 25; thinking = false
     }
@@ -84,7 +90,7 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
         if (againstComputer && positions.last().sideToMove == ChessSide.BLACK && positions.size > 1) {
             positions.removeAt(positions.lastIndex)
         }
-        selected = -1; promotion = emptyList(); resignedWinner = null; claimedDraw = false; lastMove = null
+        selected = -1; promotion = emptyList(); resignedWinner = null; claimedDraw = false; autoMoveNotice = ""; lastMove = null
         deadlineAt = System.currentTimeMillis() + LOCAL_CHESS_TURN_MS
         secondsLeft = 25; thinking = false
     }
@@ -112,7 +118,7 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
             thinking = true
             delay(350)
             val move = withContext(Dispatchers.Default) { ChessAi.chooseMediumMove(position) }
-            if (positions.lastOrNull() == position && move != null && resignedWinner == null) commit(move)
+            if (positions.lastOrNull() == position && move != null && resignedWinner == null) commit(move, computerMove = true)
             else thinking = false
         }
     }
@@ -127,7 +133,7 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
         if (positions.lastOrNull() == position && !isOver && !aiTurn && System.currentTimeMillis() >= deadlineAt) {
             thinking = true
             val automatic = withContext(Dispatchers.Default) { ChessAi.chooseMediumMove(position) }
-            if (positions.lastOrNull() == position && automatic != null && resignedWinner == null) commit(automatic)
+            if (positions.lastOrNull() == position && automatic != null && resignedWinner == null) commit(automatic, automaticMove = true)
             else thinking = false
         }
     }
@@ -199,6 +205,7 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
         }
 
         LocalPlayerBar(if (english) "WHITE · PLAYER 1" else "الأبيض · اللاعب الأول", position.sideToMove == ChessSide.WHITE && !isOver, GoldLight, if (againstComputer) if (english) "YOU" else "أنت" else null, english)
+        if (autoMoveNotice.isNotBlank() && !isOver) Text(autoMoveNotice, color = AccentCyan, fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(11.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
             Text(if (english) "Each turn lasts 25 seconds. If it expires, the computer plays one move for the active side."
                 else "مدة كل دور 25 ثانية. عند انتهائه ينفّذ الكمبيوتر نقلة واحدة عن صاحب الدور.",
