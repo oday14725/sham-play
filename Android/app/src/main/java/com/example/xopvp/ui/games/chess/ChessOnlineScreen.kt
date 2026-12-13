@@ -81,6 +81,7 @@ fun ChessOnlineScreen(
     var claimableDrawReason by remember { mutableStateOf("") }
     var lastMoveFrom by remember { mutableStateOf("") }
     var lastMoveTo by remember { mutableStateOf("") }
+    var autoMoveNotice by remember { mutableStateOf("") }
     var selected by remember { mutableIntStateOf(-1) }
     var promotion by remember { mutableStateOf<List<ChessMove>>(emptyList()) }
     var awaitingMove by remember { mutableStateOf(false) }
@@ -190,6 +191,9 @@ fun ChessOnlineScreen(
                                 if (last != null) {
                                     lastMoveFrom = last.optString("from")
                                     lastMoveTo = last.optString("to")
+                                    autoMoveNotice = if (last.optString("actor") == "computer" && last.optString("trigger") == "timeout") {
+                                        if (english) "Your clock expired. The computer made one move for you." else "انتهى وقتك؛ نفّذ الكمبيوتر نقلة واحدة نيابةً عنك."
+                                    } else ""
                                 }
                                 awaitingMove = false
                                 inMatch = true
@@ -395,7 +399,8 @@ fun ChessOnlineScreen(
             Column(Modifier.padding(4.dp)) {
                 for (row in 0..7) Row(Modifier.fillMaxWidth()) {
                     for (file in 0..7) {
-                        val square = row * 8 + file
+                        val displaySquare = row * 8 + file
+                        val square = if (myMark == "O") 63 - displaySquare else displaySquare
                         val piece = position.pieceAt(square)
                         val light = (row + file) % 2 == 0
                         val last = square == lastFrom || square == lastTo
@@ -409,8 +414,8 @@ fun ChessOnlineScreen(
                         Box(Modifier.weight(1f).aspectRatio(1f).background(shade).clickable(enabled = myTurn && !awaitingMove && promotion.isEmpty()) { tap(square) }, contentAlignment = Alignment.Center) {
                             if (square in targets && piece == null) Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF29483A).copy(alpha = .72f)))
                             if (piece != null) OnlineChessPiece(piece)
-                            if (file == 0) Text((8 - row).toString(), Modifier.align(Alignment.TopStart).padding(start = 2.dp, top = 1.dp), color = if (light) OnlineDarkSquare else OnlineLightSquare, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                            if (row == 7) Text(OnlineFiles[file].toString(), Modifier.align(Alignment.BottomEnd).padding(end = 2.dp), color = if (light) OnlineDarkSquare else OnlineLightSquare, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                            if (file == 0) Text((8 - square / 8).toString(), Modifier.align(Alignment.TopStart).padding(start = 2.dp, top = 1.dp), color = if (light) OnlineDarkSquare else OnlineLightSquare, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                            if (row == 7) Text(OnlineFiles[square % 8].toString(), Modifier.align(Alignment.BottomEnd).padding(end = 2.dp), color = if (light) OnlineDarkSquare else OnlineLightSquare, fontSize = 7.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -418,6 +423,7 @@ fun ChessOnlineScreen(
         }
 
         if (errorMessage.isNotBlank()) Text(errorMessage, color = GoldLight, fontSize = 10.sp)
+        if (autoMoveNotice.isNotBlank() && inMatch) Text(autoMoveNotice, color = AccentCyan, fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
         if (gameOver) {
             Text(
                 if (isDraw) {
