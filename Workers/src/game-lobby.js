@@ -158,8 +158,9 @@ export class GameLobby extends DurableObject {
         const mark = room.currentMark;
         const player = room.players[mark];
         if (room.gameType === "chess") {
-          if (player.botControlled) await this.playChessComputerMove(room, mark, "away");
-          else await this.finish(room, mark === "X" ? "O" : "X", "timeout");
+          // A missed chess turn is played once by the computer on that player's behalf.
+          // The same player keeps their color and receives a fresh 25-second turn later.
+          await this.playChessComputerMove(room, mark, player.botControlled ? "away" : "timeout");
         } else {
           await this.playComputerMove(room, mark, player.botControlled ? "away" : "timeout");
         }
@@ -348,6 +349,7 @@ export class GameLobby extends DurableObject {
         : this.makeMove(connection, message.index);
     }
     if (message.type === "claim_draw") return this.claimChessDraw(connection);
+    if (message.type === "resign") return this.resign(connection);
     if (message.type === "away") return this.setAway(connection, true);
     if (message.type === "resume") return this.setAway(connection, false);
     if (message.type === "leave") return this.leave(connection, "left-match");
@@ -569,8 +571,8 @@ export class GameLobby extends DurableObject {
     }
     if (mark !== room.currentMark) return this.send(connection.socket, { type: "error", code: "not-your-turn" });
     if (hasTurnExpired(room.deadlineAt, Date.now())) {
-      await this.finish(room, mark === "X" ? "O" : "X", "timeout");
-      return this.send(connection.socket, { type: "error", code: "turn-expired" });
+      await this.playChessComputerMove(room, mark, "timeout");
+      return this.send(connection.socket, { type: "error", code: "turn-expired-auto-moved" });
     }
     let result;
     try {
@@ -605,8 +607,8 @@ export class GameLobby extends DurableObject {
       return this.send(connection.socket, { type: "error", code: "not-your-turn" });
     }
     if (hasTurnExpired(room.deadlineAt, Date.now())) {
-      await this.finish(room, connection.mark === "X" ? "O" : "X", "timeout");
-      return this.send(connection.socket, { type: "error", code: "turn-expired" });
+      await this.playChessComputerMove(room, connection.mark, "timeout");
+      return this.send(connection.socket, { type: "error", code: "turn-expired-auto-moved" });
     }
     const status = chessStatus(parseChessFen(room.chessFen || START_CHESS_FEN), room.chessHistory || []);
     if (!status.claimableDrawReason) {
@@ -734,6 +736,19 @@ export class GameLobby extends DurableObject {
     }
     await this.persistRoom(room);
     await this.scheduleNextAlarm();
+  }
+
+  async resign(connection) {
+    const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
+    const mark = connection.mark;
+    if (!room || room.status !== "active" || !mark) {
+      return this.send(connection.socket, { type: "error", code: "no-active-match" });
+    }
+    const player = room.players[mark];
+    if (!player || player.connection !== connection || connection.away || player.botControlled) {
+      return this.send(connection.socket, { type: "error", code: "computer-playing" });
+    }
+    await this.finish(room, mark === "X" ? "O" : "X", "resignation");
   }
 
   async leave(connection, reason) {
