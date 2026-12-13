@@ -310,28 +310,105 @@ export function applyLegalChessMove(fen, moveInput) {
   };
 }
 
-export function chooseChessComputerMove(fen, history = []) {
-  const state = parseChessFen(fen);
-  const moves = legalChessMoves(state);
-  if (!moves.length) return null;
-  let bestScore = -Infinity;
-  let best = [];
-  for (const move of moves) {
-    const next = applyUnchecked(state, move);
+const COMPUTER_MATE_SCORE = 1_000_000;
+
+function evaluateComputerPosition(state) {
+  let score = 0;
+  for (let square = 0; square < 128; square += 1) {
+    if (!onBoard(square)) continue;
+    const piece = state.board[square];
+    if (piece === ".") continue;
+    const side = pieceSide(piece);
+    const type = piece.toLowerCase();
+    const row = square >> 4;
+    const file = square & 7;
+    const centerDistance = Math.abs(3.5 - row) + Math.abs(3.5 - file);
+    let positional = 0;
+    if (type === "n" || type === "b") positional += Math.round((7 - centerDistance) * (type === "n" ? 7 : 4));
+    if (type === "p") positional += (side === 1 ? 6 - row : row - 1) * 5;
+    if (type === "r" && (row === 0 || row === 7)) positional += 4;
+    score += side * ((PIECE_VALUES[type] || 0) + positional);
+  }
+  if (kingInCheck(state)) score += state.turn === 1 ? -24 : 24;
+  return score;
+}
+
+function orderComputerMoves(state, moves) {
+  return moves.map((move) => {
     const captured = state.board[move[1]] !== "." ? state.board[move[1]]
       : move[3] === "ep" ? "p" : ".";
-    const status = chessStatus(next, history);
-    const score = (PIECE_VALUES[captured.toLowerCase()] || 0) +
-      (move[2] ? PIECE_VALUES[move[2]] : 0) +
-      (kingInCheck(next) ? 35 : 0) +
-      (status.reason === "checkmate" ? 100_000 : 0);
-    if (score > bestScore) {
+    const value = (PIECE_VALUES[captured.toLowerCase()] || 0) * 10 +
+      (move[2] ? PIECE_VALUES[move[2]] : 0);
+    return { move, value };
+  }).sort((a, b) => b.value - a.value).map((item) => item.move);
+}
+
+function searchComputerPosition(state, depth, alpha, beta, history) {
+  const key = chessPositionKey(state);
+  const repetitions = history.reduce((count, item) => count + (item === key ? 1 : 0), 0);
+  if (state.halfmove >= 150 || repetitions >= 5 || insufficientMaterial(state)) return 0;
+
+  const moves = legalChessMoves(state);
+  if (!moves.length) {
+    if (!kingInCheck(state)) return 0;
+    return state.turn === 1 ? -COMPUTER_MATE_SCORE - depth : COMPUTER_MATE_SCORE + depth;
+  }
+  if (depth <= 0) return evaluateComputerPosition(state);
+
+  const ordered = orderComputerMoves(state, moves);
+  if (state.turn === 1) {
+    let best = -Infinity;
+    for (const move of ordered) {
+      const next = applyUnchecked(state, move);
+      const nextHistory = history.concat(chessPositionKey(next));
+      best = Math.max(best, searchComputerPosition(next, depth - 1, alpha, beta, nextHistory));
+      alpha = Math.max(alpha, best);
+      if (beta <= alpha) break;
+    }
+    return best;
+  }
+
+  let best = Infinity;
+  for (const move of ordered) {
+    const next = applyUnchecked(state, move);
+    const nextHistory = history.concat(chessPositionKey(next));
+    best = Math.min(best, searchComputerPosition(next, depth - 1, alpha, beta, nextHistory));
+    beta = Math.min(beta, best);
+    if (beta <= alpha) break;
+  }
+  return best;
+}
+
+/**
+ * Medium-strength computer: a three-ply material/position search with alpha-beta
+ * pruning. The same deterministic rules are used for online timeout moves.
+ */
+export function chooseChessComputerMove(fen, history = []) {
+  const state = parseChessFen(fen);
+  const moves = orderComputerMoves(state, legalChessMoves(state));
+  if (!moves.length) return null;
+  const lineHistory = history.length ? history : [chessPositionKey(state)];
+  let bestScore = state.turn === 1 ? -Infinity : Infinity;
+  let best = [];
+
+  for (const move of moves) {
+    const next = applyUnchecked(state, move);
+    const score = searchComputerPosition(
+      next,
+      2,
+      -Infinity,
+      Infinity,
+      lineHistory.concat(chessPositionKey(next)),
+    );
+    const improves = state.turn === 1 ? score > bestScore : score < bestScore;
+    if (improves) {
       bestScore = score;
       best = [move];
     } else if (score === bestScore) {
       best.push(move);
     }
   }
+
   const move = best[Math.floor(Math.random() * best.length)];
   return applyLegalChessMove(fen, {
     from: squareName(move[0]),
