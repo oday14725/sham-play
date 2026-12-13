@@ -30,7 +30,7 @@ object ChessEngine{
  private val king=bishop+rook
  fun initialPosition()=fromFen(START_FEN)
  fun squareName(s:Int):String{require(s in 0..63);return "${('a'.code+s%8).toChar()}${8-s/8}"}
- fun parseSquare(s:String):Int{require(s.matches(Regex("^[a-h][1-8]$")));return (8-s[1].digitToInt())*8+s[0]-'a'}
+ fun parseSquare(s:String):Int{require(s.matches(Regex("^[a-h][1-8]$")));return (8-s[1].digitToInt())*8+(s[0].code-'a'.code)}
  private fun row(s:Int)=s/8
  private fun file(s:Int)=s%8
  fun fromFen(fen:String):ChessPosition{
