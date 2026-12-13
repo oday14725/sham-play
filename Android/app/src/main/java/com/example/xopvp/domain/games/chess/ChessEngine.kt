@@ -29,7 +29,7 @@ object ChessEngine{
  private val rook=listOf(-1 to 0,1 to 0,0 to -1,0 to 1)
  private val king=bishop+rook
  fun initialPosition()=fromFen(START_FEN)
- fun squareName(s:Int):String{require(s in 0..63);return "\${('a'.code+s%8).toChar()}\${8-s/8}"}
+ fun squareName(s:Int):String{require(s in 0..63);return "${('a'.code+s%8).toChar()}${8-s/8}"}
  fun parseSquare(s:String):Int{require(s.matches(Regex("^[a-h][1-8]$")));return (8-s[1].digitToInt())*8+s[0]-'a'}
  private fun row(s:Int)=s/8
  private fun file(s:Int)=s%8
@@ -82,7 +82,7 @@ object ChessEngine{
   val pieces=p.board.joinToString(""){x->if(x==null)"." else if(x.side==ChessSide.WHITE)x.type.fen.uppercaseChar().toString() else x.type.fen.toString()}
   val rights=CastlingRight.entries.filter{it in p.castlingRights}.joinToString(""){it.fen.toString()}
   val ep=p.enPassantTarget?.takeIf{t->pseudo(p).any{it.to==t&&it.special==ChessMove.Special.EN_PASSANT}&&legalMoves(p).any{it.to==t&&it.special==ChessMove.Special.EN_PASSANT}}
-  return "$pieces:\${p.sideToMove}:$rights:\${ep?:-1}"
+  return "$pieces:${p.sideToMove}:$rights:${ep?:-1}"
  }
  private fun pseudo(p:ChessPosition):List<ChessMove>{
   val out=mutableListOf<ChessMove>()
