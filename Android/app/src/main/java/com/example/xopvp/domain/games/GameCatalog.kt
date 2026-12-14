@@ -38,11 +38,13 @@ enum class GameAvailability {
 enum class GameAccent {
     CYAN,
     VIOLET,
+    GOLD,
 }
 
 object GameCatalog {
     const val FIVE_IN_A_ROW_ID = "five-in-a-row"
     const val CHESS_ID = "chess"
+    const val TRIX_ID = "trix"
 
     /**
      * The catalog is the single source of truth for game-center cards.
@@ -58,6 +60,16 @@ object GameCatalog {
             descriptionEnglish = "Play locally, challenge a player online, or enter a Coins table.",
             availability = GameAvailability.AVAILABLE,
             accent = GameAccent.CYAN,
+        ),
+        GameDefinition(
+            id = TRIX_ID,
+            symbol = "♠♥",
+            titleArabic = "تركس",
+            titleEnglish = "Trix",
+            descriptionArabic = "أربعة لاعبين، أربع ممالك، خمس طلبات، تدريب مجاني وأونلاين وطاولات Coins.",
+            descriptionEnglish = "Four players, four kingdoms, five contracts, free practice, online play and Coins tables.",
+            availability = GameAvailability.AVAILABLE,
+            accent = GameAccent.GOLD,
         ),
         GameDefinition(
             id = CHESS_ID,

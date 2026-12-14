@@ -62,6 +62,10 @@ import com.example.xopvp.ui.games.chess.ChessLocalScreen
 import com.example.xopvp.ui.games.chess.ChessOnlineScreen
 import com.example.xopvp.ui.games.xo.GomokuScreen
 import com.example.xopvp.ui.games.xo.OnlineMatchScreen
+import com.example.xopvp.ui.games.trix.TrixHubScreen
+import com.example.xopvp.ui.games.trix.TrixLocalScreen
+import com.example.xopvp.ui.games.trix.TrixPaidTableSetup
+import com.example.xopvp.ui.games.trix.TrixOnlineScreen
 import com.example.xopvp.ui.games.xo.PaidMatchSetup
 import com.example.xopvp.ui.screens.AccountScreen
 import com.example.xopvp.ui.screens.GameHubScreen
@@ -91,6 +95,7 @@ private enum class AppRoute {
     HOME, GAMES, WALLET, PROFILE,
     CHESS, CHESS_LOCAL, CHESS_COMPUTER, CHESS_ONLINE, CHESS_PAID_SETUP, CHESS_PAID_MATCH,
     XO_HUB, XO_LOCAL, XO_ONLINE, XO_PAID_SETUP, XO_PAID_MATCH,
+    TRIX_HUB, TRIX_LOCAL, TRIX_ONLINE, TRIX_PAID_SETUP, TRIX_PAID_MATCH,
 }
 
 private val AppRoute.isMainTab: Boolean
@@ -133,7 +138,7 @@ fun ShamPlayApp() {
 
     // Do not open the paid match screen until the current wallet balance has
     // been fetched and confirmed to cover this table's entry fee.
-    fun checkPaidEntry(entryCoins: Int, chess: Boolean = false) {
+    fun checkPaidEntry(entryCoins: Int, chess: Boolean = false, trix: Boolean = false) {
         if (entryCheckInProgress) return
         val token = activeSessionToken
         if (token.isBlank()) {
@@ -157,8 +162,8 @@ fun ShamPlayApp() {
                     entryGateDialog = "insufficient"
                 } else {
                     selectedEntryCoins = entryCoins
-                    selectedEntryGame = if (chess) "chess" else "gomoku"
-                    route = if (chess) AppRoute.CHESS_PAID_MATCH else AppRoute.XO_PAID_MATCH
+                    selectedEntryGame = when { trix -> "trix"; chess -> "chess"; else -> "gomoku" }
+                    route = when { trix -> AppRoute.TRIX_PAID_MATCH; chess -> AppRoute.CHESS_PAID_MATCH; else -> AppRoute.XO_PAID_MATCH }
                 }
             } catch (error: Exception) {
                 if (activeSessionToken == token) {
@@ -285,6 +290,8 @@ fun ShamPlayApp() {
             AppRoute.CHESS_PAID_SETUP, AppRoute.CHESS_PAID_MATCH -> AppRoute.CHESS
             AppRoute.XO_LOCAL, AppRoute.XO_ONLINE, AppRoute.XO_PAID_MATCH -> AppRoute.XO_HUB
             AppRoute.XO_PAID_SETUP -> AppRoute.XO_HUB
+            AppRoute.TRIX_LOCAL, AppRoute.TRIX_ONLINE, AppRoute.TRIX_PAID_SETUP, AppRoute.TRIX_PAID_MATCH -> AppRoute.TRIX_HUB
+            AppRoute.TRIX_HUB -> AppRoute.GAMES
             else -> AppRoute.GAMES
         }
     }
@@ -330,6 +337,7 @@ fun ShamPlayApp() {
                         english = english,
                         onOpenXo = { route = AppRoute.XO_HUB },
                         onOpenChess = { route = AppRoute.CHESS },
+                        onOpenTrix = { route = AppRoute.TRIX_HUB },
                     )
                     AppRoute.WALLET -> WalletScreen(english = english, onOpenAccount = { route = AppRoute.PROFILE })
                     AppRoute.PROFILE -> AccountScreen(
@@ -370,6 +378,35 @@ fun ShamPlayApp() {
                     AppRoute.CHESS_PAID_MATCH -> ChessOnlineScreen(
                         entryCoins = selectedEntryCoins, english = english,
                         onBack = { route = AppRoute.CHESS },
+                        onOpenAccount = { route = AppRoute.PROFILE },
+                    )
+                    AppRoute.TRIX_HUB -> TrixHubScreen(
+                        english = english,
+                        onBack = { route = AppRoute.GAMES },
+                        onPractice = { route = AppRoute.TRIX_LOCAL },
+                        onOnline = { route = AppRoute.TRIX_ONLINE },
+                        onPaid = { route = AppRoute.TRIX_PAID_SETUP },
+                    )
+                    AppRoute.TRIX_LOCAL -> TrixLocalScreen(
+                        english = english,
+                        onBack = { route = AppRoute.TRIX_HUB },
+                    )
+                    AppRoute.TRIX_PAID_SETUP -> TrixPaidTableSetup(
+                        english = english,
+                        checkingBalance = entryCheckInProgress,
+                        onBack = { route = AppRoute.TRIX_HUB },
+                        onChoose = { checkPaidEntry(it, trix = true) },
+                    )
+                    AppRoute.TRIX_ONLINE -> TrixOnlineScreen(
+                        entryCoins = 0,
+                        english = english,
+                        onBack = { route = AppRoute.TRIX_HUB },
+                        onOpenAccount = { route = AppRoute.PROFILE },
+                    )
+                    AppRoute.TRIX_PAID_MATCH -> TrixOnlineScreen(
+                        entryCoins = selectedEntryCoins,
+                        english = english,
+                        onBack = { route = AppRoute.TRIX_HUB },
                         onOpenAccount = { route = AppRoute.PROFILE },
                     )
                     AppRoute.XO_HUB -> GameHubScreen(
@@ -537,6 +574,9 @@ private fun AppRoute.title(english: Boolean): String = when (this) {
     AppRoute.XO_LOCAL -> if (english) "Play vs computer" else "اللعب المجاني"
     AppRoute.XO_ONLINE -> if (english) "Online match" else "اللعب أونلاين"
     AppRoute.XO_PAID_SETUP, AppRoute.XO_PAID_MATCH -> if (english) "Coin matches" else "مباريات Coins"
+    AppRoute.TRIX_HUB, AppRoute.TRIX_LOCAL -> if (english) "Trix" else "تركس"
+    AppRoute.TRIX_ONLINE -> if (english) "Online Trix" else "تركس أونلاين"
+    AppRoute.TRIX_PAID_SETUP, AppRoute.TRIX_PAID_MATCH -> if (english) "Trix Coins tables" else "طاولات تركس Coins"
 }
 
 @Composable
