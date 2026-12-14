@@ -350,12 +350,24 @@ export class GameLobby extends DurableObject {
 
       connection.user = { id: user.id, username: user.username };
       connection.authenticated = true;
+      const requestedGameType = message.gameType === "chess" ? "chess" : "gomoku";
+      connection.gameType = requestedGameType;
       const existingRoom = this.findRoomForUser(user.id);
+      const existingGameType = existingRoom?.gameType || "gomoku";
+      const matchingRoom = existingRoom && existingGameType === requestedGameType ? existingRoom : null;
       this.send(socket, {
-        type: "authenticated", username: user.username,
-        supportedGames: ["gomoku", "chess"], resumed: !!existingRoom,
+        type: "authenticated",
+        username: user.username,
+        supportedGames: ["gomoku", "chess"],
+        resumed: !!matchingRoom,
+        activeGameType: existingRoom ? existingGameType : null,
       });
-      if (existingRoom) await this.attachToExistingMatch(connection, existingRoom);
+      if (matchingRoom) {
+        await this.attachToExistingMatch(connection, matchingRoom);
+      } else if (existingRoom) {
+        // Do not restore an unrelated game in the requested game's UI.
+        this.send(socket, { type: "error", code: "already-in-match", activeGameType: existingGameType });
+      }
       return;
     }
 
