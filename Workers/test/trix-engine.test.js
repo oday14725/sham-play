@@ -90,7 +90,7 @@ test("Trix pass is rejected while a legal card exists", () => {
 
 test("tricks contract deducts 15 points from the winner of each trick", () => {
   const state = fixedGame("tricks");
-  playTrixCard(state, 0, { suit: "spades", rank: 2 }, 2_000);
+  playTrixCard(state, 0, { suit: "spades", rank: 8 }, 2_000);
   playTrixCard(state, 1, { suit: "spades", rank: 2 }, 3_000);
   playTrixCard(state, 2, { suit: "spades", rank: 3 }, 4_000);
   playTrixCard(state, 3, { suit: "spades", rank: 4 }, 5_000);
