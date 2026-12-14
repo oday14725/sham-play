@@ -274,6 +274,61 @@ fun ShamPlayApp() {
         } finally {
             probe.close(1000, "resume-check-complete")
         }
+
+        val trixResolved = CompletableDeferred<Unit>()
+        val trixListener = object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send(JSONObject().put("type", "auth").put("token", tokenAtStart).put("gameType", "trix").toString())
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val event = runCatching { JSONObject(text) }.getOrNull() ?: return
+                when (event.optString("type")) {
+                    "authenticated" -> if (!event.optBoolean("resumed", false)) trixResolved.complete(Unit)
+                    "match_found" -> {
+                        val entry = event.optInt("entryCoins", 0).coerceAtLeast(0)
+                        val resumed = event.optBoolean("resumed", false)
+                        resumeScope.launch(Dispatchers.Main.immediate) {
+                            if (activeSessionToken == tokenAtStart) {
+                                selectedEntryGame = "trix"
+                                if (entry > 0) selectedEntryCoins = entry
+                                route = if (entry > 0) AppRoute.TRIX_PAID_MATCH else AppRoute.TRIX_ONLINE
+                                if (!resumed) MatchNotifications.showGameStarted(context, "Trix table", english)
+                            }
+                        }
+                        trixResolved.complete(Unit)
+                    }
+                    "error" -> {
+                        if (event.optString("code") == "unauthorized" && activeSessionToken == tokenAtStart) {
+                            resumeScope.launch(Dispatchers.Main.immediate) {
+                                sessionStore.clear()
+                                activeSessionToken = ""
+                                route = AppRoute.PROFILE
+                            }
+                        }
+                        trixResolved.complete(Unit)
+                    }
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                trixResolved.complete(Unit)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                trixResolved.complete(Unit)
+            }
+        }
+        val trixProbe = resumeClient.newWebSocket(
+            Request.Builder().url("wss://sham-play-api.odayveo1.workers.dev/api/trix/ws").build(),
+            trixListener,
+        )
+        try {
+            withTimeoutOrNull(12_000) { trixResolved.await() }
+        } finally {
+            trixProbe.close(1000, "trix-resume-check-complete")
+        }
+
     }
 
     androidx.compose.runtime.DisposableEffect(resumeClient) {
