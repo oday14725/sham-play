@@ -499,7 +499,7 @@ fun OnlineMatchScreen(
     DisposableEffect(Unit) {
         onDispose {
             // Leaving the screen or closing the app must not forfeit the match.
-            // Only the explicit "Leave match" action sends the server-side leave command.
+            // Only the explicit Resign action ends an active match; closing the screen preserves it.
             try {
                 socket?.close(1000, "screen-detached")
             } catch (_: Exception) { }
