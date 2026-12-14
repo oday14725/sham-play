@@ -712,7 +712,7 @@ export class GameLobby extends DurableObject {
     if (!player || player.connection !== connection) return;
 
     player.botControlled = away;
-    // Keep the current 15-second deadline; backgrounding must not grant extra time.
+    // Keep the current 25-second deadline; backgrounding must not grant extra time.
     await this.persistRoom(room);
     this.broadcastState(room);
     await this.scheduleNextAlarm();
