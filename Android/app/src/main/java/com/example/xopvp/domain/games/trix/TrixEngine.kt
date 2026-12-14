@@ -254,7 +254,7 @@ object TrixEngine {
 
     private fun scoreTrick(state: TrixState, plays: List<TrixPlay>): Pair<Int, TrixState> {
         val lead = plays.first().card.suit
-        val winner = plays.filter { it.card.suit == lead }.minBy { it.card.rank }.playerIndex
+        val winner = plays.filter { it.card.suit == lead }.maxBy { it.card.rank }.playerIndex
         val players = state.players.toMutableList()
         players[winner] = players[winner].copy(tricksWon = players[winner].tricksWon + 1)
         var scoreDelta = 0
