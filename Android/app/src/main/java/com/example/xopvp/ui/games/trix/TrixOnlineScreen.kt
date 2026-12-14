@@ -341,6 +341,8 @@ fun TrixOnlineScreen(
                     "error" -> {
                         val code = event.optString("code")
                         scope.launch {
+                            queueStatus = false
+                            queueDeadlineAt = 0L
                             errorMessage = when (code) {
                                 "unauthorized" -> if (english) "Your session expired. Sign in again." else "انتهت الجلسة. سجّل الدخول مجدداً."
                                 "invalid-match-table" -> if (english) "Invalid table selection." else "اختيار الطاولة غير صالح."
@@ -352,7 +354,10 @@ fun TrixOnlineScreen(
                             }
                             if (code == "unauthorized") {
                                 connectionStatus = "unauthorized"
-                                queueStatus = false
+                                MatchKeepAliveService.stop(context)
+                            }
+                            if (code == "replaced-by-new-session") {
+                                connectionStatus = "replaced"
                                 MatchKeepAliveService.stop(context)
                             }
                         }
@@ -503,6 +508,24 @@ fun TrixOnlineScreen(
                 color = Gold, fontSize = 13.sp,
             )
             if (errorMessage.isNotBlank()) Text(errorMessage, color = Color(0xFFFFA08C), fontSize = 11.sp)
+            if (queueExpired && connectionStatus != "unauthorized") {
+                Button(
+                    onClick = {
+                        errorMessage = ""
+                        queueExpired = false
+                        queueStatus = true
+                        queueDeadlineAt = System.currentTimeMillis() + 180_000L
+                        waitingCount = 1
+                        MatchKeepAliveService.update(
+                            context,
+                            if (english) "Searching for a Trix table..." else "جارٍ البحث عن طاولة تركس...",
+                        )
+                        sendJson(JSONObject().put("type", "find_match").put("entryCoins", entryCoins))
+                    },
+                ) {
+                    Text(if (english) "Search again" else "إعادة البحث")
+                }
+            }
             Button(onClick = { if (connectionStatus == "unauthorized") onOpenAccount() else leaveAndBack() }) {
                 Text(if (connectionStatus == "unauthorized") {
                     if (english) "Open account" else "فتح الحساب"
