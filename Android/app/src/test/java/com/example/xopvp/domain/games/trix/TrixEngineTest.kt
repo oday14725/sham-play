@@ -83,7 +83,7 @@ class TrixEngineTest {
 
     @Test fun tricksContractDeducts15PointsFromEachTrickWinner() {
         val state = prepared(TrixContract.TRICKS)
-        var current = TrixEngine.playCard(state, 0, TrixCard(TrixSuit.SPADES, 2), 2_000)
+        var current = TrixEngine.playCard(state, 0, TrixCard(TrixSuit.SPADES, 8), 2_000)
         current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.SPADES, 2), 3_000)
         current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.SPADES, 3), 4_000)
         current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.SPADES, 4), 5_000)
