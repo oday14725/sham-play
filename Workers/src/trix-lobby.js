@@ -445,7 +445,7 @@ export class TrixLobby extends DurableObject {
     room.settlementRetryAt = 0;
     room.cleanupAt = Date.now() + ROOM_HISTORY_MS;
     room.gameOverPayload = {
-      type: "game_over", gameType: "trix", winnerIndex: room.winnerIndex,
+      type: "game_over", gameType: "trix", roomId: room.id, winnerIndex: room.winnerIndex,
       winner: room.winnerIndex === null ? null : room.players[room.winnerIndex].user.username,
       reason: room.finishReason,
       scores: room.state.players.map((player) => ({ username: player.user.username, score: player.score })),
