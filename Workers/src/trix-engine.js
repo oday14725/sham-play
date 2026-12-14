@@ -377,6 +377,8 @@ export function passTrixTurn(state, playerIndex, now = Date.now()) {
   if (state.status !== "playing" || state.contract !== "trix") throw new Error("trix-pass-not-allowed");
   if (playerIndex !== state.currentTurn) throw new Error("not-your-turn");
   if (legalTrixCards(state, playerIndex).length > 0) throw new Error("playable-card-available");
+  if (!Array.isArray(state.passes) || state.passes.length !== 4) state.passes = [0, 0, 0, 0];
+  if (!Number.isFinite(state.passCount)) state.passCount = 0;
   state.passes[playerIndex] = (state.passes[playerIndex] || 0) + 1;
   state.passCount += 1;
   state.lastPassSeat = playerIndex;
