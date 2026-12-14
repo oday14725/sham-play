@@ -1,14 +1,13 @@
 import { DurableObject } from "cloudflare:workers";
 import { BOARD_SIZE, chooseEasyMove, hasFive, isBoardFull } from "./game-rules.js";
 import { getPaidTable } from "./game-tables.js";
-import { getTurnDeadline, hasTurnExpired } from "./game-timing.js";
+import { getTurnDeadline, hasTurnExpired, MATCHMAKING_TIMEOUT_MS } from "./game-timing.js";
 import {
   CHESS_TURN_TIMEOUT_MS, START_CHESS_FEN, applyLegalChessMove, chessBoardArray,
   chessFen, chessPositionKey, chessStatus, chooseChessComputerMove, parseChessFen,
 } from "./chess-rules.js";
 
 const ROOM_HISTORY_MS = 7 * 24 * 60 * 60 * 1_000;
-const MATCHMAKING_TIMEOUT_MS = 3 * 60 * 1_000;
 const MAX_MESSAGE_LENGTH = 2_048;
 
 export class GameLobby extends DurableObject {
@@ -816,6 +815,7 @@ export class GameLobby extends DurableObject {
     connection.roomId = null;
     connection.mark = null;
     this.send(connection.socket, { type: "left", reason });
+    await this.scheduleNextAlarm();
   }
 
   async onClose(socket) {
@@ -838,5 +838,6 @@ export class GameLobby extends DurableObject {
         await this.scheduleNextAlarm();
       }
     }
+    await this.scheduleNextAlarm();
   }
 }
