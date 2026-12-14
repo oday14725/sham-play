@@ -1,7 +1,7 @@
 export const TRIX_TURN_TIMEOUT_MS = 15_000;
 export const TRIX_TURN_DIRECTION = "clockwise";
 export const TRIX_CONTRACTS = Object.freeze(["king_hearts", "queens", "diamonds", "tricks", "trix"]);
-export const TRIX_SUITS = Object.freeze(["hearts", "diamonds", "clubs", "spades"]);
+export const TRIX_SUITS = Object.freeze(["hearts", "spades", "diamonds", "clubs"]);
 export const TRIX_RANKS = Object.freeze([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
 
 const CONTRACT_POINTS = Object.freeze({
@@ -40,13 +40,16 @@ function dealContractHand(state, random = Math.random) {
     state.players[i % 4].hand.push(deck[i]);
   }
   state.players.forEach((player) => player.hand.sort((a, b) =>
-    TRIX_SUITS.indexOf(a.suit) - TRIX_SUITS.indexOf(b.suit) || a.rank - b.rank,
+    TRIX_SUITS.indexOf(a.suit) - TRIX_SUITS.indexOf(b.suit) || b.rank - a.rank,
   ));
   state.trickPlays = [];
   state.trickHistory = [];
   state.trixTable = Object.fromEntries(TRIX_SUITS.map((suit) => [suit, []]));
   state.placements = [];
   state.passCount = 0;
+  state.passes = [0, 0, 0, 0];
+  state.lastPassSeat = null;
+  state.doublePending = [];
   state.doubledCards = {};
   state.contract = null;
   state.completedContract = null;
@@ -85,6 +88,9 @@ export function createTrixGame(players, random = Math.random, now = Date.now()) 
     trixTable: Object.fromEntries(TRIX_SUITS.map((suit) => [suit, []])),
     placements: [],
     passCount: 0,
+    passes: [0, 0, 0, 0],
+    lastPassSeat: null,
+    doublePending: [],
     doubledCards: {},
     completedContract: null,
     lastPlay: null,
@@ -133,12 +139,18 @@ export function selectTrixContract(state, playerIndex, contract, now = Date.now(
   if (!TRIX_CONTRACTS.includes(contract)) throw new Error("invalid-trix-contract");
   if (state.usedContracts.includes(contract)) throw new Error("trix-contract-already-used");
   state.contract = contract;
-  state.status = "playing";
+  const pending = state.players.flatMap((player, index) =>
+    eligibleTrixDoubleCards(contract, player.hand).length ? [index] : [],
+  );
+  state.doublePending = pending;
+  state.status = pending.length ? "doubling" : "playing";
   state.currentTurn = state.kingIndex;
   state.trickPlays = [];
   state.trickHistory = [];
   state.placements = [];
   state.passCount = 0;
+  state.passes = [0, 0, 0, 0];
+  state.lastPassSeat = null;
   state.trixTable = Object.fromEntries(TRIX_SUITS.map((suit) => [suit, []]));
   state.doubledCards = {};
   state.completedContract = null;
@@ -146,16 +158,49 @@ export function selectTrixContract(state, playerIndex, contract, now = Date.now(
   return state;
 }
 
-export function doubleTrixCard(state, playerIndex, card) {
-  if (state.status !== "playing") throw new Error("trix-not-playing");
-  const key = cardKey(card);
-  const player = state.players[playerIndex];
-  if (!player?.hand.some((held) => cardKey(held) === key)) throw new Error("card-not-in-hand");
-  const eligible = (state.contract === "king_hearts" && card.suit === "hearts" && card.rank === 13) ||
-    (state.contract === "queens" && card.rank === 12);
-  if (!eligible) throw new Error("card-cannot-be-doubled");
-  if (state.doubledCards[key] !== undefined) throw new Error("card-already-doubled");
-  state.doubledCards[key] = playerIndex;
+function eligibleTrixDoubleCards(contract, hand) {
+  return hand.filter((card) =>
+    (contract === "king_hearts" && card.suit === "hearts" && card.rank === 13) ||
+    (contract === "queens" && card.rank === 12),
+  );
+}
+
+export function eligibleTrixDoubles(state, playerIndex) {
+  if (state.status !== "doubling" || !state.doublePending.includes(playerIndex)) return [];
+  return eligibleTrixDoubleCards(state.contract, state.players[playerIndex]?.hand || [])
+    .filter((card) => state.doubledCards[cardKey(card)] === undefined);
+}
+
+export function resolveTrixDoubleChoice(state, playerIndex, cards = [], now = Date.now()) {
+  if (state.status !== "doubling") throw new Error("trix-not-doubling");
+  if (!state.doublePending.includes(playerIndex)) throw new Error("double-decision-not-pending");
+  if (!Array.isArray(cards)) throw new Error("invalid-double-cards");
+  const unique = new Set(cards.map(cardKey));
+  if (unique.size !== cards.length) throw new Error("duplicate-double-card");
+  const eligible = eligibleTrixDoubles(state, playerIndex);
+  if (cards.some((card) => !eligible.some((candidate) => cardKey(candidate) === cardKey(card)))) {
+    throw new Error("card-cannot-be-doubled");
+  }
+  for (const card of cards) state.doubledCards[cardKey(card)] = playerIndex;
+  state.doublePending = state.doublePending.filter((seat) => seat !== playerIndex);
+  if (!state.doublePending.length) {
+    state.status = "playing";
+    state.currentTurn = state.kingIndex;
+    state.deadlineAt = now + TRIX_TURN_TIMEOUT_MS;
+  }
+  return state;
+}
+
+export function doubleTrixCard(state, playerIndex, card, now = Date.now()) {
+  return resolveTrixDoubleChoice(state, playerIndex, [card], now);
+}
+
+export function expireTrixDoubling(state, now = Date.now()) {
+  if (state.status !== "doubling") return state;
+  state.status = "playing";
+  state.doublePending = [];
+  state.currentTurn = state.kingIndex;
+  state.deadlineAt = now + TRIX_TURN_TIMEOUT_MS;
   return state;
 }
 
@@ -165,6 +210,22 @@ function nextActivePlayer(state, fromIndex) {
     if (state.players[index].hand.length > 0) return index;
   }
   return -1;
+}
+
+function autoPassToNextPlayable(state, fromIndex, now = Date.now()) {
+  let next = nextActivePlayer(state, fromIndex);
+  const seen = new Set();
+  while (next >= 0 && !seen.has(next)) {
+    seen.add(next);
+    if (legalTrixCards(state, next).length) break;
+    state.passes[next] = (state.passes[next] || 0) + 1;
+    state.passCount += 1;
+    state.lastPassSeat = next;
+    next = nextActivePlayer(state, next);
+  }
+  state.currentTurn = next;
+  state.deadlineAt = now + TRIX_TURN_TIMEOUT_MS;
+  return state;
 }
 
 function finishContract(state, now, random = Math.random) {
@@ -289,9 +350,7 @@ export function playTrixCard(state, playerIndex, card, now = Date.now()) {
     if (state.placements.length === 4) {
       return finishContract(state, now);
     }
-    state.currentTurn = nextActivePlayer(state, playerIndex);
-    state.deadlineAt = now + TRIX_TURN_TIMEOUT_MS;
-    return state;
+    return autoPassToNextPlayable(state, playerIndex, now);
   }
 
   state.trickPlays.push({ playerIndex, card: { ...card } });
@@ -311,10 +370,10 @@ export function passTrixTurn(state, playerIndex, now = Date.now()) {
   if (state.status !== "playing" || state.contract !== "trix") throw new Error("trix-pass-not-allowed");
   if (playerIndex !== state.currentTurn) throw new Error("not-your-turn");
   if (legalTrixCards(state, playerIndex).length > 0) throw new Error("playable-card-available");
+  state.passes[playerIndex] = (state.passes[playerIndex] || 0) + 1;
   state.passCount += 1;
-  state.currentTurn = nextActivePlayer(state, playerIndex);
-  state.deadlineAt = now + TRIX_TURN_TIMEOUT_MS;
-  return state;
+  state.lastPassSeat = playerIndex;
+  return autoPassToNextPlayable(state, playerIndex, now);
 }
 
 export function chooseTrixTimeoutAction(state, playerIndex) {
@@ -344,6 +403,7 @@ export function chooseTrixTimeoutAction(state, playerIndex) {
 
 export function applyTrixTimeout(state, now = Date.now()) {
   if (state.status === "game_over" || !state.deadlineAt || now < state.deadlineAt) return state;
+  if (state.status === "doubling") return expireTrixDoubling(state, now);
   const playerIndex = state.currentTurn;
   const action = chooseTrixTimeoutAction(state, playerIndex);
   if (!action) return state;
