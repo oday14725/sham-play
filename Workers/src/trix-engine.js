@@ -167,13 +167,9 @@ function nextActivePlayer(state, fromIndex) {
 }
 
 function finishContract(state, now, random = Math.random) {
-  state.completedContract = {
-    contract: state.contract,
-    scores: state.players.map((player) => player.score),
-    trickCount: state.trickHistory.length,
-    placements: [...state.placements],
-  };
-  state.usedContracts.push(state.contract);
+  const completedContract = state.contract;
+  state.completedContract = completedContract;
+  state.usedContracts.push(completedContract);
   state.contract = null;
   state.trickPlays = [];
   state.trixTable = Object.fromEntries(TRIX_SUITS.map((suit) => [suit, []]));
@@ -194,9 +190,8 @@ function finishContract(state, now, random = Math.random) {
     state.kingdom += 1;
     state.kingIndex = (state.firstKingIndex + state.kingdom) % 4;
     state.usedContracts = [];
-    dealKingdom(state);
+    dealKingdom(state, random);
   } else {
-    const completedContract = state.completedContract?.contract || state.contract;
     const usedContracts = [...state.usedContracts];
     dealContractHand(state, random);
     state.usedContracts = usedContracts;
