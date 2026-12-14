@@ -496,7 +496,7 @@ fun TrixTableScreen(
                 Column(
                     Modifier.align(Alignment.Center)
                         .fillMaxWidth()
-                        .padding(horizontal = 68.dp, vertical = 72.dp),
+                        .padding(horizontal = 68.dp, vertical = 90.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
