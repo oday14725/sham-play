@@ -172,7 +172,13 @@ fun ChessOnlineScreen(
                 scope.launch(Dispatchers.Main.immediate) {
                     socket = webSocket
                     connectionStatus = "connected"
-                    webSocket.send(JSONObject().put("type", "auth").put("token", activeSession.token).toString())
+                    webSocket.send(
+                        JSONObject()
+                            .put("type", "auth")
+                            .put("token", activeSession.token)
+                            .put("gameType", "chess")
+                            .toString(),
+                    )
                 }
             }
 
@@ -183,7 +189,26 @@ fun ChessOnlineScreen(
                         when (message.optString("type")) {
                             "authenticated" -> {
                                 connectionStatus = "connected"
-                                if (!message.optBoolean("resumed", false)) {
+                                val activeGameType = message.optString("activeGameType")
+                                if (activeGameType.isNotBlank() && activeGameType != "chess") {
+                                    queueStatus = false
+                                    queueDeadlineAt = 0L
+                                    connectionStatus = "active-other-game"
+                                    errorMessage = if (english) {
+                                        "You already have an active XO match. Finish or leave it before starting chess."
+                                    } else {
+                                        "لديك مباراة XO نشطة. أكملها أو غادرها قبل بدء مباراة الشطرنج."
+                                    }
+                                } else if (!message.optBoolean("resumed", false)) {
+                                    // Show matchmaking immediately; do not wait for the queue acknowledgement.
+                                    queueExpired = false
+                                    queueStatus = true
+                                    queueDeadlineAt = System.currentTimeMillis() + 180_000L
+                                    queueSecondsLeft = 180
+                                    MatchKeepAliveService.update(
+                                        context,
+                                        if (english) "Searching for a chess opponent..." else "جارٍ البحث عن خصم للشطرنج...",
+                                    )
                                     webSocket.send(
                                         JSONObject()
                                             .put("type", "find_match")
@@ -294,7 +319,7 @@ fun ChessOnlineScreen(
                                 errorMessage = when (code) {
                                     "match-balance-check-failed", "insufficient-balance" -> if (english) "Not enough Coins for this table." else "رصيد Coins غير كافٍ لهذه الطاولة."
                                     "paid-matches-disabled" -> if (english) "Paid tables are temporarily unavailable." else "طاولات Coins غير متاحة حالياً."
-                                    "already-in-match" -> if (english) "You already have an active match." else "لديك مباراة نشطة بالفعل."
+                                    "already-in-match" -> if (english) "You already have an active match. Finish or leave it before starting another game." else "لديك مباراة نشطة بالفعل. أكملها أو غادرها قبل بدء مباراة أخرى."
                                     "turn-expired-auto-moved" -> if (english) "Time expired: the computer made one move for you." else "انتهى الوقت: نفّذ الكمبيوتر نقلة واحدة نيابةً عنك."
                                     "illegal-chess-move" -> if (english) "That move is not legal." else "هذه النقلة غير قانونية."
                                     "settlement-pending" -> if (english) "The match result is being settled securely." else "جارٍ إتمام تسوية نتيجة المباراة بأمان."
@@ -432,7 +457,8 @@ fun ChessOnlineScreen(
                         connectionStatus == "connecting" -> if (english) "Connecting..." else "جارٍ الاتصال..."
                         connectionStatus == "unauthorized" -> if (english) "Session expired. Sign in again." else "انتهت الجلسة. سجّل الدخول مجدداً."
                         connectionStatus == "replaced" -> if (english) "This account is active in another app session." else "الحساب يعمل الآن في جلسة تطبيق أخرى."
-                        else -> if (english) "Restoring match..." else "جارٍ استعادة المباراة..."
+                        connectionStatus == "active-other-game" -> if (english) "Finish your active XO match before searching for chess." else "أكمل مباراة XO النشطة قبل البحث عن مباراة شطرنج."
+                        else -> if (english) "Restoring chess match..." else "جارٍ استعادة مباراة الشطرنج..."
                     },
                     color = if (gameOver && winnerMark == myMark) Emerald else GoldLight,
                     fontWeight = FontWeight.ExtraBold, fontSize = 14.sp,
