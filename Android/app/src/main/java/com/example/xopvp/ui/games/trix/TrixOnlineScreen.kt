@@ -525,7 +525,7 @@ fun TrixOnlineScreen(
             onBack = { exitDialog = true },
             onNewGame = { leaveAndBack() },
         )
-        if (entryCoins > 0 && !gameOver) {
+        if (entryCoins > 0) {
             Text(
                 if (english) "Entry $entryCoins Coins · Prize $prizeCoins · Fee $feeCoins"
                 else "الدخول $entryCoins Coins · الجائزة $prizeCoins · الرسوم $feeCoins",
