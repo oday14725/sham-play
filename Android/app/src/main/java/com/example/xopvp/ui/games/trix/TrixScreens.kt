@@ -674,12 +674,21 @@ private fun TrixBoardView(state: TrixState, english: Boolean) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(suit.symbol, color = if (suit.isRed) Color(0xFFFFA2A2) else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
                 val ranks = state.trixBoard[suit].orEmpty().sorted()
-                if (ranks.isEmpty()) {
-                    Text("J", color = Gold, fontSize = 9.sp)
-                } else {
-                    Text(ranks.joinToString("  ") { rank -> when(rank) {
-                        11 -> "J"; 12 -> "Q"; 13 -> "K"; 14 -> "A"; else -> rank.toString()
-                    } }, color = Color.White, fontSize = 9.sp)
+                AnimatedContent(
+                    targetState = ranks,
+                    transitionSpec = {
+                        (slideInVertically { it / 3 } + fadeIn()) togetherWith
+                            (slideOutVertically { -it / 3 } + fadeOut())
+                    },
+                    label = "trix-row-card-animation",
+                ) { animatedRanks ->
+                    if (animatedRanks.isEmpty()) {
+                        Text("J", color = Gold, fontSize = 9.sp)
+                    } else {
+                        Text(animatedRanks.joinToString("  ") { rank -> when(rank) {
+                            11 -> "J"; 12 -> "Q"; 13 -> "K"; 14 -> "A"; else -> rank.toString()
+                        } }, color = Color.White, fontSize = 9.sp)
+                    }
                 }
             }
         }
