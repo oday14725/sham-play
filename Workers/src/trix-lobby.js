@@ -274,11 +274,16 @@ export class TrixLobby extends DurableObject {
       connection.entryCoins = entryCoins;
       connection.queueDeadlineAt = Date.now() + MATCHMAKING_TIMEOUT_MS;
       this.waiting.push(connection);
-      this.send(connection.socket, {
-        type: "queue", status: "waiting", gameType: "trix", entryCoins,
-        deadlineAt: connection.queueDeadlineAt, playersNeeded: 4,
-        waitingCount: this.waiting.filter((item) => item.entryCoins === entryCoins).length,
-      });
+      const waitingGroup = this.waiting.filter((item) =>
+        item.socket.readyState === 1 && item.entryCoins === entryCoins,
+      );
+      const waitingCount = waitingGroup.length;
+      for (const queued of waitingGroup) {
+        this.send(queued.socket, {
+          type: "queue", status: "waiting", gameType: "trix", entryCoins,
+          deadlineAt: queued.queueDeadlineAt, playersNeeded: 4, waitingCount,
+        });
+      }
       await this.scheduleNextAlarm();
       return;
     }
