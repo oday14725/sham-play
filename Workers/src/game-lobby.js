@@ -1,10 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 import { BOARD_SIZE, chooseEasyMove, hasFive, isBoardFull } from "./game-rules.js";
 import { getPaidTable } from "./game-tables.js";
+import { getTurnDeadline, hasTurnExpired, MATCHMAKING_TIMEOUT_MS } from "./game-timing.js";
 import {
-  getMatchQueueDeadline, getTurnDeadline, hasMatchQueueExpired, hasTurnExpired,
-  MATCH_QUEUE_TIMEOUT_MS,
-} from "./game-timing.js";
+  CHESS_TURN_TIMEOUT_MS, START_CHESS_FEN, applyLegalChessMove, chessBoardArray,
+  chessFen, chessPositionKey, chessStatus, chooseChessComputerMove, parseChessFen,
+} from "./chess-rules.js";
 
 const ROOM_HISTORY_MS = 7 * 24 * 60 * 60 * 1_000;
 const MAX_MESSAGE_LENGTH = 2_048;
@@ -24,46 +25,16 @@ export class GameLobby extends DurableObject {
       room_id TEXT PRIMARY KEY,
       entry_coins INTEGER NOT NULL,
       status TEXT NOT NULL CHECK(status IN ('reserving','active','settled','refunded')),
-      created_at TEXT NOT NULL,
-      player_x_id TEXT NOT NULL DEFAULT '',
-      player_o_id TEXT NOT NULL DEFAULT '',
-      reservation_x_id TEXT NOT NULL DEFAULT '',
-      reservation_o_id TEXT NOT NULL DEFAULT ''
+      created_at TEXT NOT NULL
     )`);
-    const recoveryColumns = this.rows("PRAGMA table_info(paid_room_recovery)").map((column) => column.name);
-    for (const [name, definition] of [
-      ["player_x_id", "TEXT NOT NULL DEFAULT ''"],
-      ["player_o_id", "TEXT NOT NULL DEFAULT ''"],
-      ["reservation_x_id", "TEXT NOT NULL DEFAULT ''"],
-      ["reservation_o_id", "TEXT NOT NULL DEFAULT ''"],
-    ]) {
-      if (!recoveryColumns.includes(name)) this.ctx.storage.sql.exec(`ALTER TABLE paid_room_recovery ADD COLUMN ${name} ${definition}`);
-    }
     this.ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS game_rooms (
       room_id TEXT PRIMARY KEY,
       room_json TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )`);
-    this.ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS queued_players (
-      user_id TEXT PRIMARY KEY,
-      username TEXT NOT NULL,
-      avatar_updated_at TEXT NOT NULL DEFAULT '',
-      entry_coins INTEGER NOT NULL,
-      game_type TEXT NOT NULL DEFAULT 'gomoku',
-      reservation_id TEXT NOT NULL DEFAULT '',
-      joined_at TEXT NOT NULL
-    )`);
-    const queueColumns = this.rows("PRAGMA table_info(queued_players)");
-    if (!queueColumns.some((column) => column.name === "reservation_id")) {
-      this.ctx.storage.sql.exec("ALTER TABLE queued_players ADD COLUMN reservation_id TEXT NOT NULL DEFAULT ''");
-    }
-    if (!queueColumns.some((column) => column.name === "game_type")) {
-      this.ctx.storage.sql.exec("ALTER TABLE queued_players ADD COLUMN game_type TEXT NOT NULL DEFAULT 'gomoku'");
-    }
 
     this.ctx.blockConcurrencyWhile(async () => {
       await this.restoreRooms();
-      await this.restoreQueue();
       await this.recoverStrandedPaidRooms();
       await this.scheduleNextAlarm();
     });
@@ -83,6 +54,8 @@ export class GameLobby extends DurableObject {
       id: room.id,
       gameType: room.gameType || "gomoku",
       board: room.board,
+      chessFen: room.chessFen || null,
+      chessHistory: room.chessHistory || [],
       currentMark: room.currentMark,
       status: room.status,
       deadlineAt: room.deadlineAt,
@@ -91,8 +64,8 @@ export class GameLobby extends DurableObject {
       prizeCoins: room.prizeCoins,
       feeCoins: room.feeCoins,
       players: {
-        X: { user: room.players.X.user, botControlled: room.players.X.botControlled, forfeited: room.players.X.forfeited === true },
-        O: { user: room.players.O.user, botControlled: room.players.O.botControlled, forfeited: room.players.O.forfeited === true },
+        X: { user: room.players.X.user, botControlled: room.players.X.botControlled },
+        O: { user: room.players.O.user, botControlled: room.players.O.botControlled },
       },
       settlementWinnerMark: room.settlementWinnerMark || null,
       finishReason: room.finishReason || null,
@@ -127,28 +100,15 @@ export class GameLobby extends DurableObject {
     for (const row of this.rows("SELECT room_id, room_json FROM game_rooms")) {
       try {
         const saved = JSON.parse(row.room_json);
-        if (saved.gameType && saved.gameType !== "gomoku") {
-          // Remove obsolete non-Gomoku rooms. Paid reservations are recovered and refunded below.
-          this.ctx.storage.sql.exec("DELETE FROM game_rooms WHERE room_id = ?", row.room_id);
-          continue;
-        }
         const room = {
           ...saved,
-          gameType: "gomoku",
+          gameType: saved.gameType || "gomoku",
+          chessFen: saved.chessFen || null,
+          chessHistory: saved.chessHistory || [],
           timer: null,
           players: {
-            X: {
-              user: saved.players.X.user,
-              connection: null,
-              botControlled: saved.players.X.forfeited === true || saved.status !== "finished",
-              forfeited: saved.players.X.forfeited === true,
-            },
-            O: {
-              user: saved.players.O.user,
-              connection: null,
-              botControlled: saved.players.O.forfeited === true || saved.status !== "finished",
-              forfeited: saved.players.O.forfeited === true,
-            },
+            X: { user: saved.players.X.user, connection: null, botControlled: saved.status !== "finished" },
+            O: { user: saved.players.O.user, connection: null, botControlled: saved.status !== "finished" },
           },
         };
         this.rooms.set(row.room_id, room);
@@ -161,99 +121,20 @@ export class GameLobby extends DurableObject {
     }
   }
 
-  async restoreQueue() {
-    for (const row of this.rows(
-      "SELECT user_id, username, avatar_updated_at, entry_coins, game_type, reservation_id FROM queued_players ORDER BY joined_at ASC",
-    )) {
-      if (row.game_type !== "gomoku" || this.findRoomForUser(row.user_id)) {
-        await this.deleteQueueEntry(row.user_id);
-        continue;
-      }
-      if (this.waiting.some((item) => item.user?.id === row.user_id)) continue;
-
-      const queuedConnection = {
-        socket: null,
-        user: { id: row.user_id, username: row.username, avatarUpdatedAt: row.avatar_updated_at || "" },
-        authenticated: true,
-        entryCoins: Number(row.entry_coins) || 0,
-        gameType: "gomoku",
-        queueReservationId: row.reservation_id || "",
-        away: true,
-      };
-      if (queuedConnection.entryCoins > 0) {
-        if (!queuedConnection.queueReservationId) queuedConnection.queueReservationId = crypto.randomUUID();
-        try {
-          // Persist the reservation ID before asking AccountStore to debit;
-          // a restart can then safely retry the same idempotent reservation.
-          await this.persistQueueEntry(queuedConnection);
-          await this.accountStore().reserveMatchEntry(
-            queuedConnection.queueReservationId,
-            row.user_id,
-            queuedConnection.entryCoins,
-          );
-        } catch {
-          // Keep the durable queue row. The next authenticated reconnect retries
-          // this same reservation ID instead of orphaning a possibly-debited entry.
-        }
-      }
-      this.waiting.push(queuedConnection);
-    }
-  }
-
-  async persistQueueEntry(connection) {
-    if (!connection?.user?.id) return;
-    this.ctx.storage.sql.exec(
-      `INSERT INTO queued_players (user_id, username, avatar_updated_at, entry_coins, game_type, reservation_id, joined_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(user_id) DO UPDATE SET
-         username = excluded.username,
-         avatar_updated_at = excluded.avatar_updated_at,
-         entry_coins = excluded.entry_coins,
-         game_type = excluded.game_type,
-         reservation_id = excluded.reservation_id`,
-      connection.user.id,
-      connection.user.username,
-      connection.user.avatarUpdatedAt || "",
-      Number(connection.entryCoins) || 0,
-      "gomoku",
-      connection.queueReservationId || "",
-      new Date().toISOString(),
-    );
-  }
-  async deleteQueueEntry(userId) {
-    if (!userId) return;
-    this.ctx.storage.sql.exec("DELETE FROM queued_players WHERE user_id = ?", userId);
-  }
-
   async recoverStrandedPaidRooms() {
     const stranded = this.rows(
-      "SELECT room_id, status, player_x_id, player_o_id, reservation_x_id, reservation_o_id FROM paid_room_recovery WHERE status IN ('reserving','active')",
+      "SELECT room_id, status FROM paid_room_recovery WHERE status IN ('reserving','active')",
     );
     let retryNeeded = false;
 
     for (const item of stranded) {
       const room = this.rooms.get(item.room_id);
-      // A paid match with a durable room is live and its two stakes remain committed.
+      // An active reservation with a persisted room is a live match, not a stranded hold.
       if (item.status === "active" && room) continue;
 
       try {
-        // If a paid_matches row exists, this refunds both committed stakes.
-        // If creation had not reached AccountStore yet, the individual queue holds
-        // are released below instead. Both calls are idempotent.
+        // A reservation that never produced a durable match snapshot must be refunded.
         const settlement = await this.accountStore().settleMatch(item.room_id, null);
-        const entries = [
-          [item.reservation_x_id, item.player_x_id],
-          [item.reservation_o_id, item.player_o_id],
-        ];
-        for (const [reservationId, userId] of entries) {
-          if (reservationId && userId) {
-            await this.accountStore().releaseMatchEntry(reservationId, userId);
-          }
-          if (userId) {
-            this.waiting = this.waiting.filter((queued) => queued.user?.id !== userId);
-            await this.deleteQueueEntry(userId);
-          }
-        }
         const status = settlement?.status === "settled" ? "settled" : "refunded";
         this.ctx.storage.sql.exec(
           "UPDATE paid_room_recovery SET status = ? WHERE room_id = ?",
@@ -271,13 +152,33 @@ export class GameLobby extends DurableObject {
   async alarm() {
     const now = Date.now();
     await this.recoverStrandedPaidRooms();
-    let queueRefundRetry = false;
+
+    const stillWaiting = [];
+    for (const connection of this.waiting) {
+      if (connection.queueDeadlineAt > 0 && connection.queueDeadlineAt <= now) {
+        this.send(connection.socket, {
+          type: "queue_timeout",
+          gameType: connection.gameType || "gomoku",
+          entryCoins: connection.entryCoins || 0,
+        });
+        connection.queueDeadlineAt = 0;
+      } else if (connection.socket.readyState === 1) {
+        stillWaiting.push(connection);
+      }
+    }
+    this.waiting = stillWaiting;
 
     for (const room of Array.from(this.rooms.values())) {
       if (room.status === "active" && hasTurnExpired(room.deadlineAt, now)) {
         const mark = room.currentMark;
         const player = room.players[mark];
-        await this.playComputerMove(room, mark, player.botControlled ? "away" : "timeout");
+        if (room.gameType === "chess") {
+          // A missed chess turn is played once by the computer on that player's behalf.
+          // The same player keeps their color and receives a fresh 25-second turn later.
+          await this.playChessComputerMove(room, mark, player.botControlled ? "away" : "timeout");
+        } else {
+          await this.playComputerMove(room, mark, player.botControlled ? "away" : "timeout");
+        }
       } else if (room.status === "settling" && room.settlementRetryAt <= now) {
         await this.finish(room, room.settlementWinnerMark, room.finishReason, true);
       } else if (room.status === "finished" && room.cleanupAt > 0 && room.cleanupAt <= now) {
@@ -285,43 +186,18 @@ export class GameLobby extends DurableObject {
       }
     }
 
-    // A paid queue hold is temporary. If a match has not started within one
-    // minute, return the entry to the player and stop the stale queue entry.
-    const queuedPaidPlayers = this.rows(
-      "SELECT user_id, reservation_id, joined_at FROM queued_players WHERE entry_coins > 0",
-    );
-    for (const queued of queuedPaidPlayers) {
-      if (!hasMatchQueueExpired(queued.joined_at, now, MATCH_QUEUE_TIMEOUT_MS)) continue;
-      try {
-        if (queued.reservation_id) {
-          await this.accountStore().releaseMatchEntry(queued.reservation_id, queued.user_id);
-        }
-        const queuedConnection = this.waiting.find((item) => item.user?.id === queued.user_id);
-        this.waiting = this.waiting.filter((item) => item.user?.id !== queued.user_id);
-        if (queuedConnection) queuedConnection.queueReservationId = "";
-        await this.deleteQueueEntry(queued.user_id);
-        this.send(queuedConnection?.socket, { type: "error", code: "match-not-found-refunded" });
-      } catch {
-        queueRefundRetry = true;
-      }
-    }
-
-    if (queueRefundRetry) this.recoveryRetryAt = Date.now() + 30_000;
     await this.scheduleNextAlarm();
   }
 
   async scheduleNextAlarm() {
     const deadlines = [];
-    const now = Date.now();
+    for (const connection of this.waiting) {
+      if (connection.queueDeadlineAt > 0) deadlines.push(connection.queueDeadlineAt);
+    }
     for (const room of this.rooms.values()) {
       if (room.status === "active" && Number.isFinite(room.deadlineAt)) deadlines.push(room.deadlineAt);
       if (room.status === "settling" && room.settlementRetryAt > 0) deadlines.push(room.settlementRetryAt);
       if (room.status === "finished" && room.cleanupAt > 0) deadlines.push(room.cleanupAt);
-    }
-    const paidQueueRows = this.rows("SELECT joined_at FROM queued_players WHERE entry_coins > 0");
-    for (const row of paidQueueRows) {
-      const deadline = getMatchQueueDeadline(row.joined_at);
-      if (deadline !== null && deadline > now) deadlines.push(deadline);
     }
     if (this.recoveryRetryAt > 0) deadlines.push(this.recoveryRetryAt);
 
@@ -335,17 +211,15 @@ export class GameLobby extends DurableObject {
 
   async fetch(request) {
     const url = new URL(request.url);
-    if (request.method === "POST" && url.pathname === "/internal/leave") {
-      const userId = request.headers.get("X-User-Id") || "";
-      if (!/^[a-f0-9-]{36}$/i.test(userId)) {
-        return new Response(JSON.stringify({ error: "invalid-user" }), {
-          status: 400,
-          headers: { "Content-Type": "application/json; charset=utf-8" },
-        });
-      }
-      await this.leaveUser(userId, "app-closed");
-      return new Response(JSON.stringify({ ok: true }), {
-        headers: { "Content-Type": "application/json; charset=utf-8" },
+    if (request.method === "GET" && url.pathname === "/internal/active-match") {
+      const userId = url.searchParams.get("userId");
+      if (!userId || userId.length > 128) return Response.json({ error: "invalid-user" }, { status: 400 });
+      const room = this.findRoomForUser(userId);
+      const queued = this.pendingUsers.has(userId) ||
+        this.waiting.some((item) => item.user?.id === userId);
+      return Response.json({
+        active: !!room || queued,
+        gameType: room?.gameType || (queued ? "queue" : null),
       });
     }
     if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -363,8 +237,8 @@ export class GameLobby extends DurableObject {
       authenticated: false,
       entryCoins: 0,
       gameType: "gomoku",
-      queueReservationId: "",
       away: false,
+      queueDeadlineAt: 0,
     };
     this.connections.set(server, connection);
     server.addEventListener("message", (event) => {
@@ -386,12 +260,9 @@ export class GameLobby extends DurableObject {
   }
 
   findRoomForUser(userId) {
-    const matches = Array.from(this.rooms.values()).filter((room) => {
-      const mark = room.players.X.user.id === userId
-        ? "X"
-        : room.players.O.user.id === userId ? "O" : null;
-      return Boolean(mark && room.players[mark].forfeited !== true);
-    });
+    const matches = Array.from(this.rooms.values()).filter((room) =>
+      [room.players.X.user.id, room.players.O.user.id].includes(userId),
+    );
     return matches.find((room) => room.status === "active" || room.status === "settling") ||
       matches.find((room) => {
         if (room.status !== "finished") return false;
@@ -426,8 +297,6 @@ export class GameLobby extends DurableObject {
       gameType: room.gameType || "gomoku",
       mark,
       opponent: room.players[opponentMark].user.username,
-      opponentId: room.players[opponentMark].user.id,
-      opponentAvatarUpdatedAt: room.players[opponentMark].user.avatarUpdatedAt || "",
       entryCoins: room.entryCoins,
       ...(room.entryCoins > 0 ? { prizeCoins: room.prizeCoins, feeCoins: room.feeCoins } : {}),
       resumed: true,
@@ -491,54 +360,59 @@ export class GameLobby extends DurableObject {
         return this.close(socket, 1008, "unauthorized");
       }
 
-      connection.user = {
-        id: user.id,
-        username: user.username,
-        avatarUpdatedAt: user.avatarUpdatedAt || "",
-      };
-      connection.sessionToken = message.token;
+      connection.user = { id: user.id, username: user.username };
       connection.authenticated = true;
+      const requestedGameType = message.gameType === "chess" ? "chess" : "gomoku";
+      connection.gameType = requestedGameType;
       const existingRoom = this.findRoomForUser(user.id);
-      const existingQueue = existingRoom
-        ? null
-        : this.waiting.find((item) => item.user?.id === user.id) || null;
+      if (!existingRoom && this.env.TRIX_LOBBY) {
+        // Cross-game protection is best-effort: a temporary Trix lobby lookup
+        // failure must not prevent a player from authenticating or matchmaking in XO.
+        try {
+          const trixId = this.env.TRIX_LOBBY.idFromName("sham-play-trix-lobby-v1");
+          const trixLobby = this.env.TRIX_LOBBY.get(trixId);
+          const activeResponse = await trixLobby.fetch(new Request(
+            `https://internal/active-match?userId=${encodeURIComponent(user.id)}`,
+          ));
+          if (activeResponse.ok) {
+            const active = await activeResponse.json();
+            if (active.active === true) {
+              this.send(socket, { type: "error", code: "already-in-match", activeGameType: "trix" });
+              return;
+            }
+          }
+        } catch {
+          // Continue with XO matchmaking when the unrelated-game lookup is unavailable.
+        }
+      }
+      const existingGameType = existingRoom?.gameType || "gomoku";
+      const matchingRoom = existingRoom && existingGameType === requestedGameType ? existingRoom : null;
       this.send(socket, {
         type: "authenticated",
         username: user.username,
-        supportedGames: ["gomoku"],
-        resumed: !!existingRoom || !!existingQueue,
+        supportedGames: ["gomoku", "chess"],
+        resumed: !!matchingRoom,
+        activeGameType: existingRoom ? existingGameType : null,
       });
-      if (existingRoom) {
-        await this.attachToExistingMatch(connection, existingRoom);
-      } else if (existingQueue) {
-        const queueIndex = this.waiting.indexOf(existingQueue);
-        if (existingQueue.socket && existingQueue.socket !== socket) {
-          this.send(existingQueue.socket, { type: "error", code: "replaced-by-new-session" });
-          this.close(existingQueue.socket, 1000, "replaced-by-resumed-queue");
-        }
-        connection.entryCoins = existingQueue.entryCoins;
-        connection.gameType = existingQueue.gameType || "gomoku";
-        connection.queueReservationId = existingQueue.queueReservationId || "";
-        this.waiting[queueIndex] = connection;
-        await this.persistQueueEntry(connection);
-        // Re-run the matcher so two returning players can meet immediately.
-        await this.findMatch(connection, connection.entryCoins, connection.gameType);
+      if (matchingRoom) {
+        await this.attachToExistingMatch(connection, matchingRoom);
+      } else if (existingRoom) {
+        // Do not restore an unrelated game in the requested game's UI.
+        this.send(socket, { type: "error", code: "already-in-match", activeGameType: existingGameType });
       }
       return;
     }
 
-    if (message.type === "find_match" || message.type === "move") {
-      try {
-        await this.accountStore().me(connection.sessionToken);
-      } catch {
-        this.send(socket, { type: "error", code: "unauthorized" });
-        return this.close(socket, 1008, "unauthorized");
-      }
-    }
     if (message.type === "find_match") {
       return this.findMatch(connection, Number(message.entryCoins || 0), message.gameType || "gomoku");
     }
-    if (message.type === "move") return this.makeMove(connection, message.index);
+    if (message.type === "move") {
+      return connection.gameType === "chess"
+        ? this.makeChessMove(connection, message)
+        : this.makeMove(connection, message.index);
+    }
+    if (message.type === "claim_draw") return this.claimChessDraw(connection);
+    if (message.type === "resign") return this.resign(connection);
     if (message.type === "away") return this.setAway(connection, true);
     if (message.type === "resume") return this.setAway(connection, false);
     if (message.type === "leave") return this.leave(connection, "left-match");
@@ -547,32 +421,16 @@ export class GameLobby extends DurableObject {
   }
 
   async findMatch(connection, entryCoins = 0, gameType = "gomoku") {
-    const userId = connection.user?.id;
-    if (!connection.authenticated || !userId) return;
-    if (this.pendingUsers.has(userId)) {
-      return this.send(connection.socket, { type: "error", code: "already-in-match" });
-    }
-    this.pendingUsers.add(userId);
-    try {
-      return await this.findMatchInternal(connection, entryCoins, gameType);
-    } finally {
-      this.pendingUsers.delete(userId);
-    }
-  }
-
-  async findMatchInternal(connection, entryCoins = 0, gameType = "gomoku") {
     if (!connection.authenticated) return;
-    if (gameType !== "gomoku") {
+    if (gameType !== "gomoku" && gameType !== "chess") {
       return this.send(connection.socket, { type: "error", code: "invalid-game-type" });
     }
     connection.gameType = gameType;
     if (connection.roomId) return this.send(connection.socket, { type: "error", code: "already-in-match" });
     const userId = connection.user.id;
-    const activeForUser = Array.from(this.rooms.values()).some((room) =>
-        room.status !== "finished" && (
-          (room.players.X.user.id === userId && room.players.X.forfeited !== true) ||
-          (room.players.O.user.id === userId && room.players.O.forfeited !== true)
-        ),
+    const activeForUser = this.pendingUsers.has(userId) ||
+      Array.from(this.rooms.values()).some((room) =>
+        room.status !== "finished" && [room.players.X.user.id, room.players.O.user.id].includes(userId),
       );
     if (activeForUser) return this.send(connection.socket, { type: "error", code: "already-in-match" });
     if (!Number.isInteger(entryCoins) || (entryCoins !== 0 && !getPaidTable(entryCoins))) {
@@ -582,158 +440,86 @@ export class GameLobby extends DurableObject {
       return this.send(connection.socket, { type: "error", code: "paid-matches-disabled" });
     }
 
-    // Reuse a queued reservation when reconnecting on the same table. Changing
-    // tables explicitly releases the previous hold before creating a new one.
-    const existingQueueIndex = this.waiting.findIndex((item) => item.user?.id === userId);
-    if (existingQueueIndex >= 0) {
-      const previous = this.waiting[existingQueueIndex];
-      const sameQueue = previous.entryCoins === entryCoins &&
-        (previous.gameType || "gomoku") === gameType;
-      this.waiting.splice(existingQueueIndex, 1);
-      if (sameQueue) {
-        if (previous !== connection) {
-          connection.queueReservationId = previous.queueReservationId || "";
-          if (previous.socket && previous.socket !== connection.socket) {
-            this.send(previous.socket, { type: "error", code: "replaced-by-new-session" });
-            this.close(previous.socket, 1000, "replaced-by-new-session");
-          }
-        }
-      } else {
-        if (previous.queueReservationId) {
-          await this.accountStore().releaseMatchEntry(previous.queueReservationId, userId);
-        }
-        await this.deleteQueueEntry(userId);
-        connection.queueReservationId = "";
-        if (previous.socket && previous.socket !== connection.socket) {
-          this.send(previous.socket, { type: "error", code: "replaced-by-new-session" });
-          this.close(previous.socket, 1000, "replaced-by-new-session");
-        }
+    const now = Date.now();
+    const expiredWaiting = [];
+    this.waiting = this.waiting.filter((item) => {
+      if (item.queueDeadlineAt > 0 && item.queueDeadlineAt <= now) {
+        expiredWaiting.push(item);
+        item.queueDeadlineAt = 0;
+        return false;
       }
+      return item.socket.readyState === 1;
+    });
+    for (const item of expiredWaiting) {
+      this.send(item.socket, {
+        type: "queue_timeout",
+        gameType: item.gameType || "gomoku",
+        entryCoins: item.entryCoins || 0,
+      });
     }
 
+    const sameSocketQueueEntry = this.waiting.find((item) => item.socket === connection.socket);
+    if (sameSocketQueueEntry && sameSocketQueueEntry.entryCoins === entryCoins &&
+        (sameSocketQueueEntry.gameType || "gomoku") === gameType) {
+      return this.send(connection.socket, {
+        type: "queue", status: "waiting", entryCoins, gameType,
+        deadlineAt: sameSocketQueueEntry.queueDeadlineAt,
+      });
+    }
+
+    const removed = this.waiting.filter((item) => item.user?.id === userId && item.socket !== connection.socket);
+    this.waiting = this.waiting.filter((item) =>
+      item.socket.readyState === 1 && item.user?.id !== userId,
+    );
+    for (const old of removed) {
+      this.send(old.socket, { type: "error", code: "replaced-by-new-session" });
+    }
     connection.entryCoins = entryCoins;
-    connection.gameType = gameType;
-
-    // The authoritative balance check and debit happen before this user can
-    // be put into the opponent search queue.
-    if (entryCoins > 0) {
-      if (!connection.queueReservationId) connection.queueReservationId = crypto.randomUUID();
-      try {
-        await this.persistQueueEntry(connection);
-        await this.accountStore().reserveMatchEntry(
-          connection.queueReservationId,
-          userId,
-          entryCoins,
-        );
-      } catch (error) {
-        this.waiting = this.waiting.filter((item) => item.user?.id !== userId);
-        await this.deleteQueueEntry(userId);
-        connection.queueReservationId = "";
-        const code = error instanceof Error && error.message === "insufficient-balance"
-          ? "match-balance-check-failed"
-          : (error instanceof Error ? error.message : "match-reservation-failed");
-        this.send(connection.socket, { type: "error", code });
-        return;
-      }
-    } else if (connection.queueReservationId) {
-      await this.accountStore().releaseMatchEntry(connection.queueReservationId, userId);
-      connection.queueReservationId = "";
-    }
 
     const opponentIndex = this.waiting.findIndex((item) =>
-      item.socket?.readyState === 1 && item.user?.id !== userId &&
-      !this.pendingUsers.has(item.user?.id) &&
-      item.entryCoins === entryCoins && (item.gameType || "gomoku") === gameType,
+      item.socket.readyState === 1 && item.user?.id !== userId && item.entryCoins === entryCoins &&
+      (item.gameType || "gomoku") === gameType,
     );
     if (opponentIndex < 0) {
-      if (!this.waiting.some((item) => item.user?.id === userId)) {
-        this.waiting.push(connection);
-      }
-      await this.persistQueueEntry(connection);
-      this.send(connection.socket, { type: "queue", status: "waiting", entryCoins, gameType });
-      if (entryCoins > 0) await this.scheduleNextAlarm();
+      connection.queueDeadlineAt = Date.now() + MATCHMAKING_TIMEOUT_MS;
+      this.waiting.push(connection);
+      this.send(connection.socket, {
+        type: "queue", status: "waiting", entryCoins, gameType,
+        deadlineAt: connection.queueDeadlineAt,
+      });
+      await this.scheduleNextAlarm();
       return;
     }
 
-    const opponent = this.waiting[opponentIndex];
+    const opponent = this.waiting.splice(opponentIndex, 1)[0];
+    opponent.queueDeadlineAt = 0;
+    connection.queueDeadlineAt = 0;
     const id = crypto.randomUUID();
     const table = entryCoins > 0 ? getPaidTable(entryCoins) : null;
 
     if (entryCoins > 0) {
-      if (!opponent.queueReservationId || !connection.queueReservationId) {
-        this.pendingUsers.add(opponent.user.id);
-        this.ctx.storage.sql.exec(
-          "INSERT INTO paid_room_recovery (room_id, entry_coins, status, created_at, player_x_id, player_o_id, reservation_x_id, reservation_o_id) VALUES (?, ?, 'reserving', ?, ?, ?, ?, ?)",
-          id, entryCoins, new Date().toISOString(), opponent.user.id, userId,
-          opponent.queueReservationId || "", connection.queueReservationId || "",
-        );
-        let refundFailed = false;
-        try {
-          if (opponent.queueReservationId) {
-            await this.accountStore().releaseMatchEntry(opponent.queueReservationId, opponent.user.id);
-          }
-          if (connection.queueReservationId) {
-            await this.accountStore().releaseMatchEntry(connection.queueReservationId, userId);
-          }
-        } catch {
-          refundFailed = true;
-        }
-        this.waiting = this.waiting.filter((item) => item.user?.id !== opponent.user.id && item.user?.id !== userId);
-        await this.deleteQueueEntry(opponent.user.id);
-        await this.deleteQueueEntry(userId);
-        opponent.queueReservationId = "";
-        connection.queueReservationId = "";
-        if (refundFailed) {
-          this.recoveryRetryAt = Date.now() + 30_000;
-        } else {
-          this.ctx.storage.sql.exec("DELETE FROM paid_room_recovery WHERE room_id = ?", id);
-        }
-        this.pendingUsers.delete(opponent.user.id);
-        this.send(opponent.socket, { type: "error", code: "match-entry-unavailable" });
-        this.send(connection.socket, { type: "error", code: "match-entry-unavailable" });
-        await this.scheduleNextAlarm();
-        return;
-      }
       this.pendingUsers.add(opponent.user.id);
-      this.pendingUsers.add(userId);
+      this.pendingUsers.add(connection.user.id);
       try {
-        // This recovery marker is written before the two queue holds are
-        // converted into a match, so a DO restart can always refund them.
         this.ctx.storage.sql.exec(
-          "INSERT INTO paid_room_recovery (room_id, entry_coins, status, created_at, player_x_id, player_o_id, reservation_x_id, reservation_o_id) VALUES (?, ?, 'reserving', ?, ?, ?, ?, ?)",
-          id, entryCoins, new Date().toISOString(), opponent.user.id, userId,
-          opponent.queueReservationId, connection.queueReservationId,
+          "INSERT INTO paid_room_recovery (room_id, entry_coins, status, created_at) VALUES (?, ?, 'reserving', ?)",
+          id, entryCoins, new Date().toISOString(),
         );
-        await this.accountStore().createPaidMatchFromEntries(
-          id,
-          opponent.user.id,
-          userId,
-          entryCoins,
-          opponent.queueReservationId,
-          connection.queueReservationId,
-        );
+        await this.accountStore().reserveMatch(id, opponent.user.id, connection.user.id, entryCoins);
         this.ctx.storage.sql.exec(
           "UPDATE paid_room_recovery SET status = 'active' WHERE room_id = ?",
           id,
         );
       } catch (error) {
-        let recoveryFailed = false;
         try {
-          await this.accountStore().settleMatch(id, null);
-          await this.accountStore().releaseMatchEntry(opponent.queueReservationId, opponent.user.id);
-          await this.accountStore().releaseMatchEntry(connection.queueReservationId, userId);
+          const recovery = await this.accountStore().settleMatch(id, null);
+          if (["not-found", "settled", "refunded"].includes(recovery?.status)) {
+            this.ctx.storage.sql.exec("DELETE FROM paid_room_recovery WHERE room_id = ?", id);
+          } else {
+            this.recoveryRetryAt = Date.now() + 30_000;
+          }
         } catch {
-          recoveryFailed = true;
-        }
-        this.waiting = this.waiting.filter((item) => item.user?.id !== opponent.user.id && item.user?.id !== userId);
-        await this.deleteQueueEntry(opponent.user.id);
-        await this.deleteQueueEntry(userId);
-        opponent.queueReservationId = "";
-        connection.queueReservationId = "";
-        if (recoveryFailed) {
           this.recoveryRetryAt = Date.now() + 30_000;
-        } else {
-          this.ctx.storage.sql.exec("DELETE FROM paid_room_recovery WHERE room_id = ?", id);
         }
         const code = error instanceof Error && error.message === "insufficient-balance"
           ? "match-balance-check-failed"
@@ -744,30 +530,29 @@ export class GameLobby extends DurableObject {
         return;
       } finally {
         this.pendingUsers.delete(opponent.user.id);
+        this.pendingUsers.delete(connection.user.id);
       }
     }
 
-    const matchedOpponentIndex = this.waiting.findIndex((item) => item.user?.id === opponent.user.id);
-    if (matchedOpponentIndex >= 0) this.waiting.splice(matchedOpponentIndex, 1);
-    await this.deleteQueueEntry(opponent.user.id);
-    await this.deleteQueueEntry(userId);
-    opponent.queueReservationId = "";
-    connection.queueReservationId = "";
-
+    const initialChess = gameType === "chess" ? parseChessFen(START_CHESS_FEN) : null;
     const room = {
       id,
-      gameType: "gomoku",
-      board: Array(BOARD_SIZE * BOARD_SIZE).fill(""),
+      gameType,
+      board: initialChess ? chessBoardArray(initialChess) : Array(BOARD_SIZE * BOARD_SIZE).fill(""),
+      chessFen: initialChess ? chessFen(initialChess) : null,
+      chessHistory: initialChess ? [chessPositionKey(initialChess)] : [],
       currentMark: "X",
       status: "active",
-      deadlineAt: getTurnDeadline(),
+      deadlineAt: gameType === "chess"
+        ? getTurnDeadline(Date.now(), CHESS_TURN_TIMEOUT_MS)
+        : getTurnDeadline(),
       lastMoveBy: null,
       entryCoins,
       prizeCoins: table?.prizeCoins || 0,
       feeCoins: table?.feeCoins || 0,
       players: {
-        X: { connection: opponent, user: opponent.user, botControlled: opponent.away === true, forfeited: false },
-        O: { connection, user: connection.user, botControlled: connection.away === true, forfeited: false },
+        X: { connection: opponent, user: opponent.user, botControlled: opponent.away === true },
+        O: { connection, user: connection.user, botControlled: connection.away === true },
       },
       settlementWinnerMark: null,
       finishReason: null,
@@ -788,30 +573,18 @@ export class GameLobby extends DurableObject {
       ? { entryCoins, prizeCoins: table.prizeCoins, feeCoins: table.feeCoins }
       : { entryCoins: 0 };
     this.send(opponent.socket, {
-      type: "match_found",
-      roomId: id,
-      gameType,
-      mark: "X",
-      opponent: connection.user.username,
-      opponentId: connection.user.id,
-      opponentAvatarUpdatedAt: connection.user.avatarUpdatedAt || "",
-      ...paidInfo,
+      type: "match_found", roomId: id, gameType, mark: "X", opponent: connection.user.username, ...paidInfo,
     });
     this.send(connection.socket, {
-      type: "match_found",
-      roomId: id,
-      gameType,
-      mark: "O",
-      opponent: opponent.user.username,
-      opponentId: opponent.user.id,
-      opponentAvatarUpdatedAt: opponent.user.avatarUpdatedAt || "",
-      ...paidInfo,
+      type: "match_found", roomId: id, gameType, mark: "O", opponent: opponent.user.username, ...paidInfo,
     });
     await this.scheduleNextAlarm();
     this.broadcastState(room);
   }
+
   async scheduleTurn(room) {
-    room.deadlineAt = getTurnDeadline();
+    const duration = room.gameType === "chess" ? CHESS_TURN_TIMEOUT_MS : undefined;
+    room.deadlineAt = duration ? getTurnDeadline(Date.now(), duration) : getTurnDeadline();
     await this.persistRoom(room);
     await this.scheduleNextAlarm();
   }
@@ -822,14 +595,13 @@ export class GameLobby extends DurableObject {
       roomId: room.id,
       gameType: room.gameType || "gomoku",
       board: room.board,
+      ...(room.gameType === "chess" ? {
+        fen: room.chessFen,
+        claimableDrawReason: chessStatus(parseChessFen(room.chessFen), room.chessHistory || []).claimableDrawReason || null,
+      } : {}),
       currentMark: room.currentMark,
       deadlineAt: room.deadlineAt,
       players: { X: room.players.X.user.username, O: room.players.O.user.username },
-      playerIds: { X: room.players.X.user.id, O: room.players.O.user.id },
-      playerAvatarVersions: {
-        X: room.players.X.user.avatarUpdatedAt || "",
-        O: room.players.O.user.avatarUpdatedAt || "",
-      },
       computerControlled: {
         X: room.players.X.botControlled,
         O: room.players.O.botControlled,
@@ -846,6 +618,9 @@ export class GameLobby extends DurableObject {
 
   async makeMove(connection, index) {
     const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
+    if (room?.gameType === "chess") {
+      return this.send(connection.socket, { type: "error", code: "wrong-game-move" });
+    }
     if (!room || room.status !== "active") {
       return this.send(connection.socket, { type: "error", code: "no-active-match" });
     }
@@ -876,12 +651,90 @@ export class GameLobby extends DurableObject {
     this.broadcastState(room);
   }
 
+  async makeChessMove(connection, moveInput) {
+    const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
+    if (!room || room.status !== "active" || room.gameType !== "chess") {
+      return this.send(connection.socket, { type: "error", code: "no-active-match" });
+    }
+    const mark = connection.mark;
+    if (!mark || connection.away || room.players[mark]?.botControlled) {
+      return this.send(connection.socket, { type: "error", code: "computer-playing" });
+    }
+    if (mark !== room.currentMark) return this.send(connection.socket, { type: "error", code: "not-your-turn" });
+    if (hasTurnExpired(room.deadlineAt, Date.now())) {
+      await this.playChessComputerMove(room, mark, "timeout");
+      return this.send(connection.socket, { type: "error", code: "turn-expired-auto-moved" });
+    }
+    let result;
+    try {
+      result = applyLegalChessMove(room.chessFen || START_CHESS_FEN, moveInput);
+    } catch (error) {
+      const code = error instanceof Error && error.message === "illegal-chess-move"
+        ? "illegal-chess-move" : "invalid-chess-move";
+      return this.send(connection.socket, { type: "error", code });
+    }
+    room.chessFen = result.fen;
+    room.board = result.board;
+    room.chessHistory ||= [];
+    const nextPosition = parseChessFen(room.chessFen);
+    room.chessHistory.push(chessPositionKey(nextPosition));
+    room.currentMark = result.currentMark;
+    room.lastMoveBy = {
+      mark, actor: "player", from: result.move.from, to: result.move.to, promotion: result.move.promotion,
+    };
+    const outcome = chessStatus(nextPosition, room.chessHistory);
+    if (outcome.done) return this.finish(room, outcome.winnerMark, outcome.reason);
+    await this.scheduleTurn(room);
+    this.broadcastState(room);
+  }
+
+  async claimChessDraw(connection) {
+    const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
+    if (!room || room.status !== "active" || room.gameType !== "chess" ||
+        !connection.mark || connection.away || room.players[connection.mark]?.botControlled) {
+      return this.send(connection.socket, { type: "error", code: "no-active-match" });
+    }
+    if (connection.mark !== room.currentMark) {
+      return this.send(connection.socket, { type: "error", code: "not-your-turn" });
+    }
+    if (hasTurnExpired(room.deadlineAt, Date.now())) {
+      await this.playChessComputerMove(room, connection.mark, "timeout");
+      return this.send(connection.socket, { type: "error", code: "turn-expired-auto-moved" });
+    }
+    const status = chessStatus(parseChessFen(room.chessFen || START_CHESS_FEN), room.chessHistory || []);
+    if (!status.claimableDrawReason) {
+      return this.send(connection.socket, { type: "error", code: "draw-not-claimable" });
+    }
+    await this.finish(room, null, status.claimableDrawReason);
+  }
+
+  async playChessComputerMove(room, mark, trigger = "away") {
+    if (!room || room.status !== "active" || room.gameType !== "chess" || room.currentMark !== mark) return;
+    if (room.players[mark]?.forfeited === true) {
+      return this.finish(room, mark === "X" ? "O" : "X", "opponent-forfeit");
+    }
+    const result = chooseChessComputerMove(room.chessFen || START_CHESS_FEN, room.chessHistory || []);
+    if (!result) {
+      const outcome = chessStatus(room.chessFen || START_CHESS_FEN, room.chessHistory || []);
+      return this.finish(room, outcome.winnerMark, outcome.reason || "stalemate");
+    }
+    room.chessFen = result.fen;
+    room.board = result.board;
+    room.chessHistory ||= [];
+    const nextPosition = parseChessFen(room.chessFen);
+    room.chessHistory.push(chessPositionKey(nextPosition));
+    room.currentMark = result.currentMark;
+    room.lastMoveBy = {
+      mark, actor: "computer", trigger, from: result.move.from, to: result.move.to, promotion: result.move.promotion,
+    };
+    const outcome = chessStatus(nextPosition, room.chessHistory);
+    if (outcome.done) return this.finish(room, outcome.winnerMark, outcome.reason);
+    await this.scheduleTurn(room);
+    this.broadcastState(room);
+  }
+
   async playComputerMove(room, mark, trigger = "timeout") {
     if (!room || room.status !== "active" || room.currentMark !== mark) return;
-    if (room.players[mark]?.forfeited === true) {
-      const winnerMark = mark === "X" ? "O" : "X";
-      return this.finish(room, winnerMark, "opponent-forfeit");
-    }
     const index = chooseEasyMove(room.board);
     if (index < 0) return this.finish(room, null, "draw");
 
@@ -903,7 +756,7 @@ export class GameLobby extends DurableObject {
     if (!player || player.connection !== connection) return;
 
     player.botControlled = away;
-    // Keep the current 15-second deadline; backgrounding must not grant extra time.
+    // Keep the current 25-second deadline; backgrounding must not grant extra time.
     await this.persistRoom(room);
     this.broadcastState(room);
     await this.scheduleNextAlarm();
@@ -955,6 +808,7 @@ export class GameLobby extends DurableObject {
       winnerMark: room.settlementWinnerMark,
       reason: room.finishReason,
       board: room.board,
+      ...(room.gameType === "chess" ? { fen: room.chessFen } : {}),
       settlement: settlement ? {
         status: settlement.status,
         prizeCoins: settlement.prizeCoins || "0",
@@ -975,79 +829,45 @@ export class GameLobby extends DurableObject {
     await this.scheduleNextAlarm();
   }
 
+  async resign(connection) {
+    const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
+    const mark = connection.mark;
+    if (!room || room.status !== "active" || !mark) {
+      return this.send(connection.socket, { type: "error", code: "no-active-match" });
+    }
+    const player = room.players[mark];
+    if (!player || player.connection !== connection || connection.away || player.botControlled) {
+      return this.send(connection.socket, { type: "error", code: "computer-playing" });
+    }
+    await this.finish(room, mark === "X" ? "O" : "X", "resignation");
+  }
+
   async leave(connection, reason) {
-    if (connection.user?.id) await this.leaveUser(connection.user.id, reason, connection);
+    this.waiting = this.waiting.filter((item) => item.socket !== connection.socket);
+    connection.queueDeadlineAt = 0;
+    const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
+    if (room && room.status === "active" && connection.mark) {
+      const player = room.players[connection.mark];
+      if (player?.connection === connection) {
+        player.botControlled = true;
+        player.connection = null;
+        await this.persistRoom(room);
+        this.broadcastState(room);
+        await this.scheduleNextAlarm();
+      }
+    }
     connection.roomId = null;
     connection.mark = null;
     this.send(connection.socket, { type: "left", reason });
-  }
-
-  async leaveUser(userId, reason = "left-match", sourceConnection = null) {
-    if (!userId) return;
-
-    const queuedConnection = this.waiting.find((item) => item.user?.id === userId);
-    const queuedRow = this.rows(
-      "SELECT reservation_id FROM queued_players WHERE user_id = ?",
-      userId,
-    )[0];
-    const reservationId = queuedRow?.reservation_id || queuedConnection?.queueReservationId ||
-      sourceConnection?.queueReservationId || "";
-
-    // A user who cancels while waiting gets the full entry back. If a match has
-    // already started this reservation is committed, so releaseMatchEntry is a no-op.
-    if (reservationId) {
-      await this.accountStore().releaseMatchEntry(reservationId, userId);
-    }
-    if (queuedConnection) queuedConnection.queueReservationId = "";
-    if (sourceConnection) sourceConnection.queueReservationId = "";
-    this.waiting = this.waiting.filter((item) => item.user?.id !== userId);
-    await this.deleteQueueEntry(userId);
     await this.scheduleNextAlarm();
-
-    // Also mark a player as departed while a finished/settling result is still
-    // awaiting delivery, so the Leave button can never restore that same room.
-    const room = this.findRoomForUser(userId);
-    if (!room) return;
-    const mark = room.players.X.user.id === userId ? "X" : "O";
-    const player = room.players[mark];
-    player.forfeited = true;
-    player.botControlled = true;
-    const playerConnection = player.connection;
-    if (playerConnection) {
-      playerConnection.roomId = null;
-      playerConnection.mark = null;
-      if (playerConnection !== sourceConnection) {
-        this.send(playerConnection.socket, { type: "left", reason });
-      }
-    }
-    player.connection = null;
-    if (sourceConnection) {
-      sourceConnection.roomId = null;
-      sourceConnection.mark = null;
-    }
-    if (room.status === "active" &&
-        room.players.X.forfeited === true && room.players.O.forfeited === true) {
-      await this.finish(room, null, "double-forfeit");
-      return;
-    }
-    await this.persistRoom(room);
-    if (room.status === "active") {
-      this.broadcastState(room);
-      await this.scheduleNextAlarm();
-    }
   }
 
   async onClose(socket) {
     const connection = this.connections.get(socket);
     if (!connection) return;
     this.connections.delete(socket);
-    const queueIndex = this.waiting.indexOf(connection);
-    if (queueIndex >= 0) {
-      // A broken socket is not an explicit cancellation; reconnect restores the queue.
-      connection.socket = null;
-      await this.persistQueueEntry(connection);
-      return;
-    }
+    this.waiting = this.waiting.filter((item) => item.socket !== socket);
+    connection.queueDeadlineAt = 0;
 
     const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
     if (room && room.status === "active" && connection.mark) {
@@ -1062,5 +882,6 @@ export class GameLobby extends DurableObject {
         await this.scheduleNextAlarm();
       }
     }
+    await this.scheduleNextAlarm();
   }
 }
