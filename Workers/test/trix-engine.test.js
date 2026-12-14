@@ -87,6 +87,37 @@ test("Trix pass is rejected while a legal card exists", () => {
   assert.throws(() => passTrixTurn(state, 0, 2_000), /playable-card-available/);
 });
 
+
+test("tricks contract deducts 15 points from the winner of each trick", () => {
+  const state = fixedGame("tricks");
+  playTrixCard(state, 0, { suit: "spades", rank: 2 }, 2_000);
+  playTrixCard(state, 1, { suit: "spades", rank: 14 }, 3_000);
+  playTrixCard(state, 2, { suit: "spades", rank: 3 }, 4_000);
+  playTrixCard(state, 3, { suit: "spades", rank: 4 }, 5_000);
+  assert.equal(state.players[1].score, -15);
+  assert.equal(state.players[1].tricksWon, 1);
+});
+
+test("Trix finish order awards 200, 150, 100 and 50 points", () => {
+  const state = createTrixGame(users, () => 0.3, 1_000);
+  const hands = [
+    [{ suit: "clubs", rank: 11 }],
+    [{ suit: "clubs", rank: 10 }],
+    [{ suit: "clubs", rank: 12 }],
+    [{ suit: "clubs", rank: 13 }],
+  ];
+  state.players.forEach((player, index) => { player.hand = hands[index]; });
+  state.kingIndex = 0;
+  state.currentTurn = 0;
+  selectTrixContract(state, 0, "trix", 1_000);
+  playTrixCard(state, 0, hands[0][0], 2_000);
+  playTrixCard(state, 1, hands[1][0], 3_000);
+  playTrixCard(state, 2, hands[2][0], 4_000);
+  playTrixCard(state, 3, hands[3][0], 5_000);
+  assert.deepEqual(state.players.map((player) => player.score), [200, 150, 100, 50]);
+  assert.deepEqual(state.players.map((player) => player.finishPlace), [1, 2, 3, 4]);
+});
+
 test("timeout selects a valid default contract and resets a 15-second deadline", () => {
   const state = createTrixGame(users, () => 0.2, 1_000);
   applyTrixTimeout(state, state.deadlineAt);
