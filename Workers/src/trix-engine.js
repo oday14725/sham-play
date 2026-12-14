@@ -155,7 +155,9 @@ export function selectTrixContract(state, playerIndex, contract, now = Date.now(
   state.doubledCards = {};
   state.completedContract = null;
   state.deadlineAt = now + TRIX_TURN_TIMEOUT_MS;
-  return state;
+  return state.status === "playing" && contract === "trix"
+    ? autoPassToNextPlayable(state, playerIndex, now)
+    : state;
 }
 
 function eligibleTrixDoubleCards(contract, hand) {
@@ -187,6 +189,7 @@ export function resolveTrixDoubleChoice(state, playerIndex, cards = [], now = Da
     state.status = "playing";
     state.currentTurn = state.kingIndex;
     state.deadlineAt = now + TRIX_TURN_TIMEOUT_MS;
+    if (state.contract === "trix") return autoPassToNextPlayable(state, state.kingIndex, now);
   }
   return state;
 }
@@ -201,7 +204,9 @@ export function expireTrixDoubling(state, now = Date.now()) {
   state.doublePending = [];
   state.currentTurn = state.kingIndex;
   state.deadlineAt = now + TRIX_TURN_TIMEOUT_MS;
-  return state;
+  return state.contract === "trix"
+    ? autoPassToNextPlayable(state, state.kingIndex, now)
+    : state;
 }
 
 function nextActivePlayer(state, fromIndex) {
