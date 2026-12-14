@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -380,10 +381,8 @@ fun TrixTableScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            // Pin the table's anti-clockwise seat order in both languages.
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                TrixSeatScoreMap(state, mySeat, english)
-            }
+            // Score positions use absolute left/right anchors, independent of language.
+            TrixSeatScoreMap(state, mySeat, english)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     "SHAM PLAY  •  TRIX",
@@ -422,7 +421,6 @@ fun TrixTableScreen(
 
         // Green felt table. Only the three opponents have portrait medallions;
         // the local player's place is represented by the hand at the bottom.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(
             Modifier.weight(1f)
                 .fillMaxWidth()
@@ -456,7 +454,7 @@ fun TrixTableScreen(
                     compact = true,
                     cardsHorizontal = false,
                     cardsNearCenter = true,
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 1.dp),
+                    modifier = Modifier.align(AbsoluteAlignment.CenterLeft).padding(start = 1.dp),
                 )
                 TrixOpponentSeat(
                     state = state,
@@ -467,7 +465,7 @@ fun TrixTableScreen(
                     compact = true,
                     cardsHorizontal = false,
                     cardsNearCenter = false,
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 1.dp),
+                    modifier = Modifier.align(AbsoluteAlignment.CenterRight).padding(end = 1.dp),
                 )
 
                 // The local seat has no avatar. Its score/name remain in the seat map.
@@ -580,7 +578,6 @@ fun TrixTableScreen(
                     }
                 }
             }
-        }
         }
 
         // Wide, evenly-sized card faces: all 13 remain on screen at once.
@@ -937,8 +934,8 @@ private fun TrixSeatScoreMap(state: TrixState, mySeat: Int, english: Boolean) {
     val you = state.players[mySeat]
     Box(Modifier.width(88.dp).height(69.dp)) {
         TrixScorePill(if (english) "TOP" else "أعلى", top.score, Modifier.align(Alignment.TopCenter))
-        TrixScorePill(if (english) "L" else "يسار", left.score, Modifier.align(Alignment.CenterEnd))
-        TrixScorePill(if (english) "R" else "يمين", right.score, Modifier.align(Alignment.CenterStart))
+        TrixScorePill(if (english) "L" else "يسار", left.score, Modifier.align(AbsoluteAlignment.CenterLeft))
+        TrixScorePill(if (english) "R" else "يمين", right.score, Modifier.align(AbsoluteAlignment.CenterRight))
         TrixScorePill(if (english) "YOU" else "أنت", you.score, Modifier.align(Alignment.BottomCenter))
     }
 }
