@@ -115,6 +115,16 @@ fun TrixOnlineScreen(
         sendJson(payload)
     }
 
+    fun sendDoubleDecision(cards: List<TrixCard>) {
+        val array = JSONArray()
+        cards.forEach { card ->
+            array.put(JSONObject()
+                .put("suit", card.suit.name.lowercase())
+                .put("rank", card.rank))
+        }
+        sendJson(JSONObject().put("type", "double").put("cards", array))
+    }
+
     fun leaveAndBack() {
         sendJson(JSONObject().put("type", "leave"))
         queueStatus = false
@@ -166,6 +176,7 @@ fun TrixOnlineScreen(
             TrixContract.entries.firstOrNull { it.id == usedJson.optString(idx) }
         }.toSet()
         val status = when (value.optString("status")) {
+            "doubling" -> TrixStatus.DOUBLING
             "playing" -> TrixStatus.PLAYING
             "game_over" -> TrixStatus.GAME_OVER
             else -> TrixStatus.SELECTING
@@ -196,6 +207,11 @@ fun TrixOnlineScreen(
         }
         val placementJson = value.optJSONArray("placements") ?: JSONArray()
         val placements = (0 until placementJson.length()).map { placementJson.optInt(it) }.filter { it in 0..3 }
+        val pendingJson = value.optJSONArray("doublePending") ?: JSONArray()
+        val doublePending = (0 until pendingJson.length()).map { pendingJson.optInt(it) }.filter { it in 0..3 }.toSet()
+        val passesJson = value.optJSONArray("passes") ?: JSONArray()
+        val passes = List(4) { index -> passesJson.optInt(index, 0).coerceAtLeast(0) }
+        val lastPassSeat = value.optInt("lastPassSeat", -1).takeIf { it in 0..3 }
         val doubledJson = value.optJSONObject("doubledCards") ?: JSONObject()
         val doubled = buildMap {
             val keys = doubledJson.keys()
@@ -223,6 +239,9 @@ fun TrixOnlineScreen(
             completedContract = TrixContract.entries.firstOrNull { it.id == value.optString("completedContract") },
             lastPlay = lastPlay,
             winnerIndex = if (value.isNull("winnerIndex")) null else value.optInt("winnerIndex").takeIf { it in 0..3 },
+            doublePending = doublePending,
+            passes = passes,
+            lastPassSeat = lastPassSeat,
         )
     }
 
@@ -517,8 +536,7 @@ fun TrixOnlineScreen(
             onPlayCard = { card ->
                 sendCardAction("move", card)
             },
-            onPass = { sendJson(JSONObject().put("type", "pass")) },
-            onDouble = { card -> sendCardAction("double", card) },
+            onResolveDoubles = { cards -> sendDoubleDecision(cards) },
             onSelectContract = { contract ->
                 sendJson(JSONObject().put("type", "select_contract").put("contract", contract.id))
             },
