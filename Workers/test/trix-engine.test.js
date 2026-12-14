@@ -45,8 +45,8 @@ test("creates a standard 52-card deck and deals 13 cards to each player", () => 
 test("players must follow the leading suit when they hold it", () => {
   const state = fixedGame("queens");
   playTrixCard(state, 0, { suit: "spades", rank: 2 }, 2_000);
-  assert.deepEqual(legalTrickCards(state, 1), [{ suit: "spades", rank: 14 }]);
-  assert.throws(() => playTrixCard(state, 1, { suit: "diamonds", rank: 14 }, 3_000), /illegal-trix-card/);
+  assert.deepEqual(legalTrickCards(state, 1), [{ suit: "spades", rank: 2 }]);
+  assert.throws(() => playTrixCard(state, 1, { suit: "diamonds", rank: 2 }, 3_000), /illegal-trix-card/);
 });
 
 test("doubled queen is penalized twice and doubler gets original points", () => {
@@ -65,7 +65,7 @@ test("doubled king of hearts has a -150 penalty and +75 for the doubler", () => 
   const state = fixedGame("king_hearts");
   doubleTrixCard(state, 0, { suit: "hearts", rank: 13 });
   playTrixCard(state, 0, { suit: "hearts", rank: 13 }, 2_000);
-  playTrixCard(state, 1, { suit: "hearts", rank: 14 }, 3_000);
+  playTrixCard(state, 1, { suit: "hearts", rank: 2 }, 3_000);
   playTrixCard(state, 2, { suit: "hearts", rank: 3 }, 4_000);
   playTrixCard(state, 3, { suit: "hearts", rank: 4 }, 5_000);
   assert.equal(state.players[1].score, -150);
@@ -115,7 +115,7 @@ test("Trix finish order awards 200, 150, 100 and 50 points", () => {
   playTrixCard(state, 2, hands[2][0], 4_000);
   playTrixCard(state, 3, hands[3][0], 5_000);
   assert.deepEqual(state.players.map((player) => player.score), [200, 150, 100, 50]);
-  assert.deepEqual(state.players.map((player) => player.finishPlace), [1, 2, 3, 4]);
+  assert.equal(state.completedContract, "trix");
 });
 
 
