@@ -205,7 +205,7 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
             Button(onClick = { restart() }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 10.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) {
                 Text(if (english) "New game" else "لعبة جديدة", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
             }
-            OutlinedButton(onClick = { resignDialog = true }, enabled = !isOver && !thinking, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 10.dp), border = BorderStroke(1.dp, Color(0xFFFF8175).copy(alpha = .7f))) {
+            OutlinedButton(onClick = { resignDialog = true }, enabled = !isOver && !thinking && !aiTurn, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 10.dp), border = BorderStroke(1.dp, Color(0xFFFF8175).copy(alpha = .7f))) {
                 Text(if (english) "Resign" else "انسحاب", color = Color(0xFFFF9A8F), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
         }
