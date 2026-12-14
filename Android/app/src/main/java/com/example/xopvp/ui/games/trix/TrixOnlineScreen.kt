@@ -39,6 +39,7 @@ import com.example.xopvp.domain.games.trix.TrixContract
 import com.example.xopvp.domain.games.trix.TrixPlayer
 import com.example.xopvp.domain.games.trix.TrixPlay
 import com.example.xopvp.domain.games.trix.TrixState
+import com.example.xopvp.domain.games.trix.TrixTrick
 import com.example.xopvp.domain.games.trix.TrixStatus
 import com.example.xopvp.domain.games.trix.TrixSuit
 import com.example.xopvp.service.MatchKeepAliveService
@@ -198,7 +199,7 @@ fun TrixOnlineScreen(
             val keys = doubledJson.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
-                put(key, doubledJson.optInt(key, -1))
+                put(key.substringBefore(":").uppercase() + ":" + key.substringAfter(":"), doubledJson.optInt(key, -1))
             }
         }.filterValues { it in 0..3 }
         val lastPlay = value.optJSONObject("lastPlay")?.let(::parsePlay)
