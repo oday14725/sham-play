@@ -303,6 +303,13 @@ fun TrixOnlineScreen(
                         }
                     }
                     "game_over" -> {
+                        val finishedRoomId = event.optString("roomId")
+                        if (finishedRoomId.isNotBlank()) {
+                            webSocket.send(JSONObject()
+                                .put("type", "game_over_received")
+                                .put("roomId", finishedRoomId)
+                                .toString())
+                        }
                         scope.launch {
                             val current = gameState
                             if (current != null) {
@@ -493,6 +500,7 @@ fun TrixOnlineScreen(
                     queueStatus -> if (english) "Finding four players..." else "نبحث عن أربعة لاعبين..."
                     queueExpired -> if (english) "Table not completed" else "لم تكتمل الطاولة"
                     connectionStatus == "unauthorized" -> if (english) "Session expired" else "انتهت الجلسة"
+                    connectionStatus == "replaced" -> if (english) "Account active in another session" else "الحساب يعمل في جلسة أخرى"
                     connectionStatus == "reconnecting" -> if (english) "Reconnecting..." else "إعادة الاتصال..."
                     else -> if (english) "Connecting to Trix..." else "جارٍ الاتصال بتركس..."
                 },
