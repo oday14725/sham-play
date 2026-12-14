@@ -8,7 +8,7 @@ class TrixEngineTest {
     private fun prepared(contract: TrixContract): TrixState {
         val state = TrixEngine.newGame(listOf("A", "B", "C", "D"), Random(1), 1_000)
         val hands = listOf(
-            listOf(TrixCard(TrixSuit.HEARTS, 13), TrixCard(TrixSuit.SPADES, 2),
+            listOf(TrixCard(TrixSuit.HEARTS, 13), TrixCard(TrixSuit.SPADES, 8),
                 TrixCard(TrixSuit.DIAMONDS, 12), TrixCard(TrixSuit.CLUBS, 11)),
             listOf(TrixCard(TrixSuit.HEARTS, 2), TrixCard(TrixSuit.SPADES, 2),
                 TrixCard(TrixSuit.DIAMONDS, 2), TrixCard(TrixSuit.CLUBS, 10), TrixCard(TrixSuit.CLUBS, 12)),
@@ -37,7 +37,7 @@ class TrixEngineTest {
 
     @Test fun mustFollowLeadSuitWhenPossible() {
         val state = prepared(TrixContract.QUEENS)
-        val afterLead = TrixEngine.playCard(state, 0, TrixCard(TrixSuit.SPADES, 2), 2_000)
+        val afterLead = TrixEngine.playCard(state, 0, TrixCard(TrixSuit.SPADES, 8), 2_000)
         assertEquals(listOf(TrixCard(TrixSuit.SPADES, 2)), TrixEngine.legalCards(afterLead, 1))
         assertThrows(IllegalArgumentException::class.java) {
             TrixEngine.playCard(afterLead, 1, TrixCard(TrixSuit.HEARTS, 2), 3_000)
