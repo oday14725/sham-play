@@ -69,4 +69,49 @@ class TrixEngineTest {
         val state = prepared(TrixContract.TRIX)
         assertThrows(IllegalArgumentException::class.java) { TrixEngine.pass(state, 0, 2_000) }
     }
+    @Test fun doubledKingOfHeartsHasDoublePenaltyAndRewardsDoubler() {
+        val state = prepared(TrixContract.KING_HEARTS)
+        val king = TrixCard(TrixSuit.HEARTS, 13)
+        val doubled = TrixEngine.doubleCard(state, 0, king)
+        var current = TrixEngine.playCard(doubled, 0, king, 2_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.HEARTS, 14), 3_000)
+        current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.HEARTS, 3), 4_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.HEARTS, 4), 5_000)
+        assertEquals(-150, current.players[1].score)
+        assertEquals(75, current.players[0].score)
+    }
+
+    @Test fun tricksContractDeducts15PointsFromEachTrickWinner() {
+        val state = prepared(TrixContract.TRICKS)
+        var current = TrixEngine.playCard(state, 0, TrixCard(TrixSuit.SPADES, 2), 2_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.SPADES, 14), 3_000)
+        current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.SPADES, 3), 4_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.SPADES, 4), 5_000)
+        assertEquals(-15, current.players[1].score)
+        assertEquals(1, current.players[1].tricksWon)
+    }
+
+    @Test fun trixFinishingOrderAwards200150100And50Points() {
+        val state = TrixEngine.newGame(listOf("A", "B", "C", "D"), Random(3), 1_000)
+        val hands = listOf(
+            listOf(TrixCard(TrixSuit.CLUBS, 11)),
+            listOf(TrixCard(TrixSuit.CLUBS, 10)),
+            listOf(TrixCard(TrixSuit.CLUBS, 12)),
+            listOf(TrixCard(TrixSuit.CLUBS, 13)),
+        )
+        val ready = state.copy(
+            players = state.players.mapIndexed { index, player -> player.copy(hand = hands[index]) },
+            kingIndex = 0,
+            currentTurn = 0,
+            status = TrixStatus.SELECTING,
+        )
+        var current = TrixEngine.selectContract(ready, 0, TrixContract.TRIX, 1_000)
+        current = TrixEngine.playCard(current, 0, TrixCard(TrixSuit.CLUBS, 11), 2_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.CLUBS, 10), 3_000)
+        current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.CLUBS, 12), 4_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.CLUBS, 13), 5_000)
+        assertEquals(listOf(200, 150, 100, 50), current.players.map { it.score })
+        assertEquals(listOf(1, 2, 3, 4), current.players.map { it.finishPlace })
+    }
+
 }
