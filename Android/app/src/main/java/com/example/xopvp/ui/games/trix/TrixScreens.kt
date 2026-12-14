@@ -454,7 +454,7 @@ fun TrixTableScreen(
                     compact = true,
                     cardsHorizontal = false,
                     cardsNearCenter = true,
-                    modifier = Modifier.align(AbsoluteAlignment.CenterLeft).padding(start = 1.dp),
+                    modifier = Modifier.align(AbsoluteAlignment.CenterRight).padding(end = 1.dp),
                 )
                 TrixOpponentSeat(
                     state = state,
@@ -465,7 +465,7 @@ fun TrixTableScreen(
                     compact = true,
                     cardsHorizontal = false,
                     cardsNearCenter = false,
-                    modifier = Modifier.align(AbsoluteAlignment.CenterRight).padding(end = 1.dp),
+                    modifier = Modifier.align(AbsoluteAlignment.CenterLeft).padding(start = 1.dp),
                 )
 
                 // The local seat has no avatar. Its score/name remain in the seat map.
