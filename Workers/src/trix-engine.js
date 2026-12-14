@@ -28,7 +28,7 @@ function shuffledDeck(random = Math.random) {
   return deck;
 }
 
-function dealKingdom(state, random = Math.random) {
+function dealContractHand(state, random = Math.random) {
   const deck = shuffledDeck(random);
   state.players.forEach((player) => {
     player.hand = [];
@@ -49,10 +49,14 @@ function dealKingdom(state, random = Math.random) {
   state.doubledCards = {};
   state.contract = null;
   state.completedContract = null;
-  state.usedContracts = [];
   state.status = "selecting";
   state.currentTurn = state.kingIndex;
   state.deadlineAt = Date.now() + TRIX_TURN_TIMEOUT_MS;
+}
+
+function dealKingdom(state, random = Math.random) {
+  dealContractHand(state, random);
+  state.usedContracts = [];
 }
 
 export function createTrixGame(players, random = Math.random, now = Date.now()) {
@@ -162,7 +166,7 @@ function nextActivePlayer(state, fromIndex) {
   return -1;
 }
 
-function finishContract(state, now) {
+function finishContract(state, now, random = Math.random) {
   state.completedContract = {
     contract: state.contract,
     scores: state.players.map((player) => player.score),
@@ -192,7 +196,9 @@ function finishContract(state, now) {
     state.usedContracts = [];
     dealKingdom(state);
   } else {
-    state.currentTurn = state.kingIndex;
+    dealContractHand(state, random);
+    state.usedContracts = [...state.usedContracts];
+    state.completedContract = state.completedContract || null;
     state.deadlineAt = now + TRIX_TURN_TIMEOUT_MS;
   }
   return state;
