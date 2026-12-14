@@ -38,9 +38,9 @@ class TrixEngineTest {
     @Test fun mustFollowLeadSuitWhenPossible() {
         val state = prepared(TrixContract.QUEENS)
         val afterLead = TrixEngine.playCard(state, 0, TrixCard(TrixSuit.SPADES, 2), 2_000)
-        assertEquals(listOf(TrixCard(TrixSuit.SPADES, 14)), TrixEngine.legalCards(afterLead, 1))
+        assertEquals(listOf(TrixCard(TrixSuit.SPADES, 2)), TrixEngine.legalCards(afterLead, 1))
         assertThrows(IllegalArgumentException::class.java) {
-            TrixEngine.playCard(afterLead, 1, TrixCard(TrixSuit.HEARTS, 14), 3_000)
+            TrixEngine.playCard(afterLead, 1, TrixCard(TrixSuit.HEARTS, 2), 3_000)
         }
     }
 
@@ -49,7 +49,7 @@ class TrixEngineTest {
         val queen = TrixCard(TrixSuit.DIAMONDS, 12)
         val doubled = TrixEngine.doubleCard(state, 0, queen)
         var current = TrixEngine.playCard(doubled, 0, queen, 2_000)
-        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.DIAMONDS, 14), 3_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.DIAMONDS, 2), 3_000)
         current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.DIAMONDS, 3), 4_000)
         current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.DIAMONDS, 4), 5_000)
         assertEquals(-50, current.players[1].score)
@@ -74,7 +74,7 @@ class TrixEngineTest {
         val king = TrixCard(TrixSuit.HEARTS, 13)
         val doubled = TrixEngine.doubleCard(state, 0, king)
         var current = TrixEngine.playCard(doubled, 0, king, 2_000)
-        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.HEARTS, 14), 3_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.HEARTS, 2), 3_000)
         current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.HEARTS, 3), 4_000)
         current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.HEARTS, 4), 5_000)
         assertEquals(-150, current.players[1].score)
@@ -84,7 +84,7 @@ class TrixEngineTest {
     @Test fun tricksContractDeducts15PointsFromEachTrickWinner() {
         val state = prepared(TrixContract.TRICKS)
         var current = TrixEngine.playCard(state, 0, TrixCard(TrixSuit.SPADES, 2), 2_000)
-        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.SPADES, 14), 3_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.SPADES, 2), 3_000)
         current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.SPADES, 3), 4_000)
         current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.SPADES, 4), 5_000)
         assertEquals(-15, current.players[1].score)
@@ -111,7 +111,8 @@ class TrixEngineTest {
         current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.CLUBS, 12), 4_000)
         current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.CLUBS, 13), 5_000)
         assertEquals(listOf(200, 150, 100, 50), current.players.map { it.score })
-        assertEquals(listOf(1, 2, 3, 4), current.players.map { it.finishPlace })
+        assertEquals(TrixStatus.SELECTING, current.status)
+        assertEquals(listOf(13, 13, 13, 13), current.players.map { it.hand.size })
     }
 
     @Test fun eachContractEndsWithAFullRedealWhileKeepingKingdomScores() {
