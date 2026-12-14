@@ -366,20 +366,23 @@ export class GameLobby extends DurableObject {
       connection.gameType = requestedGameType;
       const existingRoom = this.findRoomForUser(user.id);
       if (!existingRoom && this.env.TRIX_LOBBY) {
+        // Cross-game protection is best-effort: a temporary Trix lobby lookup
+        // failure must not prevent a player from authenticating or matchmaking in XO.
         try {
           const trixId = this.env.TRIX_LOBBY.idFromName("sham-play-trix-lobby-v1");
           const trixLobby = this.env.TRIX_LOBBY.get(trixId);
           const activeResponse = await trixLobby.fetch(new Request(
             `https://internal/active-match?userId=${encodeURIComponent(user.id)}`,
           ));
-          const active = await activeResponse.json();
-          if (active.active === true) {
-            this.send(socket, { type: "error", code: "already-in-match", activeGameType: "trix" });
-            return;
+          if (activeResponse.ok) {
+            const active = await activeResponse.json();
+            if (active.active === true) {
+              this.send(socket, { type: "error", code: "already-in-match", activeGameType: "trix" });
+              return;
+            }
           }
         } catch {
-          this.send(socket, { type: "error", code: "game-state-unavailable" });
-          return;
+          // Continue with XO matchmaking when the unrelated-game lookup is unavailable.
         }
       }
       const existingGameType = existingRoom?.gameType || "gomoku";
