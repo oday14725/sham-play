@@ -463,7 +463,38 @@ fun TrixTableScreen(
                                             fontSize = 8.sp,
                                         )
                                         TrixCardTile(play.card, enabled = false, compact = true, onClick = {})
+                                        if (play.card.key in state.doubledCards) {
+                                            Text("×2", color = Gold, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                                        }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (state.doubledCards.isNotEmpty()) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF082F2B).copy(alpha = 0.72f)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                if (english) "DOUBLED CARDS" else "الأوراق المضاعفة",
+                                color = Gold, fontSize = 8.sp, fontWeight = FontWeight.Black,
+                            )
+                            state.doubledCards.forEach { (key, owner) ->
+                                val parts = key.split(":")
+                                val suit = parts.getOrNull(0)?.let { raw ->
+                                    runCatching { TrixSuit.valueOf(raw.uppercase()) }.getOrNull()
+                                }
+                                val rank = parts.getOrNull(1)?.toIntOrNull()
+                                if (suit != null && rank != null) {
+                                    val card = TrixCard(suit, rank)
+                                    Text(
+                                        (if (english) state.players[owner].name + " doubled " else state.players[owner].name + " ضاعف ") + card.display,
+                                        color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                    )
                                 }
                             }
                         }
@@ -488,7 +519,11 @@ fun TrixTableScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(state.players[play.playerIndex].name, color = Color.White, fontSize = 9.sp)
-                                    Text(play.card.display, color = if (play.card.suit.isRed) Color(0xFFFFA0A0) else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        play.card.display + if (play.card.key in state.doubledCards) " ×2" else "",
+                                        color = if (play.card.suit.isRed) Color(0xFFFFA0A0) else Color.White,
+                                        fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    )
                                 }
                             }
                             Text(
