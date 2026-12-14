@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -488,7 +489,7 @@ fun TrixOnlineScreen(
                     finalScores.forEachIndexed { index, entry ->
                         androidx.compose.foundation.layout.Row(
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text("${index + 1}. ${entry.first}", color = TextPrimary, fontSize = 12.sp)
                             Text(entry.second.toString(), color = Gold, fontWeight = FontWeight.Bold)
