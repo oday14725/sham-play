@@ -222,7 +222,7 @@ function scoreCompletedTrick(state, plays) {
   const leadSuit = plays[0].card.suit;
   const winner = plays
     .filter((play) => play.card.suit === leadSuit)
-    .reduce((best, play) => play.card.rank < best.card.rank ? play : best);
+    .reduce((best, play) => play.card.rank > best.card.rank ? play : best);
   const winnerPlayer = state.players[winner.playerIndex];
   winnerPlayer.tricksWon += 1;
 
