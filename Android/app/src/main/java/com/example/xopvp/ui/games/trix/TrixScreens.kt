@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -44,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -264,42 +267,51 @@ fun TrixLocalScreen(
     val currentState by rememberUpdatedState(state)
     var clockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    LaunchedEffect(state.kingdom, state.contract, state.currentTurn, state.status, state.players.map { it.hand.size }) {
+    LaunchedEffect(
+        state.kingdom, state.contract, state.currentTurn, state.status,
+        state.doublePending, state.players.map { it.hand.size },
+    ) {
         val snapshot = currentState
-        if (snapshot.status == TrixStatus.GAME_OVER || snapshot.currentTurn == 0) return@LaunchedEffect
-        delay(700)
+        if (snapshot.status == TrixStatus.GAME_OVER) return@LaunchedEffect
+        delay(500)
         val fresh = currentState
-        if (fresh.status == TrixStatus.SELECTING && fresh.currentTurn != 0) {
-            val nextContract = TrixEngine.contracts.firstOrNull { it !in fresh.usedContracts }
-            if (nextContract != null) {
-                state = TrixEngine.selectContract(fresh, fresh.kingIndex, nextContract)
+        if (fresh.status == TrixStatus.DOUBLING) {
+            val botSeat = fresh.doublePending.firstOrNull { it != 0 }
+            if (botSeat != null) {
+                state = TrixEngine.resolveDoubling(
+                    fresh, botSeat, TrixEngine.eligibleDoubleCards(fresh, botSeat),
+                )
             }
+            return@LaunchedEffect
+        }
+        if (fresh.currentTurn == 0) return@LaunchedEffect
+        if (fresh.status == TrixStatus.SELECTING) {
+            val nextContract = TrixEngine.contracts.firstOrNull { it !in fresh.usedContracts }
+            if (nextContract != null) state = TrixEngine.selectContract(fresh, fresh.kingIndex, nextContract)
         } else if (fresh.status == TrixStatus.PLAYING && fresh.currentTurn != 0) {
             val legal = TrixEngine.legalCards(fresh, fresh.currentTurn)
-            state = if (fresh.contract == TrixContract.TRIX && legal.isEmpty()) {
-                TrixEngine.pass(fresh, fresh.currentTurn)
-            } else {
-                val chosen = legal.minWithOrNull(
-                    compareByDescending<TrixCard> { it.rank }.thenBy { it.suit.ordinal },
-                )
-                if (chosen != null) TrixEngine.playCard(fresh, fresh.currentTurn, chosen) else fresh
-            }
+            val chosen = legal.minWithOrNull(
+                compareByDescending<TrixCard> { it.rank }.thenBy { it.suit.ordinal },
+            )
+            if (chosen != null) state = TrixEngine.playCard(fresh, fresh.currentTurn, chosen)
         }
     }
 
-    LaunchedEffect(state.deadlineAt, state.currentTurn, state.status) {
+    LaunchedEffect(state.deadlineAt, state.currentTurn, state.status, state.doublePending) {
         while (currentState.status != TrixStatus.GAME_OVER &&
-            currentState.currentTurn == 0 && currentState.deadlineAt > System.currentTimeMillis()
+            (currentState.status == TrixStatus.DOUBLING && 0 in currentState.doublePending ||
+                currentState.status == TrixStatus.PLAYING && currentState.currentTurn == 0) &&
+            currentState.deadlineAt > System.currentTimeMillis()
         ) {
             clockNow = System.currentTimeMillis()
             delay(250)
         }
         val fresh = currentState
-        if (fresh.status != TrixStatus.GAME_OVER && fresh.currentTurn == 0 &&
-            fresh.deadlineAt > 0 && System.currentTimeMillis() >= fresh.deadlineAt
-        ) {
-            state = TrixEngine.applyTimeout(fresh)
-        }
+        if (fresh.status != TrixStatus.GAME_OVER && fresh.deadlineAt > 0 &&
+            System.currentTimeMillis() >= fresh.deadlineAt &&
+            (fresh.status == TrixStatus.DOUBLING && 0 in fresh.doublePending ||
+                fresh.status == TrixStatus.PLAYING && fresh.currentTurn == 0)
+        ) state = TrixEngine.applyTimeout(fresh)
     }
     LaunchedEffect(state.deadlineAt, state.status) {
         while (currentState.status != TrixStatus.GAME_OVER) {
@@ -317,8 +329,7 @@ fun TrixLocalScreen(
         english = english,
         secondsLeft = remaining,
         onPlayCard = { card -> runCatching { state = TrixEngine.playCard(currentState, 0, card) } },
-        onPass = { runCatching { state = TrixEngine.pass(currentState, 0) } },
-        onDouble = { card -> runCatching { state = TrixEngine.doubleCard(currentState, 0, card) } },
+        onResolveDoubles = { cards -> runCatching { state = TrixEngine.resolveDoubling(currentState, 0, cards) } },
         onSelectContract = { contract -> runCatching { state = TrixEngine.selectContract(currentState, 0, contract) } },
         onBack = onBack,
         onNewGame = { state = TrixEngine.newGame(random = Random.Default) },
@@ -332,16 +343,24 @@ fun TrixTableScreen(
     english: Boolean,
     secondsLeft: Int,
     onPlayCard: (TrixCard) -> Unit,
-    onPass: () -> Unit,
-    onDouble: (TrixCard) -> Unit,
+    onResolveDoubles: (List<TrixCard>) -> Unit,
     onSelectContract: (TrixContract) -> Unit,
     onBack: () -> Unit,
     onNewGame: () -> Unit,
 ) {
     var showScores by remember { mutableStateOf(false) }
+    var selectedDoubleCards by remember(state.kingdom, state.contract, mySeat) {
+        mutableStateOf(emptySet<TrixCard>())
+    }
     val player = state.players.getOrNull(mySeat)
     val myTurn = state.currentTurn == mySeat
     val currentLegal = TrixEngine.legalCards(state, mySeat).toSet()
+    val eligibleDoubles = TrixEngine.eligibleDoubleCards(state, mySeat)
+    val needsDoubleChoice = state.status == TrixStatus.DOUBLING && mySeat in state.doublePending
+    val handSuitOrder = listOf(TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
+    val orderedHand = player?.hand.orEmpty().sortedWith(
+        compareBy<TrixCard> { handSuitOrder.indexOf(it.suit) }.thenByDescending { it.rank },
+    )
     val shownTrick = state.trickPlays
     val previousTrick = state.trickHistory.lastOrNull()
     val isTrix = state.contract == TrixContract.TRIX
@@ -373,67 +392,20 @@ fun TrixTableScreen(
                     fontSize = 17.sp,
                     fontWeight = FontWeight.ExtraBold,
                 )
-                Text(
-                    state.contract?.let { if (english) it.english else it.arabic }
-                        ?: if (english) "Choose a contract" else "اختر الطلبة",
-                    color = Color(0xFFFFDE97),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                if (state.status != TrixStatus.SELECTING) {
+                    Text(
+                        state.contract?.let { if (english) it.english else it.arabic }.orEmpty(),
+                        color = Color(0xFFFFDE97),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
             TextButton(
                 onClick = { showScores = true },
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 3.dp),
             ) {
                 Text(if (english) "SCORES" else "النقاط", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 9.sp)
-            }
-        }
-
-        if (state.status == TrixStatus.SELECTING) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF172235)),
-                shape = RoundedCornerShape(13.dp),
-                modifier = Modifier.fillMaxWidth()
-                    .border(1.dp, Gold.copy(alpha = 0.45f), RoundedCornerShape(13.dp)),
-            ) {
-                Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(
-                        if (english) "${state.players[state.kingIndex].name} chooses the next contract"
-                        else "صاحب المملكة: ${state.players[state.kingIndex].name} — اختر الطلبة",
-                        color = TextPrimary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (state.kingIndex == mySeat) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            TrixEngine.contracts.filterNot { it in state.usedContracts }.forEach { contract ->
-                                Button(
-                                    onClick = { onSelectContract(contract) },
-                                    modifier = Modifier.weight(1f).height(32.dp),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 1.dp, vertical = 0.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFF765322),
-                                        contentColor = Color.White,
-                                    ),
-                                    shape = RoundedCornerShape(7.dp),
-                                ) {
-                                    Text(
-                                        if (english) contract.english.take(7) else contract.arabic,
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Text(
-                            if (english) "Waiting for the kingdom owner..." else "بانتظار اختيار صاحب المملكة...",
-                            color = TextMuted,
-                            fontSize = 9.sp,
-                        )
-                    }
-                }
             }
         }
 
@@ -505,6 +477,7 @@ fun TrixTableScreen(
                     )
                 }
 
+                if (state.status != TrixStatus.SELECTING && state.status != TrixStatus.DOUBLING) {
                 Column(
                     Modifier.align(Alignment.Center)
                         .fillMaxWidth()
@@ -565,24 +538,37 @@ fun TrixTableScreen(
                         }
                     }
 
-                    if (state.doubledCards.isNotEmpty()) {
-                        Text(
-                            state.doubledCards.entries.joinToString("   ") { (key, owner) ->
-                                val rank = key.substringAfter(":").toIntOrNull()
-                                val suit = key.substringBefore(":").let {
-                                    runCatching { TrixSuit.valueOf(it) }.getOrNull()
-                                }
-                                val cardLabel = if (rank != null && suit != null) TrixCard(suit, rank).display else key
-                                "${state.players[owner].name.take(5)} ×2 $cardLabel"
-                            },
-                            color = Color(0xFFFFDA82),
-                            fontSize = 7.sp,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                    TrixPublicDoubleRibbon(state, english)
 
                     if (!isTrix && previousTrick != null) {
                         TrixPreviousTrick(state, previousTrick, english)
+                    }
+                }
+                }
+
+                if (state.status == TrixStatus.SELECTING) {
+                    TrixContractChooser(
+                        state = state, mySeat = mySeat, english = english,
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 10.dp, vertical = 10.dp),
+                        onSelect = onSelectContract,
+                    )
+                } else if (state.status == TrixStatus.DOUBLING) {
+                    if (needsDoubleChoice) {
+                        TrixDoublePicker(
+                            english = english,
+                            cards = eligibleDoubles,
+                            selected = selectedDoubleCards,
+                            secondsLeft = secondsLeft,
+                            modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp, vertical = 8.dp),
+                            onToggle = { card ->
+                                selectedDoubleCards = if (card in selectedDoubleCards) selectedDoubleCards - card
+                                    else selectedDoubleCards + card
+                            },
+                            onConfirm = { onResolveDoubles(selectedDoubleCards.toList()); selectedDoubleCards = emptySet() },
+                            onSkip = { onResolveDoubles(emptyList()); selectedDoubleCards = emptySet() },
+                        )
+                    } else {
+                        TrixDoubleWaiting(english, Modifier.align(Alignment.Center).padding(horizontal = 18.dp))
                     }
                 }
             }
@@ -611,14 +597,7 @@ fun TrixTableScreen(
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Black,
                     )
-                    if (isTrix && myTurn && player?.hand?.isNotEmpty() == true && currentLegal.isEmpty()) {
-                        TextButton(
-                            onClick = onPass,
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 1.dp),
-                        ) {
-                            Text(if (english) "PASS" else "باس", color = Gold, fontWeight = FontWeight.Black, fontSize = 9.sp)
-                        }
-                    } else if (myTurn) {
+                    if (myTurn && state.status == TrixStatus.PLAYING) {
                         Text(
                             if (english) "${secondsLeft}s" else "${secondsLeft}ث",
                             color = if (secondsLeft <= 5) Color(0xFFFF9A7B) else Gold,
@@ -627,20 +606,22 @@ fun TrixTableScreen(
                         )
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy((-12).dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    player?.hand?.forEach { card ->
-                        TrixHandCard(
-                            card = card,
-                            enabled = myTurn && state.status == TrixStatus.PLAYING && card in currentLegal,
-                            canDouble = myTurn && TrixEngine.canDouble(state, mySeat, card),
-                            modifier = Modifier.width(38.dp),
-                            onClick = { onPlayCard(card) },
-                            onDouble = { onDouble(card) },
-                        )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((-8).dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        orderedHand.forEach { card ->
+                            TrixHandCard(
+                                card = card,
+                                enabled = myTurn && state.status == TrixStatus.PLAYING && card in currentLegal,
+                                canDouble = false,
+                                modifier = Modifier.width(33.dp),
+                                onClick = { onPlayCard(card) },
+                                onDouble = {},
+                            )
+                        }
                     }
                 }
             }
@@ -713,6 +694,177 @@ fun TrixTableScreen(
             },
             containerColor = Panel,
         )
+    }
+}
+
+@Composable
+private fun TrixContractChooser(
+    state: TrixState,
+    mySeat: Int,
+    english: Boolean,
+    modifier: Modifier = Modifier,
+    onSelect: (TrixContract) -> Unit,
+) {
+    val waiting = state.kingIndex != mySeat
+    Card(
+        modifier = modifier.fillMaxWidth().border(1.4.dp, Color(0xFFFFD98A).copy(alpha = 0.85f), RoundedCornerShape(17.dp)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xF20A211D)),
+        shape = RoundedCornerShape(17.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                if (english) "${state.players[state.kingIndex].name} · chooses the contract"
+                else "تسمية صاحب المملكة · ${state.players[state.kingIndex].name}",
+                color = Color(0xFFFFE4A4), fontSize = 11.sp, fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+            )
+            if (!waiting) {
+                TrixEngine.contracts.filterNot { it in state.usedContracts }.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        row.forEach { contract ->
+                            Button(
+                                onClick = { onSelect(contract) },
+                                modifier = Modifier.weight(1f).height(38.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 3.dp, vertical = 1.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF765322), contentColor = Color.White),
+                                shape = RoundedCornerShape(9.dp),
+                            ) {
+                                Text(if (english) contract.english else contract.arabic, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    if (english) "Waiting for the kingdom owner to name a contract"
+                    else "بانتظار صاحب المملكة ليختار الطلبة",
+                    color = Color.White.copy(alpha = 0.82f), fontSize = 10.sp,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrixDoublePicker(
+    english: Boolean,
+    cards: List<TrixCard>,
+    selected: Set<TrixCard>,
+    secondsLeft: Int,
+    modifier: Modifier = Modifier,
+    onToggle: (TrixCard) -> Unit,
+    onConfirm: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth().border(1.4.dp, Color(0xFFFFD98A).copy(alpha = 0.9f), RoundedCornerShape(17.dp)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xF20A211D)),
+        shape = RoundedCornerShape(17.dp),
+    ) {
+        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(
+                if (english) "DOUBLE YOUR PENALTY CARDS?" else "هل تريد تدبيل أوراقك؟",
+                color = Color(0xFFFFE4A4), fontSize = 12.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+            )
+            Text(
+                if (english) "Select the King or Queens you want to double. Opponents will see your choice."
+                else "اختر الشيخ أو البنات التي تريد تدبيلها. ستظهر الأوراق المدبّلة لجميع اللاعبين.",
+                color = Color.White.copy(alpha = 0.78f), fontSize = 9.sp, lineHeight = 14.sp, textAlign = TextAlign.Center,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                cards.forEach { card ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        TrixCardTile(card, enabled = true, compact = true, onClick = { onToggle(card) })
+                        OutlinedButton(
+                            onClick = { onToggle(card) },
+                            modifier = Modifier.height(26.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 0.dp),
+                        ) {
+                            Text(if (card in selected) "✓ ×2" else "×2", color = if (card in selected) Gold else TextPrimary, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+            }
+            Text(if (english) "${secondsLeft}s remaining" else "باقي ${secondsLeft} ثانية",
+                color = if (secondsLeft <= 5) Color(0xFFFFA08C) else Gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(
+                    onClick = onConfirm, enabled = selected.isNotEmpty(),
+                    modifier = Modifier.weight(1f).height(34.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
+                ) { Text(if (english) "Double selected" else "تدبيل المحدد", fontSize = 9.sp, fontWeight = FontWeight.Black) }
+                OutlinedButton(
+                    onClick = onSkip, modifier = Modifier.weight(1f).height(34.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
+                ) { Text(if (english) "No doubling" else "بدون تدبيل", fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrixDoubleWaiting(english: Boolean, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.65f), RoundedCornerShape(15.dp)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xF20A211D)),
+        shape = RoundedCornerShape(15.dp),
+    ) {
+        Text(
+            if (english) "Waiting for players holding eligible cards to decide on doubling..."
+            else "بانتظار اللاعبين الذين لديهم أوراق قابلة للتدبيل ليختاروا...",
+            color = Color(0xFFFFE4A4), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center, modifier = Modifier.padding(13.dp),
+        )
+    }
+}
+
+@Composable
+private fun TrixPublicDoubleRibbon(state: TrixState, english: Boolean) {
+    if (state.doubledCards.isEmpty()) return
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF091D1B).copy(alpha = 0.92f)),
+        shape = RoundedCornerShape(9.dp),
+        modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.58f), RoundedCornerShape(9.dp)),
+    ) {
+        Column(Modifier.padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                if (english) "PUBLIC DOUBLES" else "الأوراق المدبّلة والمكشوفة",
+                color = Color(0xFFFFDA82), fontSize = 8.sp, fontWeight = FontWeight.Black,
+                modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                state.doubledCards.entries.forEach { (key, owner) ->
+                    val suit = runCatching { TrixSuit.valueOf(key.substringBefore(":")) }.getOrNull()
+                    val rank = key.substringAfter(":").toIntOrNull()
+                    if (suit != null && rank != null && owner in state.players.indices) {
+                        Column(
+                            modifier = Modifier.weight(1f, fill = false),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                        ) {
+                            Surface(
+                                modifier = Modifier.width(31.dp).height(39.dp),
+                                color = Color(0xFFFFFCF4), shape = RoundedCornerShape(4.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Gold),
+                            ) {
+                                Column(Modifier.padding(2.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                    Text(TrixCard(suit, rank).label, color = if (suit.isRed) Color(0xFFC52E40) else Ink, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                                    Text(suit.symbol, color = if (suit.isRed) Color(0xFFC52E40) else Ink, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                            Text(state.players[owner].name.take(8), color = Color.White, fontSize = 6.sp, maxLines = 1)
+                            Text("×2", color = Gold, fontSize = 7.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -974,7 +1126,7 @@ private fun TrixBoardView(state: TrixState, english: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrixSuit.entries.forEach { suit ->
+        listOf(TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS).forEach { suit ->
             val placed = state.trixBoard[suit].orEmpty()
             val stack = order.filter { it in placed }
             Column(
