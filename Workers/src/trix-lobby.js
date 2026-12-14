@@ -178,7 +178,7 @@ export class TrixLobby extends DurableObject {
         return this.close(socket, 1008, "unauthorized");
       }
       const room = this.findRoomForUser(user.id);
-      if (!room) {
+      if (!room && this.env.GAME_LOBBY) {
         try {
           const gameId = this.env.GAME_LOBBY.idFromName("sham-play-public-lobby-v1");
           const gameLobby = this.env.GAME_LOBBY.get(gameId);

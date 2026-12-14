@@ -365,7 +365,7 @@ export class GameLobby extends DurableObject {
       const requestedGameType = message.gameType === "chess" ? "chess" : "gomoku";
       connection.gameType = requestedGameType;
       const existingRoom = this.findRoomForUser(user.id);
-      if (!existingRoom) {
+      if (!existingRoom && this.env.TRIX_LOBBY) {
         try {
           const trixId = this.env.TRIX_LOBBY.idFromName("sham-play-trix-lobby-v1");
           const trixLobby = this.env.TRIX_LOBBY.get(trixId);
