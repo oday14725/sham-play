@@ -5,3 +5,4 @@ Build trigger: Trix doubled-card layout and language-independent seating (2026-1
 Build trigger: preserve anti-clockwise physical seats in English (2026-12-15)
 Build trigger: absolute seat anchors prevent language mirroring (2026-12-15)
 Build trigger: keep anti-clockwise seats and played-card order fixed (2026-12-15)
+Build trigger: put next anti-clockwise seat on the right (2026-12-15)
