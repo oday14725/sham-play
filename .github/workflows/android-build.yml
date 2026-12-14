@@ -60,3 +60,20 @@ jobs:
           path: Sham-Play-source.zip
           if-no-files-found: error
           retention-days: 30
+
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Package complete source ZIP
+        run: git archive --format=zip --prefix=Sham-Play/ HEAD -o Sham-Play-source.zip
+
+      - name: Upload source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sham-Play-source
+          path: Sham-Play-source.zip
+          if-no-files-found: error
+          retention-days: 30
