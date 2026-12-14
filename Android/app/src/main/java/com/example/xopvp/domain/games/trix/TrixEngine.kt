@@ -213,7 +213,7 @@ object TrixEngine {
         if (plays.size < 4) {
             return base.copy(
                 trickPlays = plays,
-                currentTurn = (playerIndex + 1) % 4,
+                currentTurn = nextSeatCounterClockwise(playerIndex),
                 deadlineAt = now + TURN_TIMEOUT_MS,
             )
         }

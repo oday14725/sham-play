@@ -1046,12 +1046,23 @@ private fun TrixHandCard(
         ) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 1.dp, vertical = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(card.label, color = suitColor, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1)
-                Text(card.suit.symbol, color = suitColor, fontSize = 23.sp, fontWeight = FontWeight.Black)
-                Text(card.label, color = suitColor.copy(alpha = 0.76f), fontSize = 8.sp, maxLines = 1)
+                Box(
+                    Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(card.suit.symbol, color = suitColor, fontSize = 23.sp, fontWeight = FontWeight.Black)
+                }
+                Text(
+                    card.label,
+                    color = suitColor.copy(alpha = 0.76f),
+                    fontSize = 8.sp,
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.End),
+                )
             }
         }
         if (canDouble) {
