@@ -8,6 +8,7 @@ import {
 } from "./chess-rules.js";
 
 const ROOM_HISTORY_MS = 7 * 24 * 60 * 60 * 1_000;
+const MATCHMAKING_TIMEOUT_MS = 3 * 60 * 1_000;
 const MAX_MESSAGE_LENGTH = 2_048;
 
 export class GameLobby extends DurableObject {
@@ -153,6 +154,21 @@ export class GameLobby extends DurableObject {
     const now = Date.now();
     await this.recoverStrandedPaidRooms();
 
+    const stillWaiting = [];
+    for (const connection of this.waiting) {
+      if (connection.queueDeadlineAt > 0 && connection.queueDeadlineAt <= now) {
+        this.send(connection.socket, {
+          type: "queue_timeout",
+          gameType: connection.gameType || "gomoku",
+          entryCoins: connection.entryCoins || 0,
+        });
+        connection.queueDeadlineAt = 0;
+      } else if (connection.socket.readyState === 1) {
+        stillWaiting.push(connection);
+      }
+    }
+    this.waiting = stillWaiting;
+
     for (const room of Array.from(this.rooms.values())) {
       if (room.status === "active" && hasTurnExpired(room.deadlineAt, now)) {
         const mark = room.currentMark;
@@ -176,6 +192,9 @@ export class GameLobby extends DurableObject {
 
   async scheduleNextAlarm() {
     const deadlines = [];
+    for (const connection of this.waiting) {
+      if (connection.queueDeadlineAt > 0) deadlines.push(connection.queueDeadlineAt);
+    }
     for (const room of this.rooms.values()) {
       if (room.status === "active" && Number.isFinite(room.deadlineAt)) deadlines.push(room.deadlineAt);
       if (room.status === "settling" && room.settlementRetryAt > 0) deadlines.push(room.settlementRetryAt);
@@ -208,6 +227,7 @@ export class GameLobby extends DurableObject {
       entryCoins: 0,
       gameType: "gomoku",
       away: false,
+      queueDeadlineAt: 0,
     };
     this.connections.set(server, connection);
     server.addEventListener("message", (event) => {
@@ -377,10 +397,31 @@ export class GameLobby extends DurableObject {
       return this.send(connection.socket, { type: "error", code: "paid-matches-disabled" });
     }
 
+    const now = Date.now();
+    const expiredWaiting = [];
+    this.waiting = this.waiting.filter((item) => {
+      if (item.queueDeadlineAt > 0 && item.queueDeadlineAt <= now) {
+        expiredWaiting.push(item);
+        item.queueDeadlineAt = 0;
+        return false;
+      }
+      return item.socket.readyState === 1;
+    });
+    for (const item of expiredWaiting) {
+      this.send(item.socket, {
+        type: "queue_timeout",
+        gameType: item.gameType || "gomoku",
+        entryCoins: item.entryCoins || 0,
+      });
+    }
+
     const sameSocketQueueEntry = this.waiting.find((item) => item.socket === connection.socket);
     if (sameSocketQueueEntry && sameSocketQueueEntry.entryCoins === entryCoins &&
         (sameSocketQueueEntry.gameType || "gomoku") === gameType) {
-      return this.send(connection.socket, { type: "queue", status: "waiting", entryCoins, gameType });
+      return this.send(connection.socket, {
+        type: "queue", status: "waiting", entryCoins, gameType,
+        deadlineAt: sameSocketQueueEntry.queueDeadlineAt,
+      });
     }
 
     const removed = this.waiting.filter((item) => item.user?.id === userId && item.socket !== connection.socket);
@@ -397,12 +438,19 @@ export class GameLobby extends DurableObject {
       (item.gameType || "gomoku") === gameType,
     );
     if (opponentIndex < 0) {
+      connection.queueDeadlineAt = Date.now() + MATCHMAKING_TIMEOUT_MS;
       this.waiting.push(connection);
-      this.send(connection.socket, { type: "queue", status: "waiting", entryCoins, gameType });
+      this.send(connection.socket, {
+        type: "queue", status: "waiting", entryCoins, gameType,
+        deadlineAt: connection.queueDeadlineAt,
+      });
+      await this.scheduleNextAlarm();
       return;
     }
 
     const opponent = this.waiting.splice(opponentIndex, 1)[0];
+    opponent.queueDeadlineAt = 0;
+    connection.queueDeadlineAt = 0;
     const id = crypto.randomUUID();
     const table = entryCoins > 0 ? getPaidTable(entryCoins) : null;
 
@@ -753,6 +801,7 @@ export class GameLobby extends DurableObject {
 
   async leave(connection, reason) {
     this.waiting = this.waiting.filter((item) => item.socket !== connection.socket);
+    connection.queueDeadlineAt = 0;
     const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
     if (room && room.status === "active" && connection.mark) {
       const player = room.players[connection.mark];
@@ -774,6 +823,7 @@ export class GameLobby extends DurableObject {
     if (!connection) return;
     this.connections.delete(socket);
     this.waiting = this.waiting.filter((item) => item.socket !== socket);
+    connection.queueDeadlineAt = 0;
 
     const room = connection.roomId ? this.rooms.get(connection.roomId) : null;
     if (room && room.status === "active" && connection.mark) {
