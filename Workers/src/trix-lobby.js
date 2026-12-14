@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
-  applyTrixTimeout, createTrixGame, doubleTrixCard, passTrixTurn,
-  playTrixCard, selectTrixContract, trixStateForPlayer,
+  applyTrixTimeout, createTrixGame, passTrixTurn,
+  playTrixCard, resolveTrixDoubleChoice, selectTrixContract, trixStateForPlayer,
 } from "./trix-engine.js";
 import { hasTurnExpired, MATCHMAKING_TIMEOUT_MS } from "./game-timing.js";
 import { getPaidTable } from "./game-tables.js";
@@ -212,7 +212,7 @@ export class TrixLobby extends DurableObject {
     if (message.type === "select_contract") return this.applyTurnAction(connection, "select", message.contract);
     if (message.type === "move") return this.applyTurnAction(connection, "move", message.card);
     if (message.type === "pass") return this.applyTurnAction(connection, "pass");
-    if (message.type === "double") return this.applyTurnAction(connection, "double", message.card);
+    if (message.type === "double") return this.applyTurnAction(connection, "double", message.cards || []);
     if (message.type === "away") return this.setAway(connection, true);
     if (message.type === "resume") return this.setAway(connection, false);
     if (message.type === "leave") return this.leave(connection);
@@ -415,7 +415,7 @@ export class TrixLobby extends DurableObject {
     if (room.players[seat]?.connection !== connection || room.players[seat]?.botControlled) {
       return this.send(connection.socket, { type: "error", code: "computer-playing" });
     }
-    if (action !== "double" && hasTurnExpired(room.state.deadlineAt, Date.now())) {
+    if (hasTurnExpired(room.state.deadlineAt, Date.now())) {
       applyTrixTimeout(room.state, Date.now());
       await this.afterStateChange(room);
       return this.send(connection.socket, { type: "error", code: "turn-expired-auto-moved" });
@@ -424,7 +424,7 @@ export class TrixLobby extends DurableObject {
       if (action === "select") selectTrixContract(room.state, seat, payload);
       else if (action === "move") playTrixCard(room.state, seat, payload);
       else if (action === "pass") passTrixTurn(room.state, seat);
-      else if (action === "double") doubleTrixCard(room.state, seat, payload);
+      else if (action === "double") resolveTrixDoubleChoice(room.state, seat, payload);
     } catch (error) {
       this.send(connection.socket, {
         type: "error", code: error instanceof Error ? error.message : "invalid-trix-action",
