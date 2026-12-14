@@ -1,5 +1,5 @@
 export const TRIX_TURN_TIMEOUT_MS = 15_000;
-export const TRIX_TURN_DIRECTION = "counter-clockwise";
+export const TRIX_TURN_DIRECTION = "clockwise";
 export const TRIX_CONTRACTS = Object.freeze(["king_hearts", "queens", "diamonds", "tricks", "trix"]);
 export const TRIX_SUITS = Object.freeze(["hearts", "diamonds", "clubs", "spades"]);
 export const TRIX_RANKS = Object.freeze([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
@@ -161,7 +161,7 @@ export function doubleTrixCard(state, playerIndex, card) {
 
 function nextActivePlayer(state, fromIndex) {
   for (let offset = 1; offset <= 4; offset += 1) {
-    const index = (fromIndex + offset) % 4;
+    const index = (fromIndex - offset + 4) % 4;
     if (state.players[index].hand.length > 0) return index;
   }
   return -1;
@@ -189,7 +189,7 @@ function finishContract(state, now, random = Math.random) {
       return state;
     }
     state.kingdom += 1;
-    state.kingIndex = (state.firstKingIndex + state.kingdom) % 4;
+    state.kingIndex = (state.firstKingIndex - state.kingdom + 4) % 4;
     state.usedContracts = [];
     dealKingdom(state, random);
   } else {
