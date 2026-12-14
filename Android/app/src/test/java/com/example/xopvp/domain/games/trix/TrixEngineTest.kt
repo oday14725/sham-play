@@ -81,7 +81,7 @@ class TrixEngineTest {
         val state = prepared(TrixContract.TRIX)
         assertEquals(listOf(TrixCard(TrixSuit.CLUBS, 11)), TrixEngine.legalCards(state, 0))
         val afterJack = TrixEngine.playCard(state, 0, TrixCard(TrixSuit.CLUBS, 11), 2_000)
-        assertEquals(1, afterJack.currentTurn, "seats with no legal Trix card are passed automatically")
+        assertEquals("seats with no legal Trix card are passed automatically", 1, afterJack.currentTurn)
         assertEquals(1, afterJack.passes[3])
         assertEquals(1, afterJack.passes[2])
         assertTrue(TrixEngine.legalCards(afterJack, 1).contains(TrixCard(TrixSuit.CLUBS, 10)))
