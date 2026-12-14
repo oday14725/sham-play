@@ -134,7 +134,7 @@ object TrixEngine {
         val pending = state.players.indices.filter { seat ->
             eligibleDoubleCards(contract, state.players[seat].hand).isNotEmpty()
         }.toSet()
-        return state.copy(
+        val selected = state.copy(
             contract = contract,
             status = if (pending.isEmpty()) TrixStatus.PLAYING else TrixStatus.DOUBLING,
             currentTurn = state.kingIndex,
@@ -149,6 +149,9 @@ object TrixEngine {
             completedContract = null,
             deadlineAt = now + TURN_TIMEOUT_MS,
         )
+        return if (selected.status == TrixStatus.PLAYING && contract == TrixContract.TRIX) {
+            autoPassToNextPlayable(selected, state.kingIndex, now)
+        } else selected
     }
 
     fun legalCards(state: TrixState, playerIndex: Int = state.currentTurn): List<TrixCard> {
@@ -192,23 +195,29 @@ object TrixEngine {
         require(selectedCards.all { it in eligible }) { "card-cannot-be-doubled" }
         val revealed = selectedCards.associate { it.key to playerIndex }
         val pending = state.doublePending - playerIndex
-        return state.copy(
+        val resolved = state.copy(
             doubledCards = state.doubledCards + revealed,
             doublePending = pending,
             status = if (pending.isEmpty()) TrixStatus.PLAYING else TrixStatus.DOUBLING,
             currentTurn = state.kingIndex,
             deadlineAt = if (pending.isEmpty()) now + TURN_TIMEOUT_MS else state.deadlineAt,
         )
+        return if (pending.isEmpty() && resolved.contract == TrixContract.TRIX) {
+            autoPassToNextPlayable(resolved, resolved.kingIndex, now)
+        } else resolved
     }
 
     fun expireDoubling(state: TrixState, now: Long = System.currentTimeMillis()): TrixState {
         if (state.status != TrixStatus.DOUBLING) return state
-        return state.copy(
+        val resumed = state.copy(
             status = TrixStatus.PLAYING,
             doublePending = emptySet(),
             currentTurn = state.kingIndex,
             deadlineAt = now + TURN_TIMEOUT_MS,
         )
+        return if (resumed.contract == TrixContract.TRIX) {
+            autoPassToNextPlayable(resumed, resumed.kingIndex, now)
+        } else resumed
     }
 
     fun doubleCard(state: TrixState, playerIndex: Int, card: TrixCard): TrixState {
@@ -321,14 +330,11 @@ object TrixEngine {
         require(playerIndex == state.currentTurn) { "not-your-turn" }
         require(legalCards(state, playerIndex).isEmpty()) { "playable-card-available" }
         val passes = state.passes.toMutableList().also { it[playerIndex] = it[playerIndex] + 1 }
-        val next = nextActivePlayer(state.players, playerIndex)
         return autoPassToNextPlayable(
             state.copy(passes = passes, lastPassSeat = playerIndex),
             playerIndex,
             now,
-        ).copy(currentTurn = if (next in 0..3) {
-            autoPassToNextPlayable(state.copy(passes = passes, lastPassSeat = playerIndex), playerIndex, now).currentTurn
-        } else next)
+        )
     }
 
     private fun nextActivePlayer(players: List<TrixPlayer>, from: Int): Int {
