@@ -253,7 +253,7 @@ object TrixEngine {
 
     private fun scoreTrick(state: TrixState, plays: List<TrixPlay>): Pair<Int, TrixState> {
         val lead = plays.first().card.suit
-        val winner = plays.filter { it.card.suit == lead }.maxBy { it.card.rank }.playerIndex
+        val winner = plays.filter { it.card.suit == lead }.minBy { it.card.rank }.playerIndex
         val players = state.players.toMutableList()
         players[winner] = players[winner].copy(tricksWon = players[winner].tricksWon + 1)
         var scoreDelta = 0
@@ -363,7 +363,7 @@ object TrixEngine {
         val legal = legalCards(state)
         if (state.contract == TrixContract.TRIX && legal.isEmpty()) return pass(state, state.currentTurn, now)
         val chosen = legal.minWithOrNull(
-            compareBy<TrixCard> { penaltyPriority(state.contract, it) }.thenBy { it.rank },
+            compareBy<TrixCard> { penaltyPriority(state.contract, it) }.thenByDescending { it.rank },
         ) ?: return state
         return playCard(state, state.currentTurn, chosen, now, random)
     }
