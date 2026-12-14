@@ -99,6 +99,7 @@ fun TrixOnlineScreen(
     var prizeCoins by remember { mutableStateOf("0") }
     var feeCoins by remember { mutableStateOf("0") }
     var resultMessage by remember { mutableStateOf("") }
+    var finalScores by remember { mutableStateOf(emptyList<Pair<String, Int>>()) }
 
     fun sendJson(payload: JSONObject) {
         socket?.send(payload.toString())
@@ -312,8 +313,12 @@ fun TrixOnlineScreen(
                         }
                         scope.launch {
                             val current = gameState
+                            val scores = event.optJSONArray("scores") ?: JSONArray()
+                            finalScores = (0 until scores.length()).mapNotNull { index ->
+                                val scoreObj = scores.optJSONObject(index) ?: return@mapNotNull null
+                                scoreObj.optString("username") to scoreObj.optInt("score", 0)
+                            }.sortedByDescending { it.second }
                             if (current != null) {
-                                val scores = event.optJSONArray("scores") ?: JSONArray()
                                 val updatedPlayers = current.players.mapIndexed { index, player ->
                                     val scoreObj = scores.optJSONObject(index)
                                     player.copy(
@@ -464,7 +469,45 @@ fun TrixOnlineScreen(
     }
 
     val snapshot = gameState
-    if (snapshot != null && mySeat in 0..3) {
+    if (gameOver && snapshot == null) {
+        Column(
+            Modifier.fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color(0xFF07172D), Color(0xFF111C31))))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(if (english) "TRIX · GAME FINISHED" else "تركس · انتهت اللعبة", color = Gold, fontWeight = FontWeight.Black, fontSize = 12.sp)
+            Text(
+                if (resultMessage.isNotBlank()) {
+                    if (english) "Winner: $resultMessage" else "الفائز: $resultMessage"
+                } else if (english) "Final result" else "النتيجة النهائية",
+                color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
+            )
+            Card(colors = CardDefaults.cardColors(containerColor = PanelRaised), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    finalScores.forEachIndexed { index, entry ->
+                        androidx.compose.foundation.layout.Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Text("${index + 1}. ${entry.first}", color = TextPrimary, fontSize = 12.sp)
+                            Text(entry.second.toString(), color = Gold, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            if (entryCoins > 0) {
+                Text(
+                    if (english) "Coins prize: $prizeCoins · Platform fee: $feeCoins"
+                    else "جائزة Coins: $prizeCoins · رسوم المنصة: $feeCoins",
+                    color = Gold, fontSize = 12.sp,
+                )
+            }
+            Button(onClick = { leaveAndBack() }) {
+                Text(if (english) "Back to Trix" else "العودة إلى تركس")
+            }
+        }
+    } else if (snapshot != null && mySeat in 0..3) {
         TrixTableScreen(
             state = snapshot,
             mySeat = mySeat,
