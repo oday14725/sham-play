@@ -282,7 +282,7 @@ fun TrixLocalScreen(
                 TrixEngine.pass(fresh, fresh.currentTurn)
             } else {
                 val chosen = legal.minWithOrNull(
-                    compareBy<TrixCard> { it.rank }.thenBy { it.suit.ordinal },
+                    compareByDescending<TrixCard> { it.rank }.thenBy { it.suit.ordinal },
                 )
                 if (chosen != null) TrixEngine.playCard(fresh, fresh.currentTurn, chosen) else fresh
             }

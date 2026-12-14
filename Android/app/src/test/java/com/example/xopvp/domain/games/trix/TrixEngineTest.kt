@@ -10,8 +10,8 @@ class TrixEngineTest {
         val hands = listOf(
             listOf(TrixCard(TrixSuit.HEARTS, 13), TrixCard(TrixSuit.SPADES, 2),
                 TrixCard(TrixSuit.DIAMONDS, 12), TrixCard(TrixSuit.CLUBS, 11)),
-            listOf(TrixCard(TrixSuit.HEARTS, 14), TrixCard(TrixSuit.SPADES, 14),
-                TrixCard(TrixSuit.DIAMONDS, 14), TrixCard(TrixSuit.CLUBS, 10), TrixCard(TrixSuit.CLUBS, 12)),
+            listOf(TrixCard(TrixSuit.HEARTS, 2), TrixCard(TrixSuit.SPADES, 2),
+                TrixCard(TrixSuit.DIAMONDS, 2), TrixCard(TrixSuit.CLUBS, 10), TrixCard(TrixSuit.CLUBS, 12)),
             listOf(TrixCard(TrixSuit.HEARTS, 3), TrixCard(TrixSuit.SPADES, 3),
                 TrixCard(TrixSuit.DIAMONDS, 3), TrixCard(TrixSuit.CLUBS, 3)),
             listOf(TrixCard(TrixSuit.HEARTS, 4), TrixCard(TrixSuit.SPADES, 4),
