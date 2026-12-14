@@ -320,7 +320,10 @@ fun OnlineMatchScreen(
                                 queueStatus = false
                                 queueDeadlineAt = 0L
                                 queueExpired = true
-                                MatchKeepAliveService.stop(context)
+                                MatchKeepAliveService.update(
+                                    context,
+                                    if (english) "No opponent found. You can search again." else "لم نعثر على خصم؛ يمكنك إعادة البحث.",
+                                )
                                 errorMessage = if (english) "No opponent found within three minutes. You can search again." else "لم نعثر على خصم خلال ثلاث دقائق. يمكنك إعادة البحث."
                             }
                             "match_found" -> {
