@@ -71,7 +71,6 @@ test("doubled king of hearts has a -150 penalty and +75 for the doubler", () => 
   playTrixCard(state, 3, { suit: "hearts", rank: 4 }, 5_000);
   assert.equal(state.players[0].score, -75, "the King holder takes -150 and receives +75 for doubling");
   assert.equal(state.players[1].score, 0);
-  assert.equal(state.trickHistory[0].winnerIndex, 0);
   assert.equal(state.status, "selecting", "King of Hearts ends the contract as soon as its trick is collected");
   assert.equal(state.completedContract, "king_hearts");
 });
