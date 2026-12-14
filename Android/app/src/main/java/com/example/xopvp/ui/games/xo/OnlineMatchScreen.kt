@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.example.xopvp.data.remote.ShamApi
 import com.example.xopvp.data.remote.ShamApiException
 import com.example.xopvp.data.session.SessionStore
+import com.example.xopvp.ui.components.MatchmakingOverlay
 import com.example.xopvp.service.MatchKeepAliveService
 import com.example.xopvp.service.MatchNotifications
 import com.example.xopvp.ui.theme.AccentBlue
@@ -107,7 +108,7 @@ fun PaidMatchSetup(
             color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
         )
         Text(
-            if (english) "Entry Coins are reserved before matchmaking and fully refunded if no match starts within 60 seconds." else "يُحجز مبلغ الدخول قبل البحث، ويُعاد بالكامل إذا لم تبدأ المباراة خلال 60 ثانية.",
+            if (english) "You are matched for up to three minutes. Coins are reserved only after an opponent is found; if the search expires, no entry is charged." else "تستمر المطابقة حتى ثلاث دقائق. لا يُحجز مبلغ الدخول إلا بعد العثور على خصم؛ وإذا انتهى البحث فلن تُخصم رسوم دخول.",
             color = TextMuted,
             fontSize = 12.sp,
         )
@@ -177,6 +178,9 @@ fun OnlineMatchScreen(
     var sessionReplaced by remember { mutableStateOf(false) }
     var connectionStatus by remember { mutableStateOf("connecting") }
     var queueStatus by remember { mutableStateOf(false) }
+    var queueExpired by remember { mutableStateOf(false) }
+    var queueDeadlineAt by remember { mutableStateOf(0L) }
+    var queueSecondsLeft by remember { mutableIntStateOf(180) }
     var inMatch by remember { mutableStateOf(false) }
     var gameOver by remember { mutableStateOf(false) }
     var myMark by remember { mutableStateOf("") }
@@ -185,6 +189,7 @@ fun OnlineMatchScreen(
     var opponentId by remember { mutableStateOf("") }
     var opponentAvatarUpdatedAt by remember { mutableStateOf("") }
     var showReportDialog by remember { mutableStateOf(false) }
+    var showResignDialog by remember { mutableStateOf(false) }
     var reportBusy by remember { mutableStateOf(false) }
     var reportMessage by remember { mutableStateOf("") }
     var xPlayer by remember { mutableStateOf("") }
@@ -192,7 +197,7 @@ fun OnlineMatchScreen(
     var xIsComputer by remember { mutableStateOf(false) }
     var oIsComputer by remember { mutableStateOf(false) }
     var deadlineAt by remember { mutableStateOf(0L) }
-    var secondsLeft by remember { mutableIntStateOf(15) }
+    var secondsLeft by remember { mutableIntStateOf(25) }
     var winnerMark by remember { mutableStateOf<String?>(null) }
     var isDraw by remember { mutableStateOf(false) }
     var prizeCoins by remember { mutableStateOf("0") }
@@ -204,6 +209,24 @@ fun OnlineMatchScreen(
         val currentSocket = socket ?: return
         extra.put("type", type)
         currentSocket.send(extra.toString())
+    }
+
+    fun startSearch() {
+        queueExpired = false
+        queueStatus = true
+        queueDeadlineAt = System.currentTimeMillis() + 180_000L
+        queueSecondsLeft = 180
+        errorMessage = ""
+        send("find_match", JSONObject().put("entryCoins", entryCoins).put("gameType", "gomoku"))
+    }
+
+    fun cancelSearch() {
+        send("leave")
+        queueStatus = false
+        queueDeadlineAt = 0L
+        MatchKeepAliveService.stop(context)
+        try { socket?.close(1000, "cancel-gomoku-search") } catch (_: Exception) { }
+        onBack()
     }
 
     fun submitPlayerReport(reason: String) {
@@ -276,6 +299,7 @@ fun OnlineMatchScreen(
                                         JSONObject()
                                             .put("type", "find_match")
                                             .put("entryCoins", entryCoins)
+                                            .put("gameType", "gomoku")
                                             .toString(),
                                     )
                                 }
@@ -283,14 +307,26 @@ fun OnlineMatchScreen(
                             "queue" -> {
                                 queueStatus = message.optString("status") == "waiting"
                                 if (queueStatus) {
+                                    queueExpired = false
+                                    queueDeadlineAt = message.optLong("deadlineAt", System.currentTimeMillis() + 180_000L)
+                                    queueSecondsLeft = 180
                                     MatchKeepAliveService.update(
                                         context,
                                         if (english) "Searching for an opponent..." else "جارٍ البحث عن خصم...",
                                     )
                                 }
                             }
+                            "queue_timeout" -> {
+                                queueStatus = false
+                                queueDeadlineAt = 0L
+                                queueExpired = true
+                                MatchKeepAliveService.stop(context)
+                                errorMessage = if (english) "No opponent found within three minutes. You can search again." else "لم نعثر على خصم خلال ثلاث دقائق. يمكنك إعادة البحث."
+                            }
                             "match_found" -> {
                                 queueStatus = false
+                                queueExpired = false
+                                queueDeadlineAt = 0L
                                 inMatch = true
                                 gameOver = false
                                 roomId = message.optString("roomId")
@@ -469,10 +505,20 @@ fun OnlineMatchScreen(
         }
     }
 
+    LaunchedEffect(queueStatus, queueDeadlineAt) {
+        while (queueStatus) {
+            val endAt = if (queueDeadlineAt > 0L) queueDeadlineAt else System.currentTimeMillis() + 180_000L
+            val remaining = ((endAt - System.currentTimeMillis() + 999L) / 1_000L).toInt()
+            queueSecondsLeft = remaining.coerceIn(0, 180)
+            if (remaining <= 0) break
+            delay(250L)
+        }
+    }
+
     LaunchedEffect(deadlineAt, currentMark, gameOver) {
         while (deadlineAt > 0L && !gameOver) {
             val remaining = ((deadlineAt - System.currentTimeMillis()) / 1000L).toInt() + 1
-            secondsLeft = remaining.coerceIn(0, 15)
+            secondsLeft = remaining.coerceIn(0, 25)
             if (remaining <= 0) break
             delay(250)
         }
@@ -516,6 +562,7 @@ fun OnlineMatchScreen(
                     inMatch && currentMark == myMark -> if (english) "Your turn — $secondsLeft s" else "دورك — $secondsLeft ثانية"
                     inMatch -> if (english) "Opponent turn — $secondsLeft s" else "دور الخصم — $secondsLeft ثانية"
                     queueStatus -> if (english) "Searching for an opponent..." else "جارٍ البحث عن خصم..."
+                    queueExpired -> if (english) "No opponent found within three minutes." else "لم نعثر على خصم خلال ثلاث دقائق."
                     connectionStatus == "connecting" -> if (english) "Connecting..." else "جارٍ الاتصال..."
                     connectionStatus == "unauthorized" -> if (english) "Session expired. Sign in again." else "انتهت الجلسة. سجّل الدخول مجددًا."
                     connectionStatus == "failed" || connectionStatus == "reconnecting" -> if (english) "Reconnecting and restoring match..." else "جارٍ إعادة الاتصال واستعادة المباراة..."
@@ -619,16 +666,18 @@ fun OnlineMatchScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (queueStatus || inMatch) {
-                OutlinedButton(
-                    onClick = {
-                        send("leave")
-                        MatchKeepAliveService.stop(context)
-                        socket?.close(1000, "player-left")
-                        onBack()
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text(if (english) "Leave match" else "مغادرة المباراة", color = Gold) }
+            if (queueStatus) {
+                OutlinedButton(onClick = ::cancelSearch, modifier = Modifier.weight(1f)) {
+                    Text(if (english) "Cancel search" else "إلغاء البحث", color = Gold)
+                }
+            } else if (inMatch && !gameOver) {
+                OutlinedButton(onClick = { showResignDialog = true }, modifier = Modifier.weight(1f)) {
+                    Text(if (english) "Resign" else "انسحاب", color = Color(0xFFFF9A8F))
+                }
+            } else if (queueExpired) {
+                OutlinedButton(onClick = ::startSearch, modifier = Modifier.weight(1f)) {
+                    Text(if (english) "Search again" else "إعادة البحث", color = AccentCyan)
+                }
             }
             Button(
                 onClick = onBack,
@@ -638,6 +687,45 @@ fun OnlineMatchScreen(
                 Text(if (english) "Back" else "رجوع")
             }
         }
+    }
+
+    if (queueStatus) {
+        MatchmakingOverlay(
+            english = english,
+            title = if (entryCoins > 0) {
+                if (english) "$entryCoins Coins table · finding an opponent" else "طاولة $entryCoins Coins · البحث عن خصم"
+            } else if (english) "Finding your XO opponent" else "نبحث عن خصم للعبة XO",
+            subtitle = if (english) "Players are matched by game mode and the selected entry table." else "تتم مطابقة اللاعبين حسب نمط اللعبة وطاولة الدخول المختارة.",
+            leftGlyph = if (myMark == "O") "O" else "X",
+            rightGlyph = if (myMark == "O") "X" else "O",
+            secondsRemaining = queueSecondsLeft,
+            onCancel = ::cancelSearch,
+        )
+    }
+
+    if (showResignDialog) {
+        AlertDialog(
+            onDismissRequest = { showResignDialog = false },
+            containerColor = Panel,
+            title = { Text(if (english) "Resign this match?" else "هل تريد الانسحاب من المباراة؟", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    if (english) "Once confirmed, the match ends immediately and your opponent is declared the winner. Coins results are settled by the server."
+                    else "بعد التأكيد ستنتهي المباراة فوراً ويُعلن خصمك فائزاً، وتتم تسوية طاولة Coins من الخادم.",
+                    color = TextMuted,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { send("resign"); showResignDialog = false }) {
+                    Text(if (english) "Confirm resignation" else "تأكيد الانسحاب", color = Color(0xFFFF9A8F), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResignDialog = false }) {
+                    Text(if (english) "Continue playing" else "متابعة اللعب", color = TextMuted)
+                }
+            },
+        )
     }
 
     if (showReportDialog) {
