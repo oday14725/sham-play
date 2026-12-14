@@ -196,9 +196,11 @@ function finishContract(state, now, random = Math.random) {
     state.usedContracts = [];
     dealKingdom(state);
   } else {
+    const completedContract = state.completedContract?.contract || state.contract;
+    const usedContracts = [...state.usedContracts];
     dealContractHand(state, random);
-    state.usedContracts = [...state.usedContracts];
-    state.completedContract = state.completedContract || null;
+    state.usedContracts = usedContracts;
+    state.completedContract = completedContract;
     state.deadlineAt = now + TRIX_TURN_TIMEOUT_MS;
   }
   return state;
