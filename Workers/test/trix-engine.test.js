@@ -10,7 +10,7 @@ function fixedGame(contract) {
   const state = createTrixGame(users, () => 0.1, 1_000);
   state.players.forEach((player) => { player.hand = []; });
   state.players[0].hand = [
-    { suit: "hearts", rank: 13 }, { suit: "spades", rank: 2 },
+    { suit: "hearts", rank: 13 }, { suit: "spades", rank: 8 },
     { suit: "diamonds", rank: 12 }, { suit: "clubs", rank: 11 },
   ];
   state.players[1].hand = [
@@ -44,7 +44,7 @@ test("creates a standard 52-card deck and deals 13 cards to each player", () => 
 
 test("players must follow the leading suit when they hold it", () => {
   const state = fixedGame("queens");
-  playTrixCard(state, 0, { suit: "spades", rank: 2 }, 2_000);
+  playTrixCard(state, 0, { suit: "spades", rank: 8 }, 2_000);
   assert.deepEqual(legalTrickCards(state, 1), [{ suit: "spades", rank: 2 }]);
   assert.throws(() => playTrixCard(state, 1, { suit: "diamonds", rank: 2 }, 3_000), /illegal-trix-card/);
 });
