@@ -288,12 +288,16 @@ fun TrixLocalScreen(
         if (fresh.status == TrixStatus.SELECTING) {
             val nextContract = TrixEngine.contracts.firstOrNull { it !in fresh.usedContracts }
             if (nextContract != null) state = TrixEngine.selectContract(fresh, fresh.kingIndex, nextContract)
-        } else if (fresh.status == TrixStatus.PLAYING && fresh.currentTurn != 0) {
+        } else if (fresh.status == TrixStatus.PLAYING) {
             val legal = TrixEngine.legalCards(fresh, fresh.currentTurn)
-            val chosen = legal.minWithOrNull(
-                compareByDescending<TrixCard> { it.rank }.thenBy { it.suit.ordinal },
-            )
-            if (chosen != null) state = TrixEngine.playCard(fresh, fresh.currentTurn, chosen)
+            if (legal.isEmpty() && fresh.contract == TrixContract.TRIX) {
+                state = TrixEngine.pass(fresh, fresh.currentTurn)
+            } else if (fresh.currentTurn != 0) {
+                val chosen = legal.minWithOrNull(
+                    compareByDescending<TrixCard> { it.rank }.thenBy { it.suit.ordinal },
+                )
+                if (chosen != null) state = TrixEngine.playCard(fresh, fresh.currentTurn, chosen)
+            }
         }
     }
 
@@ -609,7 +613,7 @@ fun TrixTableScreen(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy((-8).dp),
+                        horizontalArrangement = Arrangement.spacedBy((-10).dp),
                         verticalAlignment = Alignment.Top,
                     ) {
                         orderedHand.forEach { card ->
@@ -617,7 +621,7 @@ fun TrixTableScreen(
                                 card = card,
                                 enabled = myTurn && state.status == TrixStatus.PLAYING && card in currentLegal,
                                 canDouble = false,
-                                modifier = Modifier.width(33.dp),
+                                modifier = Modifier.width(35.dp),
                                 onClick = { onPlayCard(card) },
                                 onDouble = {},
                             )
