@@ -295,13 +295,21 @@ object TrixEngine {
         val completed = state.contract ?: return state
         val used = state.usedContracts + completed
         if (used.size < TrixContract.entries.size) {
+            val hands = deal(random)
+            val newPlayers = state.players.mapIndexed { index, player ->
+                player.copy(hand = sorted(hands[index]), tricksWon = 0, finishPlace = null)
+            }
             return state.copy(
+                players = newPlayers,
                 contract = null,
                 status = TrixStatus.SELECTING,
                 usedContracts = used,
                 currentTurn = state.kingIndex,
                 trickPlays = emptyList(),
+                trickHistory = emptyList(),
+                trixBoard = suits.associateWith { emptySet() },
                 placements = emptyList(),
+                doubledCards = emptyMap(),
                 completedContract = completed,
                 deadlineAt = now + TURN_TIMEOUT_MS,
             )
