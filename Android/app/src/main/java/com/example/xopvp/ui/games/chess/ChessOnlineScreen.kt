@@ -210,7 +210,10 @@ fun ChessOnlineScreen(
                                 queueStatus = false
                                 queueDeadlineAt = 0L
                                 queueExpired = true
-                                MatchKeepAliveService.stop(context)
+                                MatchKeepAliveService.update(
+                                    context,
+                                    if (english) "No chess opponent found. You can search again." else "لم نعثر على خصم للشطرنج؛ يمكنك إعادة البحث.",
+                                )
                             }
                             "match_found" -> {
                                 queueStatus = false
