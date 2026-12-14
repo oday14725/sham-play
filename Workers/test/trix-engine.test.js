@@ -118,6 +118,27 @@ test("Trix finish order awards 200, 150, 100 and 50 points", () => {
   assert.deepEqual(state.players.map((player) => player.finishPlace), [1, 2, 3, 4]);
 });
 
+
+test("each completed Trix contract deals 13 new cards while retaining kingdom scores", () => {
+  const state = createTrixGame(users, () => 0.31, 1_000);
+  const hands = [
+    [{ suit: "clubs", rank: 11 }],
+    [{ suit: "clubs", rank: 10 }],
+    [{ suit: "clubs", rank: 12 }],
+    [{ suit: "clubs", rank: 13 }],
+  ];
+  state.players.forEach((player, index) => { player.hand = hands[index]; });
+  state.kingIndex = 0;
+  state.currentTurn = 0;
+  selectTrixContract(state, 0, "trix", 1_000);
+  hands.forEach((hand, index) => playTrixCard(state, index, hand[0], 2_000 + index));
+  assert.equal(state.status, "selecting");
+  assert.deepEqual(state.usedContracts, ["trix"]);
+  assert.deepEqual(state.players.map((player) => player.hand.length), [13, 13, 13, 13]);
+  assert.deepEqual(state.players.map((player) => player.score), [200, 150, 100, 50]);
+  assert.equal(state.kingIndex, 0);
+});
+
 test("timeout selects a valid default contract and resets a 15-second deadline", () => {
   const state = createTrixGame(users, () => 0.2, 1_000);
   applyTrixTimeout(state, state.deadlineAt);
