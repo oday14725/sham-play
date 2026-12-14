@@ -40,3 +40,5 @@ Cloudflare Worker هو المرجع النهائي للمطابقة، أرصدة
 - targetSdk ما زال 34 حاليًا.
 - GitHub Actions يشغّل اختبارات وحدات Android ثم assembleDebug وينشر APK كـ Artifact عند الدفع إلى فرع native-compose-foundation.
 - Workflow منفصل يشغّل فحوصات صياغة واختبارات Worker على الفرع نفسه؛ لا ينشر Worker.
+
+> Source snapshots are also published as a `Sham-Play-source` ZIP artifact by the Android build workflow.
