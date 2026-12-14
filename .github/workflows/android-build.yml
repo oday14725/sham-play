@@ -5,6 +5,7 @@ on:
     branches: [native-compose-foundation]
     paths:
       - 'Android/**'
+      - 'Workers/**'
       - '.github/workflows/android-build.yml'
   workflow_dispatch:
 
