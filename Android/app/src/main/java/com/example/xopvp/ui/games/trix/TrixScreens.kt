@@ -842,7 +842,7 @@ private fun TrixPublicDoubleRibbon(state: TrixState, english: Boolean) {
         compareBy<Map.Entry<String, Int>> { it.value }
             .thenBy { entry ->
                 val suit = runCatching { TrixSuit.valueOf(entry.key.substringBefore(":")) }.getOrNull()
-                suitOrder.indexOf(suit)
+                suit?.let(suitOrder::indexOf) ?: Int.MAX_VALUE
             }
             .thenByDescending { it.key.substringAfter(":").toIntOrNull() ?: 0 },
     )
@@ -864,6 +864,7 @@ private fun TrixPublicDoubleRibbon(state: TrixState, english: Boolean) {
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
             )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
@@ -921,6 +922,7 @@ private fun TrixPublicDoubleRibbon(state: TrixState, english: Boolean) {
                         }
                     }
                 }
+            }
             }
         }
     }
