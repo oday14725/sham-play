@@ -171,7 +171,17 @@ fun ChessOnlineScreen(
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 scope.launch(Dispatchers.Main.immediate) {
                     socket = webSocket
-                    connectionStatus = "connected"
+                    connectionStatus = "authenticating"
+                    // Keep the matchmaking UI visible during the auth handshake.
+                    // The server will replace it with a resumed match if one exists.
+                    queueExpired = false
+                    queueStatus = true
+                    queueDeadlineAt = System.currentTimeMillis() + 180_000L
+                    queueSecondsLeft = 180
+                    MatchKeepAliveService.update(
+                        context,
+                        if (english) "Connecting to chess matchmaking..." else "جارٍ الاتصال بمطابقة الشطرنج...",
+                    )
                     webSocket.send(
                         JSONObject()
                             .put("type", "auth")
@@ -199,8 +209,11 @@ fun ChessOnlineScreen(
                                     } else {
                                         "لديك مباراة XO نشطة. أكملها أو غادرها قبل بدء مباراة الشطرنج."
                                     }
-                                } else if (!message.optBoolean("resumed", false)) {
-                                    // Show matchmaking immediately; do not wait for the queue acknowledgement.
+                                } else if (message.optBoolean("resumed", false)) {
+                                    // The server will now send match_found/state for the restored chess room.
+                                    queueStatus = false
+                                    queueDeadlineAt = 0L
+                                } else {
                                     queueExpired = false
                                     queueStatus = true
                                     queueDeadlineAt = System.currentTimeMillis() + 180_000L
@@ -348,6 +361,8 @@ fun ChessOnlineScreen(
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 scope.launch(Dispatchers.Main.immediate) {
                     if (socket === webSocket && !gameOver && connectionStatus != "unauthorized" && connectionStatus != "replaced") {
+                        queueStatus = false
+                        queueDeadlineAt = 0L
                         connectionStatus = "reconnecting"
                         socket = null
                         launch {
@@ -459,10 +474,11 @@ fun ChessOnlineScreen(
                         queueStatus -> if (english) "Searching for an opponent..." else "جارٍ البحث عن خصم..."
                         queueExpired -> if (english) "No opponent found within three minutes." else "لم نعثر على خصم خلال ثلاث دقائق."
                         connectionStatus == "connecting" -> if (english) "Connecting..." else "جارٍ الاتصال..."
+                        connectionStatus == "authenticating" -> if (english) "Connecting to matchmaking..." else "جارٍ الاتصال بالمطابقة..."
                         connectionStatus == "unauthorized" -> if (english) "Session expired. Sign in again." else "انتهت الجلسة. سجّل الدخول مجدداً."
                         connectionStatus == "replaced" -> if (english) "This account is active in another app session." else "الحساب يعمل الآن في جلسة تطبيق أخرى."
                         connectionStatus == "active-other-game" -> if (english) "Finish your active XO match before searching for chess." else "أكمل مباراة XO النشطة قبل البحث عن مباراة شطرنج."
-                        else -> if (english) "Restoring chess match..." else "جارٍ استعادة مباراة الشطرنج..."
+                        else -> if (english) "Waiting for matchmaking..." else "بانتظار بدء المطابقة..."
                     },
                     color = if (gameOver && winnerMark == myMark) Emerald else GoldLight,
                     fontWeight = FontWeight.ExtraBold, fontSize = 14.sp,
