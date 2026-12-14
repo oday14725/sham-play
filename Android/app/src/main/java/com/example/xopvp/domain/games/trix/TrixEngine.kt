@@ -150,7 +150,7 @@ object TrixEngine {
             deadlineAt = now + TURN_TIMEOUT_MS,
         )
         return if (selected.status == TrixStatus.PLAYING && contract == TrixContract.TRIX) {
-            autoPassToNextPlayable(selected, state.kingIndex, now)
+            autoPassToNextPlayable(selected, state.kingIndex, now, includeFromPlayer = true)
         } else selected
     }
 
@@ -203,7 +203,7 @@ object TrixEngine {
             deadlineAt = if (pending.isEmpty()) now + TURN_TIMEOUT_MS else state.deadlineAt,
         )
         return if (pending.isEmpty() && resolved.contract == TrixContract.TRIX) {
-            autoPassToNextPlayable(resolved, resolved.kingIndex, now)
+            autoPassToNextPlayable(resolved, resolved.kingIndex, now, includeFromPlayer = true)
         } else resolved
     }
 
@@ -216,7 +216,7 @@ object TrixEngine {
             deadlineAt = now + TURN_TIMEOUT_MS,
         )
         return if (resumed.contract == TrixContract.TRIX) {
-            autoPassToNextPlayable(resumed, resumed.kingIndex, now)
+            autoPassToNextPlayable(resumed, resumed.kingIndex, now, includeFromPlayer = true)
         } else resumed
     }
 
@@ -292,8 +292,11 @@ object TrixEngine {
         source: TrixState,
         fromPlayer: Int,
         now: Long,
+        includeFromPlayer: Boolean = false,
     ): TrixState {
-        var current = nextActivePlayer(source.players, fromPlayer)
+        var current = if (
+            includeFromPlayer && source.players.getOrNull(fromPlayer)?.hand?.isNotEmpty() == true
+        ) fromPlayer else nextActivePlayer(source.players, fromPlayer)
         var passes = source.passes
         var lastPassSeat = source.lastPassSeat
         val seen = mutableSetOf<Int>()
