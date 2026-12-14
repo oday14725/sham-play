@@ -440,7 +440,7 @@ fun ChessOnlineScreen(
                         }
                         Box(Modifier.weight(1f).aspectRatio(1f).background(shade).clickable(enabled = myTurn && !awaitingMove && promotion.isEmpty()) { tap(square) }, contentAlignment = Alignment.Center) {
                             if (square in targets && piece == null) Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF29483A).copy(alpha = .72f)))
-                            if (piece != null) OnlineChessPiece(piece)
+                            if (piece != null) WoodChessPiece(piece)
                             if (file == 0) Text((8 - square / 8).toString(), Modifier.align(Alignment.TopStart).padding(start = 2.dp, top = 1.dp), color = if (light) OnlineDarkSquare else OnlineLightSquare, fontSize = 7.sp, fontWeight = FontWeight.Bold)
                             if (row == 7) Text(OnlineFiles[square % 8].toString(), Modifier.align(Alignment.BottomEnd).padding(end = 2.dp), color = if (light) OnlineDarkSquare else OnlineLightSquare, fontSize = 7.sp, fontWeight = FontWeight.Bold)
                         }
@@ -517,39 +517,6 @@ fun ChessOnlineScreen(
         },
         dismissButton = { TextButton(onClick = { resignDialog = false }) { Text(if (english) "Continue playing" else "متابعة اللعب", color = TextMuted) } },
     )
-}
-
-@Composable
-private fun OnlineChessPiece(piece: ChessPiece) {
-    val white = piece.side == ChessSide.WHITE
-    val metal = if (white) {
-        listOf(Color(0xFFFFFFFF), Color(0xFFE5E1D6), Color(0xFF96999C))
-    } else {
-        listOf(Color(0xFFB8C6D3), Color(0xFF526477), Color(0xFF111C2B))
-    }
-    val base = if (white) listOf(Color(0xFFEDE9DF), Color(0xFF888D91)) else listOf(Color(0xFF40536A), Color(0xFF080E18))
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                .width(28.dp).height(5.dp).shadow(3.dp, RoundedCornerShape(50))
-                .background(Brush.verticalGradient(base), RoundedCornerShape(50))
-                .border(.6.dp, if (white) Color.White.copy(alpha = .8f) else Color(0xFF8DA0B2), RoundedCornerShape(50)),
-        )
-        Text(
-            chessOnlineGlyph(piece),
-            modifier = Modifier.padding(bottom = 3.dp),
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Bold,
-            fontSize = if (piece.type == ChessPieceType.PAWN) 35.sp else 38.sp,
-            style = androidx.compose.ui.text.TextStyle(
-                brush = Brush.verticalGradient(metal),
-                shadow = androidx.compose.ui.graphics.Shadow(
-                    if (white) Color(0xFF34404B).copy(alpha = .7f) else Color.Black.copy(alpha = .9f),
-                    blurRadius = 3.2f,
-                ),
-            ),
-        )
-    }
 }
 
 private fun chessOnlineGlyph(piece: ChessPiece): String = when (piece.side) {
