@@ -38,6 +38,7 @@ import com.example.xopvp.data.session.SessionStore
 import com.example.xopvp.domain.games.trix.TrixCard
 import com.example.xopvp.domain.games.trix.TrixContract
 import com.example.xopvp.domain.games.trix.TrixPlayer
+import com.example.xopvp.domain.games.trix.TrixEngine
 import com.example.xopvp.domain.games.trix.TrixPlay
 import com.example.xopvp.domain.games.trix.TrixState
 import com.example.xopvp.domain.games.trix.TrixTrick
@@ -101,6 +102,7 @@ fun TrixOnlineScreen(
     var feeCoins by remember { mutableStateOf("0") }
     var resultMessage by remember { mutableStateOf("") }
     var finalScores by remember { mutableStateOf(emptyList<Pair<String, Int>>()) }
+    var lastAutoPassKey by remember { mutableStateOf("") }
 
     fun sendJson(payload: JSONObject) {
         socket?.send(payload.toString())
@@ -464,6 +466,26 @@ fun TrixOnlineScreen(
             queueSecondsLeft = remaining.coerceIn(0, 180)
             if (remaining <= 0) break
             delay(250L)
+        }
+    }
+
+    LaunchedEffect(
+        gameState?.kingdom, gameState?.contract, gameState?.status,
+        gameState?.currentTurn, gameState?.players?.getOrNull(mySeat)?.hand?.size,
+        gameState?.passes, mySeat,
+    ) {
+        val snapshot = gameState ?: return@LaunchedEffect
+        if (snapshot.status == TrixStatus.PLAYING &&
+            snapshot.contract == TrixContract.TRIX &&
+            snapshot.currentTurn == mySeat &&
+            snapshot.players.getOrNull(mySeat)?.hand?.isNotEmpty() == true &&
+            TrixEngine.legalCards(snapshot, mySeat).isEmpty()
+        ) {
+            val passKey = "${snapshot.kingdom}:${snapshot.contract}:${snapshot.currentTurn}:${snapshot.players[mySeat].hand.size}:${snapshot.passes.joinToString(",")}"
+            if (passKey != lastAutoPassKey) {
+                lastAutoPassKey = passKey
+                sendJson(JSONObject().put("type", "pass"))
+            }
         }
     }
 
