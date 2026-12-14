@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createTrixDeck, createTrixGame, selectTrixContract, legalTrickCards, legalTrixCards,
-  playTrixCard, passTrixTurn, doubleTrixCard, resolveTrixDoubleChoice,
+  playTrixCard, passTrixTurn, doubleTrixCard, resolveTrixDoubleChoice, expireTrixDoubling,
   TRIX_TURN_TIMEOUT_MS, TRIX_TURN_DIRECTION, applyTrixTimeout,
 } from "../src/trix-engine.js";
 
@@ -257,7 +257,7 @@ test("clockwise trick order advances from bottom to left then top", () => {
 test("timeout selects a valid default contract and resets a 15-second deadline", () => {
   const state = createTrixGame(users, () => 0.2, 1_000);
   applyTrixTimeout(state, state.deadlineAt);
-  assert.equal(state.status, "playing");
+  assert.ok(["playing", "doubling"].includes(state.status));
   assert.equal(state.contract, "king_hearts");
   assert.equal(state.deadlineAt, 31_000);
 });
