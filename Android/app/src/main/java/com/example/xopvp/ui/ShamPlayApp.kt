@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -400,6 +401,7 @@ fun ShamPlayApp() {
             }
         }
         if (entryGateDialog.isNotBlank()) {
+            CompositionLocalProvider(LocalLayoutDirection provides if (english) LayoutDirection.Ltr else LayoutDirection.Rtl) {
             AlertDialog(
                 onDismissRequest = { entryGateDialog = "" },
                 title = {
@@ -423,6 +425,7 @@ fun ShamPlayApp() {
                             else -> entryCheckError
                         },
                         color = TextMuted,
+                        textAlign = TextAlign.Start,
                     )
                 },
                 confirmButton = {
@@ -453,6 +456,7 @@ fun ShamPlayApp() {
                 },
                 containerColor = Panel,
             )
+            }
         }
     }
 }
