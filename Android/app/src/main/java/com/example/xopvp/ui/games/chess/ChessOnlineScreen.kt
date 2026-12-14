@@ -25,6 +25,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.xopvp.data.session.SessionStore
+import com.example.xopvp.ui.components.MatchmakingOverlay
 import com.example.xopvp.service.MatchKeepAliveService
 import com.example.xopvp.service.MatchNotifications
 import com.example.xopvp.domain.games.chess.*
@@ -64,6 +65,9 @@ fun ChessOnlineScreen(
     var reconnectAttempt by remember { mutableIntStateOf(0) }
     var connectionStatus by remember { mutableStateOf("connecting") }
     var queueStatus by remember { mutableStateOf(false) }
+    var queueExpired by remember { mutableStateOf(false) }
+    var queueDeadlineAt by remember { mutableStateOf(0L) }
+    var queueSecondsLeft by remember { mutableIntStateOf(180) }
     var inMatch by remember { mutableStateOf(false) }
     var gameOver by remember { mutableStateOf(false) }
     var roomId by remember { mutableStateOf("") }
@@ -94,6 +98,24 @@ fun ChessOnlineScreen(
         val active = socket ?: return
         extra.put("type", type)
         active.send(extra.toString())
+    }
+
+    fun startSearch() {
+        queueExpired = false
+        queueStatus = true
+        queueDeadlineAt = System.currentTimeMillis() + 180_000L
+        queueSecondsLeft = 180
+        errorMessage = ""
+        send("find_match", JSONObject().put("entryCoins", entryCoins).put("gameType", "chess"))
+    }
+
+    fun cancelSearch() {
+        send("leave")
+        queueStatus = false
+        queueDeadlineAt = 0L
+        MatchKeepAliveService.stop(context)
+        try { socket?.close(1000, "cancel-chess-search") } catch (_: Exception) { }
+        onBack()
     }
 
     fun submitMove(move: ChessMove) {
@@ -173,13 +195,27 @@ fun ChessOnlineScreen(
                             }
                             "queue" -> {
                                 queueStatus = message.optString("status") == "waiting"
+                                if (queueStatus) {
+                                    queueExpired = false
+                                    queueDeadlineAt = message.optLong("deadlineAt", System.currentTimeMillis() + 180_000L)
+                                    queueSecondsLeft = 180
+                                }
                                 errorMessage = ""
                                 if (queueStatus) MatchKeepAliveService.update(
                                     context,
                                     if (english) "Searching for a chess opponent..." else "جارٍ البحث عن خصم للشطرنج...",
                                 )
                             }
+                            "queue_timeout" -> {
+                                queueStatus = false
+                                queueDeadlineAt = 0L
+                                queueExpired = true
+                                MatchKeepAliveService.stop(context)
+                            }
                             "match_found" -> {
+                                queueStatus = false
+                                queueExpired = false
+                                queueDeadlineAt = 0L
                                 roomId = message.optString("roomId")
                                 myMark = message.optString("mark")
                                 opponent = message.optString("opponent")
@@ -336,6 +372,16 @@ fun ChessOnlineScreen(
         }
     }
 
+    LaunchedEffect(queueStatus, queueDeadlineAt) {
+        while (queueStatus) {
+            val endAt = if (queueDeadlineAt > 0L) queueDeadlineAt else System.currentTimeMillis() + 180_000L
+            val remaining = ((endAt - System.currentTimeMillis() + 999L) / 1_000L).toInt()
+            queueSecondsLeft = remaining.coerceIn(0, 180)
+            if (remaining <= 0) break
+            delay(250L)
+        }
+    }
+
     LaunchedEffect(deadlineAt, gameOver, inMatch) {
         while (deadlineAt > 0L && inMatch && !gameOver) {
             val remaining = ((deadlineAt - System.currentTimeMillis() + 999L) / 1_000L).toInt()
@@ -379,6 +425,7 @@ fun ChessOnlineScreen(
                         inMatch && myTurn -> if (english) "Your turn · $secondsLeft s" else "دورك · $secondsLeft ثانية"
                         inMatch -> if (english) "Opponent's turn · $secondsLeft s" else "دور الخصم · $secondsLeft ثانية"
                         queueStatus -> if (english) "Searching for an opponent..." else "جارٍ البحث عن خصم..."
+                        queueExpired -> if (english) "No opponent found within three minutes." else "لم نعثر على خصم خلال ثلاث دقائق."
                         connectionStatus == "connecting" -> if (english) "Connecting..." else "جارٍ الاتصال..."
                         connectionStatus == "unauthorized" -> if (english) "Session expired. Sign in again." else "انتهت الجلسة. سجّل الدخول مجدداً."
                         connectionStatus == "replaced" -> if (english) "This account is active in another app session." else "الحساب يعمل الآن في جلسة تطبيق أخرى."
@@ -476,18 +523,30 @@ fun ChessOnlineScreen(
                 }
             }
             if (queueStatus) {
-                OutlinedButton(onClick = {
-                    send("leave")
-                    socket?.close(1000, "cancel-chess-search")
-                    onBack()
-                }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = ::cancelSearch, modifier = Modifier.weight(1f)) {
                     Text(if (english) "Cancel search" else "إلغاء البحث", color = Gold, fontSize = 10.sp)
+                }
+            } else if (queueExpired) {
+                OutlinedButton(onClick = ::startSearch, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, AccentCyan)) {
+                    Text(if (english) "Search again" else "إعادة البحث", color = AccentCyan, fontSize = 10.sp)
                 }
             }
         }
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 7.dp)) {
             Text(if (english) "Back to chess" else "العودة للشطرنج", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
         }
+    }
+
+    if (queueStatus) {
+        MatchmakingOverlay(
+            english = english,
+            title = if (english) "Finding your chess opponent" else "نبحث عن خصم للشطرنج",
+            subtitle = if (english) "Free and Coins matches are paired only with the same game and table." else "تتم مطابقة اللاعبين حسب اللعبة والطاولة نفسها.",
+            leftGlyph = "♔",
+            rightGlyph = "♟",
+            secondsRemaining = queueSecondsLeft,
+            onCancel = ::cancelSearch,
+        )
     }
 
     if (promotion.isNotEmpty()) AlertDialog(
