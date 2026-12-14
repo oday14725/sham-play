@@ -13,7 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -81,16 +80,6 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
     fun restart() {
         positions.clear(); positions.add(ChessEngine.initialPosition())
         selected = -1; promotion = emptyList(); lastMove = null; resignedWinner = null; claimedDraw = false; autoMoveNotice = ""
-        deadlineAt = System.currentTimeMillis() + LOCAL_CHESS_TURN_MS
-        secondsLeft = 25; thinking = false
-    }
-    fun undo() {
-        if (positions.size <= 1) return
-        positions.removeAt(positions.lastIndex)
-        if (againstComputer && positions.last().sideToMove == ChessSide.BLACK && positions.size > 1) {
-            positions.removeAt(positions.lastIndex)
-        }
-        selected = -1; promotion = emptyList(); resignedWinner = null; claimedDraw = false; autoMoveNotice = ""; lastMove = null
         deadlineAt = System.currentTimeMillis() + LOCAL_CHESS_TURN_MS
         secondsLeft = 25; thinking = false
     }
@@ -195,7 +184,7 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
                         }
                         Box(Modifier.weight(1f).aspectRatio(1f).background(squareColor).clickable(enabled = !isOver && !thinking && !aiTurn && promotion.isEmpty()) { tap(square) }, contentAlignment = Alignment.Center) {
                             if (square in targets && piece == null) Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF29483A).copy(alpha = .72f)))
-                            if (piece != null) RealisticChessPiece(piece)
+                            if (piece != null) WoodChessPiece(piece)
                             if (file == 0) Text((8 - row).toString(), Modifier.align(Alignment.TopStart).padding(start = 2.dp, top = 1.dp), color = if (light) LocalDarkSquare else LocalLightSquare, fontSize = 7.sp, fontWeight = FontWeight.Bold)
                             if (row == 7) Text(LocalFiles[file].toString(), Modifier.align(Alignment.BottomEnd).padding(end = 2.dp), color = if (light) LocalDarkSquare else LocalLightSquare, fontSize = 7.sp, fontWeight = FontWeight.Bold)
                         }
@@ -211,15 +200,12 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
                 else "مدة كل دور 25 ثانية. عند انتهائه ينفّذ الكمبيوتر نقلة واحدة عن صاحب الدور.",
                 Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = TextMuted, fontSize = 9.sp)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            OutlinedButton(onClick = { undo() }, enabled = positions.size > 1 && promotion.isEmpty() && !thinking, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp), border = BorderStroke(1.dp, AccentCyan.copy(alpha = .6f))) {
-                Text(if (english) "Undo" else "تراجع", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Button(onClick = { restart() }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 10.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) {
+                Text(if (english) "New game" else "لعبة جديدة", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
             }
-            Button(onClick = { restart() }, modifier = Modifier.weight(1.2f), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) {
-                Text(if (english) "New game" else "لعبة جديدة", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
-            }
-            OutlinedButton(onClick = { resignDialog = true }, enabled = !isOver && !thinking, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp), border = BorderStroke(1.dp, Color(0xFFFF8175).copy(alpha = .7f))) {
-                Text(if (english) "Resign" else "انسحاب", color = Color(0xFFFF9A8F), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            OutlinedButton(onClick = { resignDialog = true }, enabled = !isOver && !thinking, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 10.dp), border = BorderStroke(1.dp, Color(0xFFFF8175).copy(alpha = .7f))) {
+                Text(if (english) "Resign" else "انسحاب", color = Color(0xFFFF9A8F), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
         }
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 7.dp)) {
@@ -264,39 +250,6 @@ fun ChessLocalScreen(onBack: () -> Unit, english: Boolean = false, againstComput
         },
         dismissButton = { TextButton(onClick = { resignDialog = false }) { Text(if (english) "Cancel" else "إلغاء", color = TextMuted) } },
     )
-}
-
-@Composable
-private fun RealisticChessPiece(piece: ChessPiece) {
-    val white = piece.side == ChessSide.WHITE
-    val metal = if (white) {
-        listOf(Color(0xFFFFFFFF), Color(0xFFE5E1D6), Color(0xFF96999C))
-    } else {
-        listOf(Color(0xFFB8C6D3), Color(0xFF526477), Color(0xFF111C2B))
-    }
-    val base = if (white) listOf(Color(0xFFEDE9DF), Color(0xFF888D91)) else listOf(Color(0xFF40536A), Color(0xFF080E18))
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                .width(28.dp).height(5.dp).shadow(3.dp, RoundedCornerShape(50))
-                .background(Brush.verticalGradient(base), RoundedCornerShape(50))
-                .border(.6.dp, if (white) Color.White.copy(alpha = .8f) else Color(0xFF8DA0B2), RoundedCornerShape(50)),
-        )
-        Text(
-            localPieceGlyph(piece),
-            modifier = Modifier.padding(bottom = 3.dp),
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Bold,
-            fontSize = if (piece.type == ChessPieceType.PAWN) 35.sp else 38.sp,
-            style = TextStyle(
-                brush = Brush.verticalGradient(metal),
-                shadow = androidx.compose.ui.graphics.Shadow(
-                    if (white) Color(0xFF34404B).copy(alpha = .7f) else Color.Black.copy(alpha = .9f),
-                    blurRadius = 3.2f,
-                ),
-            ),
-        )
-    }
 }
 
 @Composable
