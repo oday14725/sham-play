@@ -53,7 +53,7 @@ test("doubled queen is penalized twice and doubler gets original points", () => 
   const state = fixedGame("queens");
   doubleTrixCard(state, 0, { suit: "diamonds", rank: 12 });
   playTrixCard(state, 0, { suit: "diamonds", rank: 12 }, 2_000);
-  playTrixCard(state, 1, { suit: "diamonds", rank: 14 }, 3_000);
+  playTrixCard(state, 1, { suit: "diamonds", rank: 2 }, 3_000);
   playTrixCard(state, 2, { suit: "diamonds", rank: 3 }, 4_000);
   playTrixCard(state, 3, { suit: "diamonds", rank: 4 }, 5_000);
   assert.equal(state.players[1].score, -50);
@@ -91,7 +91,7 @@ test("Trix pass is rejected while a legal card exists", () => {
 test("tricks contract deducts 15 points from the winner of each trick", () => {
   const state = fixedGame("tricks");
   playTrixCard(state, 0, { suit: "spades", rank: 2 }, 2_000);
-  playTrixCard(state, 1, { suit: "spades", rank: 14 }, 3_000);
+  playTrixCard(state, 1, { suit: "spades", rank: 2 }, 3_000);
   playTrixCard(state, 2, { suit: "spades", rank: 3 }, 4_000);
   playTrixCard(state, 3, { suit: "spades", rank: 4 }, 5_000);
   assert.equal(state.players[1].score, -15);
