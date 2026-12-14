@@ -313,6 +313,10 @@ fun ChessOnlineScreen(
                             }
                             "error" -> {
                                 val code = message.optString("code")
+                                if (!inMatch) {
+                                    queueStatus = false
+                                    queueDeadlineAt = 0L
+                                }
                                 if (code in setOf("illegal-chess-move", "not-your-turn", "turn-expired-auto-moved", "computer-playing")) {
                                     awaitingMove = false
                                 }
