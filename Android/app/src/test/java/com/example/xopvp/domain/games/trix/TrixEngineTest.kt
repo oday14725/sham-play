@@ -5,7 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TrixEngineTest {
-    private fun prepared(contract: TrixContract): TrixState {
+    private fun prepared(contract: TrixContract, resolveDoubles: Boolean = true): TrixState {
         val state = TrixEngine.newGame(listOf("A", "B", "C", "D"), Random(1), 1_000)
         val hands = listOf(
             listOf(TrixCard(TrixSuit.HEARTS, 13), TrixCard(TrixSuit.SPADES, 8),
@@ -23,7 +23,25 @@ class TrixEngineTest {
             currentTurn = 0,
             status = TrixStatus.SELECTING,
         )
-        return TrixEngine.selectContract(ready, 0, contract, 1_000)
+        val selected = TrixEngine.selectContract(ready, 0, contract, 1_000)
+        if (!resolveDoubles || selected.status != TrixStatus.DOUBLING) return selected
+        return selected.doublePending.fold(selected) { current, seat ->
+            TrixEngine.resolveDoubling(current, seat, emptyList(), 1_000)
+        }
+    }
+
+    @Test fun handIsGroupedHeartsSpadesDiamondsClubsAndRanksDescend() {
+        val state = TrixEngine.newGame(random = Random(21), now = 1_000)
+        state.players.forEach { player ->
+            val suits = player.hand.map { it.suit }.distinct()
+            val expected = suits.sortedBy { listOf(
+                TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS,
+            ).indexOf(it) }
+            assertEquals(expected, suits)
+            player.hand.groupBy { it.suit }.values.forEach { cards ->
+                assertEquals(cards.map { it.rank }.sortedDescending(), cards.map { it.rank })
+            }
+        }
     }
 
     @Test fun standardDeckAndDealHave52UniqueCardsAnd13PerPlayer() {
@@ -46,10 +64,11 @@ class TrixEngineTest {
     }
 
     @Test fun doubledQueenHasDoublePenaltyAndRewardsDoubler() {
-        val state = prepared(TrixContract.QUEENS)
+        val state = prepared(TrixContract.QUEENS, resolveDoubles = false)
         val queen = TrixCard(TrixSuit.DIAMONDS, 12)
-        val doubled = TrixEngine.doubleCard(state, 0, queen)
-        var current = TrixEngine.playCard(doubled, 0, queen, 2_000)
+        val doubled = TrixEngine.resolveDoubling(state, 0, listOf(queen), 1_500)
+        val ready = TrixEngine.resolveDoubling(doubled, 1, emptyList(), 1_500)
+        var current = TrixEngine.playCard(ready, 0, queen, 2_000)
         current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.DIAMONDS, 4), 3_000)
         current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.DIAMONDS, 3), 4_000)
         current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.DIAMONDS, 2), 5_000)
@@ -127,14 +146,56 @@ class TrixEngineTest {
         assertEquals("clockwise", TrixEngine.TURN_DIRECTION)
     }
 
+    @Test fun contractStartsWithPublicDoubleChoiceAndThenBeginsPlay() {
+        val state = prepared(TrixContract.QUEENS, resolveDoubles = false)
+        assertEquals(TrixStatus.DOUBLING, state.status)
+        assertEquals(setOf(0, 1), state.doublePending)
+        val firstDecision = TrixEngine.resolveDoubling(
+            state, 0, listOf(TrixCard(TrixSuit.DIAMONDS, 12)), 1_200,
+        )
+        assertEquals(TrixStatus.DOUBLING, firstDecision.status)
+        assertTrue(firstDecision.doublePending.contains(1))
+        assertEquals(0, firstDecision.doubledCards["DIAMONDS:12"])
+        val finalDecision = TrixEngine.resolveDoubling(firstDecision, 1, emptyList(), 1_300)
+        assertEquals(TrixStatus.PLAYING, finalDecision.status)
+        assertTrue(finalDecision.doublePending.isEmpty())
+        assertEquals(0, finalDecision.currentTurn)
+    }
+
+    @Test fun expiredDoubleDecisionContinuesWithoutDoublingPendingCards() {
+        val state = prepared(TrixContract.KING_HEARTS, resolveDoubles = false)
+        val expired = TrixEngine.expireDoubling(state, 20_000)
+        assertEquals(TrixStatus.PLAYING, expired.status)
+        assertTrue(expired.doublePending.isEmpty())
+        assertTrue(expired.doubledCards.isEmpty())
+    }
+
+    @Test fun trixAutomaticallyPassesPlayersWithNoLegalCard() {
+        val state = prepared(TrixContract.TRIX).copy(
+            players = prepared(TrixContract.TRIX).players.mapIndexed { seat, player ->
+                player.copy(hand = when (seat) {
+                    0 -> listOf(TrixCard(TrixSuit.HEARTS, 9))
+                    1 -> listOf(TrixCard(TrixSuit.CLUBS, 10))
+                    2 -> listOf(TrixCard(TrixSuit.DIAMONDS, 8))
+                    else -> listOf(TrixCard(TrixSuit.CLUBS, 11))
+                })
+            },
+            currentTurn = 3,
+        )
+        val afterJack = TrixEngine.playCard(state, 3, TrixCard(TrixSuit.CLUBS, 11), 2_000)
+        assertEquals(1, afterJack.currentTurn)
+        assertEquals(1, afterJack.passes[2])
+        assertEquals(2, afterJack.lastPassSeat)
+    }
+
     @Test fun passIsRejectedWhenAPlayableCardExists() {
         val state = prepared(TrixContract.TRIX)
         assertThrows(IllegalArgumentException::class.java) { TrixEngine.pass(state, 0, 2_000) }
     }
     @Test fun doubledKingOfHeartsHasDoublePenaltyAndRewardsDoubler() {
-        val state = prepared(TrixContract.KING_HEARTS)
+        val state = prepared(TrixContract.KING_HEARTS, resolveDoubles = false)
         val king = TrixCard(TrixSuit.HEARTS, 13)
-        val doubled = TrixEngine.doubleCard(state, 0, king)
+        val doubled = TrixEngine.resolveDoubling(state, 0, listOf(king), 1_500)
         var current = TrixEngine.playCard(doubled, 0, king, 2_000)
         current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.HEARTS, 4), 3_000)
         current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.HEARTS, 3), 4_000)
