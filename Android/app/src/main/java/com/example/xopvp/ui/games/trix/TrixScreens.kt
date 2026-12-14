@@ -530,16 +530,18 @@ fun TrixTableScreen(
                                     textAlign = TextAlign.Center,
                                 )
                             } else {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy((-10).dp, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    shownTrick.forEach { play ->
-                                        TrixPlayedCard(
-                                            play = play,
-                                            playerName = state.players[play.playerIndex].name,
-                                            doubled = play.card.key in state.doubledCards,
-                                        )
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy((-10).dp, Alignment.CenterHorizontally),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        shownTrick.forEach { play ->
+                                            TrixPlayedCard(
+                                                play = play,
+                                                playerName = state.players[play.playerIndex].name,
+                                                doubled = play.card.key in state.doubledCards,
+                                            )
+                                        }
                                     }
                                 }
                             }
