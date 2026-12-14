@@ -131,6 +131,9 @@ test("Trix automatically passes players with no legal card", () => {
   state.players[1].hand = [{ suit: "clubs", rank: 10 }];
   state.players[2].hand = [{ suit: "diamonds", rank: 8 }];
   state.players[3].hand = [{ suit: "clubs", rank: 11 }];
+  state.passes = [0, 0, 0, 0];
+  state.passCount = 0;
+  state.lastPassSeat = null;
   state.currentTurn = 3;
   playTrixCard(state, 3, { suit: "clubs", rank: 11 }, 2_000);
   assert.equal(state.currentTurn, 1);
