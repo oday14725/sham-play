@@ -218,6 +218,8 @@ function nextActivePlayer(state, fromIndex) {
 }
 
 function autoPassToNextPlayable(state, fromIndex, now = Date.now()) {
+  if (!Array.isArray(state.passes) || state.passes.length !== 4) state.passes = [0, 0, 0, 0];
+  if (!Number.isFinite(state.passCount)) state.passCount = 0;
   let next = nextActivePlayer(state, fromIndex);
   const seen = new Set();
   while (next >= 0 && !seen.has(next)) {
