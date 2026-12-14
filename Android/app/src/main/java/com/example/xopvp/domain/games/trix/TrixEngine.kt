@@ -70,7 +70,7 @@ data class TrixState(
 
 object TrixEngine {
     const val TURN_TIMEOUT_MS = 15_000L
-    const val TURN_DIRECTION = "counter-clockwise"
+    const val TURN_DIRECTION = "clockwise"
     val contracts = TrixContract.entries
     private val suits = TrixSuit.entries
     private val finishPoints = listOf(200, 150, 100, 50)
@@ -213,7 +213,7 @@ object TrixEngine {
         if (plays.size < 4) {
             return base.copy(
                 trickPlays = plays,
-                currentTurn = nextSeatCounterClockwise(playerIndex),
+                currentTurn = nextSeatClockwise(playerIndex),
                 deadlineAt = now + TURN_TIMEOUT_MS,
             )
         }
@@ -246,7 +246,7 @@ object TrixEngine {
 
     private fun nextActivePlayer(players: List<TrixPlayer>, from: Int): Int {
         for (offset in 1..4) {
-            val seat = (from + offset) % 4
+            val seat = (from - offset + 4) % 4
             if (players[seat].hand.isNotEmpty()) return seat
         }
         return -1
@@ -304,7 +304,7 @@ object TrixEngine {
         }
     }
 
-    private fun nextSeatCounterClockwise(seat: Int): Int = (seat + 1) % 4
+    private fun nextSeatClockwise(seat: Int): Int = (seat + 3) % 4
 
     private fun finishContract(state: TrixState, now: Long, random: Random): TrixState {
         val completed = state.contract ?: return state
@@ -346,7 +346,7 @@ object TrixEngine {
         val newPlayers = state.players.mapIndexed { index, player ->
             player.copy(hand = sorted(hands[index]), tricksWon = 0, finishPlace = null)
         }
-        val nextKing = (state.firstKingIndex + nextKingdom) % 4
+        val nextKing = (state.firstKingIndex - nextKingdom + 4) % 4
         return state.copy(
             players = newPlayers,
             kingdom = nextKingdom,
