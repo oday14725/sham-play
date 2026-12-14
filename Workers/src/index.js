@@ -1,5 +1,6 @@
 import { AccountStore } from "./account-store.js";
 import { GameLobby } from "./game-lobby.js";
+import { TrixLobby } from "./trix-lobby.js";
 import { ADMIN_HTML } from "./admin-page.js";
 import { verifyUsdtDeposit } from "./tron-verifier.js";
 
@@ -105,7 +106,7 @@ function applySecurityHeaders(response) {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-export { AccountStore, GameLobby };
+export { AccountStore, GameLobby, TrixLobby };
 
 export default {
   async fetch(request, env) {
@@ -118,6 +119,15 @@ export default {
       return applySecurityHeaders(new Response(ADMIN_HTML, {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
       }));
+    }
+
+    if (url.pathname === "/api/trix/ws") {
+      if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return applySecurityHeaders(json({ error: "websocket-upgrade-required" }, 426));
+      }
+      const lobbyId = env.TRIX_LOBBY.idFromName("sham-play-trix-lobby-v1");
+      const lobby = env.TRIX_LOBBY.get(lobbyId);
+      return lobby.fetch(request);
     }
 
     if (url.pathname === "/api/game/ws") {

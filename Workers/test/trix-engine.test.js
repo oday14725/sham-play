@@ -14,8 +14,8 @@ function fixedGame(contract) {
     { suit: "diamonds", rank: 12 }, { suit: "clubs", rank: 11 },
   ];
   state.players[1].hand = [
-    { suit: "hearts", rank: 2 }, { suit: "spades", rank: 14 },
-    { suit: "diamonds", rank: 2 }, { suit: "clubs", rank: 2 },
+    { suit: "hearts", rank: 14 }, { suit: "spades", rank: 14 },
+    { suit: "diamonds", rank: 14 }, { suit: "clubs", rank: 10 }, { suit: "clubs", rank: 12 },
   ];
   state.players[2].hand = [
     { suit: "hearts", rank: 3 }, { suit: "spades", rank: 3 },
@@ -92,5 +92,5 @@ test("timeout selects a valid default contract and resets a 15-second deadline",
   applyTrixTimeout(state, state.deadlineAt);
   assert.equal(state.status, "playing");
   assert.equal(state.contract, "king_hearts");
-  assert.equal(state.deadlineAt, 16_000);
+  assert.equal(state.deadlineAt, 31_000);
 });

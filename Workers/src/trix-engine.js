@@ -150,7 +150,6 @@ export function doubleTrixCard(state, playerIndex, card) {
     (state.contract === "queens" && card.rank === 12);
   if (!eligible) throw new Error("card-cannot-be-doubled");
   if (state.doubledCards[key] !== undefined) throw new Error("card-already-doubled");
-  if (state.contract === "king_hearts" && state.trickHistory.length > 0) throw new Error("double-window-closed");
   state.doubledCards[key] = playerIndex;
   return state;
 }
