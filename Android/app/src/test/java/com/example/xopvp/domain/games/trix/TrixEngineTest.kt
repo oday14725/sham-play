@@ -65,6 +65,66 @@ class TrixEngineTest {
         assertTrue(TrixEngine.legalCards(afterJack, 1).contains(TrixCard(TrixSuit.CLUBS, 12)))
     }
 
+
+    @Test fun fourthQueenEndsTheQueensContractImmediately() {
+        val state = prepared(TrixContract.QUEENS)
+        val earlierQueens = listOf(
+            TrixCard(TrixSuit.HEARTS, 12),
+            TrixCard(TrixSuit.SPADES, 12),
+            TrixCard(TrixSuit.CLUBS, 12),
+        )
+        val history = earlierQueens.mapIndexed { index, card ->
+            TrixTrick(
+                number = index + 1,
+                leadSuit = card.suit,
+                plays = listOf(TrixPlay(index, card)),
+                winnerIndex = index,
+                scoreDelta = -25,
+            )
+        }
+        val ready = state.copy(trickHistory = history)
+        var current = TrixEngine.playCard(ready, 0, TrixCard(TrixSuit.DIAMONDS, 12), 2_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.DIAMONDS, 2), 3_000)
+        current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.DIAMONDS, 3), 4_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.DIAMONDS, 4), 5_000)
+        assertEquals(TrixStatus.SELECTING, current.status)
+        assertEquals(TrixContract.QUEENS, current.completedContract)
+        assertEquals(listOf(13, 13, 13, 13), current.players.map { it.hand.size })
+    }
+
+    @Test fun thirteenthDiamondEndsTheDiamondsContractImmediately() {
+        val state = prepared(TrixContract.DIAMONDS)
+        val earlierDiamonds = listOf(5, 6, 7, 8, 9, 10, 11, 13, 14).map {
+            TrixCard(TrixSuit.DIAMONDS, it)
+        }
+        val history = earlierDiamonds.chunked(3).mapIndexed { index, chunk ->
+            TrixTrick(
+                number = index + 1,
+                leadSuit = TrixSuit.DIAMONDS,
+                plays = chunk.mapIndexed { playerIndex, card -> TrixPlay(playerIndex, card) },
+                winnerIndex = index,
+                scoreDelta = -30,
+            )
+        }
+        val ready = state.copy(trickHistory = history)
+        var current = TrixEngine.playCard(ready, 0, TrixCard(TrixSuit.DIAMONDS, 12), 2_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.DIAMONDS, 2), 3_000)
+        current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.DIAMONDS, 3), 4_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.DIAMONDS, 4), 5_000)
+        assertEquals(TrixStatus.SELECTING, current.status)
+        assertEquals(TrixContract.DIAMONDS, current.completedContract)
+        assertEquals(listOf(13, 13, 13, 13), current.players.map { it.hand.size })
+    }
+
+    @Test fun turnOrderAdvancesCounterClockwiseFromBottomToRight() {
+        val state = prepared(TrixContract.TRICKS)
+        val afterFirst = TrixEngine.playCard(state, 0, TrixCard(TrixSuit.SPADES, 8), 2_000)
+        assertEquals(1, afterFirst.currentTurn)
+        val afterSecond = TrixEngine.playCard(afterFirst, 1, TrixCard(TrixSuit.SPADES, 2), 3_000)
+        assertEquals(2, afterSecond.currentTurn)
+        assertEquals("counter-clockwise", TrixEngine.TURN_DIRECTION)
+    }
+
     @Test fun passIsRejectedWhenAPlayableCardExists() {
         val state = prepared(TrixContract.TRIX)
         assertThrows(IllegalArgumentException::class.java) { TrixEngine.pass(state, 0, 2_000) }
@@ -79,6 +139,8 @@ class TrixEngineTest {
         current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.HEARTS, 4), 5_000)
         assertEquals(-150, current.players[1].score)
         assertEquals(75, current.players[0].score)
+        assertEquals(TrixStatus.SELECTING, current.status)
+        assertEquals(TrixContract.KING_HEARTS, current.completedContract)
     }
 
     @Test fun tricksContractDeducts15PointsFromEachTrickWinner() {

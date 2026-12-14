@@ -70,6 +70,7 @@ data class TrixState(
 
 object TrixEngine {
     const val TURN_TIMEOUT_MS = 15_000L
+    const val TURN_DIRECTION = "counter-clockwise"
     val contracts = TrixContract.entries
     private val suits = TrixSuit.entries
     private val finishPoints = listOf(200, 150, 100, 50)
@@ -224,7 +225,7 @@ object TrixEngine {
             currentTurn = winner,
             deadlineAt = now + TURN_TIMEOUT_MS,
         )
-        return if (next.trickHistory.size == 13) finishContract(next, now, random) else next
+        return if (isContractCompleteAfterTrick(next)) finishContract(next, now, random) else next
     }
 
     fun pass(
@@ -290,6 +291,20 @@ object TrixEngine {
         )
         return winner to state.copy(players = players, trickHistory = state.trickHistory + trick)
     }
+
+    private fun isContractCompleteAfterTrick(state: TrixState): Boolean {
+        val playedCards = state.trickHistory.flatMap { it.plays }.map { it.card }
+        return when (state.contract) {
+            TrixContract.KING_HEARTS ->
+                playedCards.any { it.suit == TrixSuit.HEARTS && it.rank == 13 }
+            TrixContract.QUEENS -> playedCards.count { it.rank == 12 } >= 4
+            TrixContract.DIAMONDS -> playedCards.count { it.suit == TrixSuit.DIAMONDS } >= 13
+            TrixContract.TRICKS -> state.trickHistory.size >= 13
+            TrixContract.TRIX, null -> false
+        }
+    }
+
+    private fun nextSeatCounterClockwise(seat: Int): Int = (seat + 1) % 4
 
     private fun finishContract(state: TrixState, now: Long, random: Random): TrixState {
         val completed = state.contract ?: return state
