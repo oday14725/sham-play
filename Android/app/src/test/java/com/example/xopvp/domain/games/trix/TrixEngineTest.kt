@@ -114,4 +114,29 @@ class TrixEngineTest {
         assertEquals(listOf(1, 2, 3, 4), current.players.map { it.finishPlace })
     }
 
+    @Test fun eachContractEndsWithAFullRedealWhileKeepingKingdomScores() {
+        val state = TrixEngine.newGame(listOf("A", "B", "C", "D"), Random(9), 1_000)
+        val hands = listOf(
+            listOf(TrixCard(TrixSuit.CLUBS, 11)),
+            listOf(TrixCard(TrixSuit.CLUBS, 10)),
+            listOf(TrixCard(TrixSuit.CLUBS, 12)),
+            listOf(TrixCard(TrixSuit.CLUBS, 13)),
+        )
+        val ready = state.copy(
+            players = state.players.mapIndexed { index, player -> player.copy(hand = hands[index]) },
+            kingIndex = 0,
+            currentTurn = 0,
+            status = TrixStatus.SELECTING,
+        )
+        var current = TrixEngine.selectContract(ready, 0, TrixContract.TRIX, 1_000)
+        hands.forEachIndexed { index, hand ->
+            current = TrixEngine.playCard(current, index, hand.single(), 2_000L + index)
+        }
+        assertEquals(TrixStatus.SELECTING, current.status)
+        assertEquals(setOf(TrixContract.TRIX), current.usedContracts)
+        assertEquals(listOf(13, 13, 13, 13), current.players.map { it.hand.size })
+        assertEquals(listOf(200, 150, 100, 50), current.players.map { it.score })
+        assertEquals(0, current.kingIndex)
+    }
+
 }
