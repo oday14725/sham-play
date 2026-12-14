@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createTrixDeck, createTrixGame, selectTrixContract, legalTrickCards, legalTrixCards,
-  playTrixCard, passTrixTurn, doubleTrixCard, TRIX_TURN_TIMEOUT_MS, applyTrixTimeout,
+  playTrixCard, passTrixTurn, doubleTrixCard, TRIX_TURN_TIMEOUT_MS, TRIX_TURN_DIRECTION, applyTrixTimeout,
 } from "../src/trix-engine.js";
 
 const users = ["A", "B", "C", "D"].map((username, index) => ({ id: String(index), username }));
@@ -192,6 +192,7 @@ test("Diamonds contract ends after all thirteen diamonds have been collected", (
 });
 
 test("counter-clockwise trick order advances to the seat on the right", () => {
+  assert.equal(TRIX_TURN_DIRECTION, "counter-clockwise");
   const state = fixedGame("tricks");
   playTrixCard(state, 0, { suit: "spades", rank: 8 }, 2_000);
   assert.equal(state.currentTurn, 1);
