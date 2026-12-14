@@ -105,6 +105,15 @@ export class TrixLobby extends DurableObject {
   }
 
   async fetch(request) {
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/internal/active-match") {
+      const userId = url.searchParams.get("userId");
+      if (!userId || userId.length > 128) return Response.json({ error: "invalid-user" }, { status: 400 });
+      const room = this.findRoomForUser(userId);
+      const queued = this.pendingUsers.has(userId) ||
+        this.waiting.some((item) => item.user?.id === userId);
+      return Response.json({ active: !!room || queued, gameType: queued ? "trix" : room ? "trix" : null });
+    }
     if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("WebSocket upgrade required", { status: 426 });
     }
@@ -168,9 +177,29 @@ export class TrixLobby extends DurableObject {
         this.send(socket, { type: "error", code: "unauthorized" });
         return this.close(socket, 1008, "unauthorized");
       }
+      const room = this.findRoomForUser(user.id);
+      if (!room) {
+        try {
+          const gameId = this.env.GAME_LOBBY.idFromName("sham-play-public-lobby-v1");
+          const gameLobby = this.env.GAME_LOBBY.get(gameId);
+          const activeResponse = await gameLobby.fetch(new Request(
+            `https://internal/active-match?userId=${encodeURIComponent(user.id)}`,
+          ));
+          const active = await activeResponse.json();
+          if (active.active === true) {
+            this.send(socket, {
+              type: "error", code: "already-in-match",
+              activeGameType: active.gameType || "gomoku",
+            });
+            return;
+          }
+        } catch {
+          this.send(socket, { type: "error", code: "game-state-unavailable" });
+          return;
+        }
+      }
       connection.user = { id: user.id, username: user.username };
       connection.authenticated = true;
-      const room = this.findRoomForUser(user.id);
       this.send(socket, {
         type: "authenticated", username: user.username,
         supportedGames: ["trix"], resumed: !!room, activeGameType: room ? "trix" : null,

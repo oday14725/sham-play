@@ -210,6 +210,18 @@ export class GameLobby extends DurableObject {
   }
 
   async fetch(request) {
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/internal/active-match") {
+      const userId = url.searchParams.get("userId");
+      if (!userId || userId.length > 128) return Response.json({ error: "invalid-user" }, { status: 400 });
+      const room = this.findRoomForUser(userId);
+      const queued = this.pendingUsers.has(userId) ||
+        this.waiting.some((item) => item.user?.id === userId);
+      return Response.json({
+        active: !!room || queued,
+        gameType: room?.gameType || (queued ? "queue" : null),
+      });
+    }
     if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("WebSocket upgrade required", { status: 426 });
     }
@@ -353,6 +365,23 @@ export class GameLobby extends DurableObject {
       const requestedGameType = message.gameType === "chess" ? "chess" : "gomoku";
       connection.gameType = requestedGameType;
       const existingRoom = this.findRoomForUser(user.id);
+      if (!existingRoom) {
+        try {
+          const trixId = this.env.TRIX_LOBBY.idFromName("sham-play-trix-lobby-v1");
+          const trixLobby = this.env.TRIX_LOBBY.get(trixId);
+          const activeResponse = await trixLobby.fetch(new Request(
+            `https://internal/active-match?userId=${encodeURIComponent(user.id)}`,
+          ));
+          const active = await activeResponse.json();
+          if (active.active === true) {
+            this.send(socket, { type: "error", code: "already-in-match", activeGameType: "trix" });
+            return;
+          }
+        } catch {
+          this.send(socket, { type: "error", code: "game-state-unavailable" });
+          return;
+        }
+      }
       const existingGameType = existingRoom?.gameType || "gomoku";
       const matchingRoom = existingRoom && existingGameType === requestedGameType ? existingRoom : null;
       this.send(socket, {
