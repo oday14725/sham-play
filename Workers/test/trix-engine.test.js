@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createTrixDeck, createTrixGame, selectTrixContract, legalTrickCards, legalTrixCards,
-  playTrixCard, passTrixTurn, doubleTrixCard, TRIX_TURN_TIMEOUT_MS, TRIX_TURN_DIRECTION, applyTrixTimeout,
+  playTrixCard, passTrixTurn, doubleTrixCard, resolveTrixDoubleChoice,
+  TRIX_TURN_TIMEOUT_MS, TRIX_TURN_DIRECTION, applyTrixTimeout,
 } from "../src/trix-engine.js";
 
 const users = ["A", "B", "C", "D"].map((username, index) => ({ id: String(index), username }));
-function fixedGame(contract) {
+function fixedGame(contract, resolveDoubles = true) {
   const state = createTrixGame(users, () => 0.1, 1_000);
   state.players.forEach((player) => { player.hand = []; });
   state.players[0].hand = [
@@ -29,6 +30,9 @@ function fixedGame(contract) {
   state.currentTurn = 0;
   state.status = "selecting";
   selectTrixContract(state, 0, contract, 1_000);
+  if (resolveDoubles && state.status === "doubling") {
+    for (const seat of [...state.doublePending]) resolveTrixDoubleChoice(state, seat, [], 1_000);
+  }
   return state;
 }
 
@@ -51,8 +55,9 @@ test("players must follow the leading suit when they hold it", () => {
 });
 
 test("doubled queen is penalized twice and doubler gets original points", () => {
-  const state = fixedGame("queens");
-  doubleTrixCard(state, 0, { suit: "diamonds", rank: 12 });
+  const state = fixedGame("queens", false);
+  resolveTrixDoubleChoice(state, 0, [{ suit: "diamonds", rank: 12 }], 1_500);
+  resolveTrixDoubleChoice(state, 1, [], 1_500);
   playTrixCard(state, 0, { suit: "diamonds", rank: 12 }, 2_000);
   playTrixCard(state, 3, { suit: "diamonds", rank: 4 }, 3_000);
   playTrixCard(state, 2, { suit: "diamonds", rank: 3 }, 4_000);
@@ -63,8 +68,8 @@ test("doubled queen is penalized twice and doubler gets original points", () => 
 });
 
 test("doubled king of hearts has a -150 penalty and +75 for the doubler", () => {
-  const state = fixedGame("king_hearts");
-  doubleTrixCard(state, 0, { suit: "hearts", rank: 13 });
+  const state = fixedGame("king_hearts", false);
+  resolveTrixDoubleChoice(state, 0, [{ suit: "hearts", rank: 13 }], 1_500);
   playTrixCard(state, 0, { suit: "hearts", rank: 13 }, 2_000);
   playTrixCard(state, 3, { suit: "hearts", rank: 4 }, 3_000);
   playTrixCard(state, 2, { suit: "hearts", rank: 3 }, 4_000);
@@ -99,6 +104,38 @@ test("Trix opens at jacks and then only connects adjacent ranks", () => {
   assert.deepEqual(state.trixTable.clubs, [11]);
   assert.ok(legalTrixCards(state, 1).some((card) => card.suit === "clubs" && card.rank === 10));
   assert.ok(legalTrixCards(state, 1).some((card) => card.suit === "clubs" && card.rank === 12));
+});
+
+test("contract naming opens a public double-choice phase", () => {
+  const state = fixedGame("queens", false);
+  assert.equal(state.status, "doubling");
+  assert.deepEqual(state.doublePending.sort(), [0, 1]);
+  resolveTrixDoubleChoice(state, 0, [{ suit: "diamonds", rank: 12 }], 1_500);
+  assert.equal(state.doubledCards["diamonds:12"], 0);
+  resolveTrixDoubleChoice(state, 1, [], 1_500);
+  assert.equal(state.status, "playing");
+  assert.deepEqual(state.doublePending, []);
+});
+
+test("expired double decisions are declined and the contract starts", () => {
+  const state = fixedGame("king_hearts", false);
+  expireTrixDoubling(state, 20_000);
+  assert.equal(state.status, "playing");
+  assert.deepEqual(state.doublePending, []);
+  assert.deepEqual(state.doubledCards, {});
+});
+
+test("Trix automatically passes players with no legal card", () => {
+  const state = fixedGame("trix");
+  state.players[0].hand = [{ suit: "hearts", rank: 9 }];
+  state.players[1].hand = [{ suit: "clubs", rank: 10 }];
+  state.players[2].hand = [{ suit: "diamonds", rank: 8 }];
+  state.players[3].hand = [{ suit: "clubs", rank: 11 }];
+  state.currentTurn = 3;
+  playTrixCard(state, 3, { suit: "clubs", rank: 11 }, 2_000);
+  assert.equal(state.currentTurn, 1);
+  assert.equal(state.passes[2], 1);
+  assert.equal(state.lastPassSeat, 2);
 });
 
 test("Trix pass is rejected while a legal card exists", () => {
