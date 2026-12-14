@@ -380,8 +380,8 @@ fun TrixTableScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            // Keep physical seat positions identical in Arabic and English.
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            // Pin the table's anti-clockwise seat order in both languages.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 TrixSeatScoreMap(state, mySeat, english)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -422,7 +422,7 @@ fun TrixTableScreen(
 
         // Green felt table. Only the three opponents have portrait medallions;
         // the local player's place is represented by the hand at the bottom.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(
             Modifier.weight(1f)
                 .fillMaxWidth()
@@ -931,13 +931,14 @@ private fun TrixPublicDoubleRibbon(state: TrixState, english: Boolean) {
 @Composable
 private fun TrixSeatScoreMap(state: TrixState, mySeat: Int, english: Boolean) {
     val top = state.players[(mySeat + 2) % 4]
-    val left = state.players[(mySeat + 3) % 4]
-    val right = state.players[(mySeat + 1) % 4]
+    // The next seat (+3) is physically to the right for the anti-clockwise turn order.
+    val left = state.players[(mySeat + 1) % 4]
+    val right = state.players[(mySeat + 3) % 4]
     val you = state.players[mySeat]
     Box(Modifier.width(88.dp).height(69.dp)) {
         TrixScorePill(if (english) "TOP" else "أعلى", top.score, Modifier.align(Alignment.TopCenter))
-        TrixScorePill(if (english) "L" else "يسار", left.score, Modifier.align(Alignment.CenterStart))
-        TrixScorePill(if (english) "R" else "يمين", right.score, Modifier.align(Alignment.CenterEnd))
+        TrixScorePill(if (english) "L" else "يسار", left.score, Modifier.align(Alignment.CenterEnd))
+        TrixScorePill(if (english) "R" else "يمين", right.score, Modifier.align(Alignment.CenterStart))
         TrixScorePill(if (english) "YOU" else "أنت", you.score, Modifier.align(Alignment.BottomCenter))
     }
 }
