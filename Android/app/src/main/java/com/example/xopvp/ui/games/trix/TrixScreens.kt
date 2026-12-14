@@ -508,7 +508,10 @@ fun TrixTableScreen(
                 Column(
                     Modifier.align(Alignment.Center)
                         .fillMaxWidth()
-                        .padding(horizontal = 66.dp, vertical = 88.dp),
+                        .padding(
+                            horizontal = if (isTrix) 68.dp else 86.dp,
+                            vertical = if (isTrix) 52.dp else 58.dp,
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
@@ -533,7 +536,7 @@ fun TrixTableScreen(
                         TrixBoardView(state, english)
                     } else {
                         Box(
-                            Modifier.fillMaxWidth().height(166.dp),
+                            Modifier.fillMaxWidth().height(126.dp),
                         ) {
                             shownTrick.forEach { play ->
                                 val relativeSeat = (play.playerIndex - mySeat + 4) % 4
@@ -626,7 +629,7 @@ fun TrixTableScreen(
                 }
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                    horizontalArrangement = Arrangement.spacedBy((-12).dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     player?.hand?.forEach { card ->
@@ -634,7 +637,7 @@ fun TrixTableScreen(
                             card = card,
                             enabled = myTurn && state.status == TrixStatus.PLAYING && card in currentLegal,
                             canDouble = myTurn && TrixEngine.canDouble(state, mySeat, card),
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.width(38.dp),
                             onClick = { onPlayCard(card) },
                             onDouble = { onDouble(card) },
                         )
@@ -962,63 +965,74 @@ private fun TrixPreviousTrick(
 
 @Composable
 private fun TrixBoardView(state: TrixState, english: Boolean) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // Jawaker-inspired Trix lanes: each suit is one compact vertical stack.
+    // Cards are ordered from the Ace at the top down to the 2 at the bottom,
+    // with the Jack acting as the opening card in the middle.
+    val order = listOf(14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2)
+    Row(
+        modifier = Modifier.fillMaxWidth().height(174.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         TrixSuit.entries.forEach { suit ->
-            val ranks = state.trixBoard[suit].orEmpty()
-            val sequenceOrder = listOf(11, 12, 13, 14, 10, 9, 8, 7, 6, 5, 4, 3, 2).filter { it in ranks }
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            val placed = state.trixBoard[suit].orEmpty()
+            val stack = order.filter { it in placed }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy((-12).dp),
             ) {
-                Text(
-                    suit.symbol,
-                    color = if (suit.isRed) Color(0xFFFFA1A1) else Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier.width(12.dp),
-                    textAlign = TextAlign.Center,
-                )
-                Row(
-                    Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (sequenceOrder.isEmpty()) {
-                        Text("J", color = Gold, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                    } else {
-                        sequenceOrder.forEach { rank ->
-                            Surface(
-                                color = Color(0xFFF9F5E9),
-                                shape = RoundedCornerShape(2.dp),
-                                border = androidx.compose.foundation.BorderStroke(0.4.dp, Color(0xFFB9A47E)),
-                                modifier = Modifier.width(12.dp).height(22.dp),
+                if (stack.isEmpty()) {
+                    Surface(
+                        modifier = Modifier.width(38.dp).height(25.dp),
+                        color = Color(0xFF0A3028).copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(4.dp),
+                        border = androidx.compose.foundation.BorderStroke(0.7.dp, Gold.copy(alpha = 0.36f)),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("J", color = Gold.copy(alpha = 0.72f), fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                } else {
+                    stack.forEach { rank ->
+                        val label = when (rank) {
+                            11 -> "J"
+                            12 -> "Q"
+                            13 -> "K"
+                            14 -> "A"
+                            else -> rank.toString()
+                        }
+                        val suitColor = if (suit.isRed) Color(0xFFC52E40) else Color(0xFF18243A)
+                        Surface(
+                            modifier = Modifier.width(38.dp).height(25.dp),
+                            color = Color(0xFFFFFCF4),
+                            shape = RoundedCornerShape(3.dp),
+                            shadowElevation = 1.dp,
+                            border = androidx.compose.foundation.BorderStroke(
+                                if (rank == 11) 1.dp else 0.45.dp,
+                                if (rank == 11) Gold else Color(0xFFB9A47E),
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        when (rank) {
-                                            11 -> "J"; 12 -> "Q"; 13 -> "K"; 14 -> "A"; else -> rank.toString()
-                                        },
-                                        color = if (suit.isRed) Color(0xFFC52E40) else Color(0xFF18243A),
-                                        fontSize = 5.sp,
-                                        fontWeight = FontWeight.Black,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                }
+                                Text(label, color = suitColor, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                Text(suit.symbol, color = suitColor, fontSize = 10.sp, fontWeight = FontWeight.Black)
                             }
                         }
                     }
                 }
             }
         }
-        Text(
-            if (english) "Cards are arranged outward from J" else "تُعرض الأوراق من J باتجاه A و2",
-            color = Color.White.copy(alpha = 0.58f),
-            fontSize = 7.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
+    Text(
+        if (english) "Each suit runs from A down through J to 2" else "كل نوع يُرتّب من الآس أعلى العمود حتى 2 أسفله",
+        color = Color.White.copy(alpha = 0.58f),
+        fontSize = 7.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -1034,7 +1048,7 @@ private fun TrixHandCard(
     Box(modifier) {
         Surface(
             modifier = Modifier.fillMaxWidth()
-                .height(132.dp)
+                .height(68.dp)
                 .clickable(enabled = enabled, onClick = onClick),
             color = Color(0xFFFFFDF7),
             shape = RoundedCornerShape(4.dp),
@@ -1045,21 +1059,21 @@ private fun TrixHandCard(
             ),
         ) {
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 1.dp, vertical = 5.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp),
                 horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(card.label, color = suitColor, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                Text(card.label, color = suitColor, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1)
                 Box(
                     Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(card.suit.symbol, color = suitColor, fontSize = 23.sp, fontWeight = FontWeight.Black)
+                    Text(card.suit.symbol, color = suitColor, fontSize = 16.sp, fontWeight = FontWeight.Black)
                 }
                 Text(
                     card.label,
                     color = suitColor.copy(alpha = 0.76f),
-                    fontSize = 8.sp,
+                    fontSize = 7.sp,
                     maxLines = 1,
                     modifier = Modifier.align(Alignment.End),
                 )
@@ -1091,8 +1105,8 @@ private fun TrixCardTile(
     val suitColor = if (card.suit.isRed) Color(0xFFC72E40) else Color(0xFF16233C)
     Surface(
         modifier = Modifier
-            .width(if (compact) 46.dp else 52.dp)
-            .height(if (compact) 66.dp else 72.dp)
+            .width(if (compact) 40.dp else 46.dp)
+            .height(if (compact) 56.dp else 62.dp)
             .clickable(enabled = enabled, onClick = onClick),
         color = Color(0xFFFFFDF7),
         shape = RoundedCornerShape(5.dp),
@@ -1104,8 +1118,8 @@ private fun TrixCardTile(
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.Start,
         ) {
-            Text(card.label, color = suitColor, fontSize = 10.sp, fontWeight = FontWeight.Black)
-            Text(card.suit.symbol, color = suitColor, fontSize = 19.sp, fontWeight = FontWeight.Black)
+            Text(card.label, color = suitColor, fontSize = 9.sp, fontWeight = FontWeight.Black)
+            Text(card.suit.symbol, color = suitColor, fontSize = 16.sp, fontWeight = FontWeight.Black)
         }
     }
 }
