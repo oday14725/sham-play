@@ -27,7 +27,7 @@ enum class TrixContract(val id: String, val arabic: String, val english: String)
     TRIX("trix", "تركس", "Trix"),
 }
 
-enum class TrixStatus { SELECTING, PLAYING, GAME_OVER }
+enum class TrixStatus { SELECTING, DOUBLING, PLAYING, GAME_OVER }
 
 data class TrixPlayer(
     val name: String,
@@ -66,13 +66,17 @@ data class TrixState(
     val completedContract: TrixContract? = null,
     val lastPlay: TrixPlay? = null,
     val winnerIndex: Int? = null,
+    val doublePending: Set<Int> = emptySet(),
+    val passes: List<Int> = List(4) { 0 },
+    val lastPassSeat: Int? = null,
 )
 
 object TrixEngine {
     const val TURN_TIMEOUT_MS = 15_000L
     const val TURN_DIRECTION = "clockwise"
     val contracts = TrixContract.entries
-    private val suits = TrixSuit.entries
+    private val suits = listOf(TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
+    private val handSuitOrder = listOf(TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
     private val finishPoints = listOf(200, 150, 100, 50)
 
     fun deck(): List<TrixCard> = suits.flatMap { suit -> (2..14).map { rank -> TrixCard(suit, rank) } }
@@ -113,7 +117,10 @@ object TrixEngine {
     }
 
     private fun sorted(cards: List<TrixCard>): List<TrixCard> =
-        cards.sortedWith(compareBy<TrixCard> { suits.indexOf(it.suit) }.thenBy { it.rank })
+        cards.sortedWith(
+            compareBy<TrixCard> { handSuitOrder.indexOf(it.suit) }
+                .thenByDescending { it.rank },
+        )
 
     fun selectContract(
         state: TrixState,
@@ -124,15 +131,21 @@ object TrixEngine {
         require(state.status == TrixStatus.SELECTING) { "trix-not-selecting" }
         require(playerIndex == state.kingIndex && playerIndex == state.currentTurn) { "not-king-turn" }
         require(contract !in state.usedContracts) { "trix-contract-already-used" }
+        val pending = state.players.indices.filter { seat ->
+            eligibleDoubleCards(contract, state.players[seat].hand).isNotEmpty()
+        }.toSet()
         return state.copy(
             contract = contract,
-            status = TrixStatus.PLAYING,
+            status = if (pending.isEmpty()) TrixStatus.PLAYING else TrixStatus.DOUBLING,
             currentTurn = state.kingIndex,
             trickPlays = emptyList(),
             trickHistory = emptyList(),
             trixBoard = suits.associateWith { emptySet() },
             placements = emptyList(),
             doubledCards = emptyMap(),
+            doublePending = pending,
+            passes = List(4) { 0 },
+            lastPassSeat = null,
             completedContract = null,
             deadlineAt = now + TURN_TIMEOUT_MS,
         )
@@ -154,15 +167,53 @@ object TrixEngine {
         return matching.ifEmpty { player.hand }
     }
 
+    private fun eligibleDoubleCards(contract: TrixContract?, hand: List<TrixCard>): List<TrixCard> =
+        hand.filter { card ->
+            (contract == TrixContract.KING_HEARTS && card.suit == TrixSuit.HEARTS && card.rank == 13) ||
+                (contract == TrixContract.QUEENS && card.rank == 12)
+        }
+
+    fun eligibleDoubleCards(state: TrixState, playerIndex: Int): List<TrixCard> {
+        if (state.status != TrixStatus.DOUBLING || playerIndex !in state.doublePending) return emptyList()
+        return eligibleDoubleCards(state.contract, state.players.getOrNull(playerIndex)?.hand.orEmpty())
+            .filter { it.key !in state.doubledCards }
+    }
+
+    fun resolveDoubling(
+        state: TrixState,
+        playerIndex: Int,
+        selectedCards: List<TrixCard>,
+        now: Long = System.currentTimeMillis(),
+    ): TrixState {
+        require(state.status == TrixStatus.DOUBLING) { "trix-not-doubling" }
+        require(playerIndex in state.doublePending) { "double-decision-not-pending" }
+        require(selectedCards.distinctBy { it.key }.size == selectedCards.size) { "duplicate-double-card" }
+        val eligible = eligibleDoubleCards(state, playerIndex).toSet()
+        require(selectedCards.all { it in eligible }) { "card-cannot-be-doubled" }
+        val revealed = selectedCards.associate { it.key to playerIndex }
+        val pending = state.doublePending - playerIndex
+        return state.copy(
+            doubledCards = state.doubledCards + revealed,
+            doublePending = pending,
+            status = if (pending.isEmpty()) TrixStatus.PLAYING else TrixStatus.DOUBLING,
+            currentTurn = state.kingIndex,
+            deadlineAt = if (pending.isEmpty()) now + TURN_TIMEOUT_MS else state.deadlineAt,
+        )
+    }
+
+    fun expireDoubling(state: TrixState, now: Long = System.currentTimeMillis()): TrixState {
+        if (state.status != TrixStatus.DOUBLING) return state
+        return state.copy(
+            status = TrixStatus.PLAYING,
+            doublePending = emptySet(),
+            currentTurn = state.kingIndex,
+            deadlineAt = now + TURN_TIMEOUT_MS,
+        )
+    }
+
     fun doubleCard(state: TrixState, playerIndex: Int, card: TrixCard): TrixState {
-        require(state.status == TrixStatus.PLAYING) { "trix-not-playing" }
-        require(state.players.getOrNull(playerIndex)?.hand?.contains(card) == true) { "card-not-in-hand" }
-        val eligible = (state.contract == TrixContract.KING_HEARTS &&
-            card.suit == TrixSuit.HEARTS && card.rank == 13) ||
-            (state.contract == TrixContract.QUEENS && card.rank == 12)
-        require(eligible) { "card-cannot-be-doubled" }
-        require(card.key !in state.doubledCards) { "card-already-doubled" }
-        return state.copy(doubledCards = state.doubledCards + (card.key to playerIndex))
+        require(state.status == TrixStatus.DOUBLING) { "trix-not-doubling" }
+        return resolveDoubling(state, playerIndex, listOf(card))
     }
 
     fun playCard(
@@ -206,7 +257,7 @@ object TrixEngine {
                 deadlineAt = now + TURN_TIMEOUT_MS,
             )
             return if (placements.size == 4) finishContract(moved, now, random)
-            else moved
+            else autoPassToNextPlayable(moved, playerIndex, now)
         }
 
         val plays = state.trickPlays + play
@@ -228,6 +279,37 @@ object TrixEngine {
         return if (isContractCompleteAfterTrick(next)) finishContract(next, now, random) else next
     }
 
+    private fun autoPassToNextPlayable(
+        source: TrixState,
+        fromPlayer: Int,
+        now: Long,
+    ): TrixState {
+        var current = nextActivePlayer(source.players, fromPlayer)
+        var passes = source.passes
+        var lastPassSeat = source.lastPassSeat
+        val seen = mutableSetOf<Int>()
+        while (current in 0..3 && seen.add(current)) {
+            val probe = source.copy(currentTurn = current, passes = passes, lastPassSeat = lastPassSeat)
+            if (legalCards(probe, current).isNotEmpty()) {
+                return source.copy(
+                    currentTurn = current,
+                    passes = passes,
+                    lastPassSeat = lastPassSeat,
+                    deadlineAt = now + TURN_TIMEOUT_MS,
+                )
+            }
+            passes = passes.toMutableList().also { it[current] = (it[current] + 1) }
+            lastPassSeat = current
+            current = nextActivePlayer(source.players, current)
+        }
+        return source.copy(
+            currentTurn = current,
+            passes = passes,
+            lastPassSeat = lastPassSeat,
+            deadlineAt = now + TURN_TIMEOUT_MS,
+        )
+    }
+
     fun pass(
         state: TrixState,
         playerIndex: Int,
@@ -238,10 +320,15 @@ object TrixEngine {
         }
         require(playerIndex == state.currentTurn) { "not-your-turn" }
         require(legalCards(state, playerIndex).isEmpty()) { "playable-card-available" }
-        return state.copy(
-            currentTurn = nextActivePlayer(state.players, playerIndex),
-            deadlineAt = now + TURN_TIMEOUT_MS,
-        )
+        val passes = state.passes.toMutableList().also { it[playerIndex] = it[playerIndex] + 1 }
+        val next = nextActivePlayer(state.players, playerIndex)
+        return autoPassToNextPlayable(
+            state.copy(passes = passes, lastPassSeat = playerIndex),
+            playerIndex,
+            now,
+        ).copy(currentTurn = if (next in 0..3) {
+            autoPassToNextPlayable(state.copy(passes = passes, lastPassSeat = playerIndex), playerIndex, now).currentTurn
+        } else next)
     }
 
     private fun nextActivePlayer(players: List<TrixPlayer>, from: Int): Int {
@@ -325,6 +412,9 @@ object TrixEngine {
                 trixBoard = suits.associateWith { emptySet() },
                 placements = emptyList(),
                 doubledCards = emptyMap(),
+                doublePending = emptySet(),
+                passes = List(4) { 0 },
+                lastPassSeat = null,
                 completedContract = completed,
                 deadlineAt = now + TURN_TIMEOUT_MS,
             )
@@ -360,6 +450,9 @@ object TrixEngine {
             trixBoard = suits.associateWith { emptySet() },
             placements = emptyList(),
             doubledCards = emptyMap(),
+            doublePending = emptySet(),
+            passes = List(4) { 0 },
+            lastPassSeat = null,
             completedContract = completed,
             deadlineAt = now + TURN_TIMEOUT_MS,
         )
@@ -375,6 +468,7 @@ object TrixEngine {
             val contract = TrixContract.entries.firstOrNull { it !in state.usedContracts } ?: return state
             return selectContract(state, state.kingIndex, contract, now)
         }
+        if (state.status == TrixStatus.DOUBLING) return expireDoubling(state, now)
         val legal = legalCards(state)
         if (state.contract == TrixContract.TRIX && legal.isEmpty()) return pass(state, state.currentTurn, now)
         val chosen = legal.minWithOrNull(
@@ -394,7 +488,8 @@ object TrixEngine {
         val eligible = (state.contract == TrixContract.KING_HEARTS &&
             card.suit == TrixSuit.HEARTS && card.rank == 13) ||
             (state.contract == TrixContract.QUEENS && card.rank == 12)
-        return state.status == TrixStatus.PLAYING &&
+        return state.status == TrixStatus.DOUBLING &&
+            playerIndex in state.doublePending &&
             state.players.getOrNull(playerIndex)?.hand?.contains(card) == true &&
             eligible && card.key !in state.doubledCards
     }
