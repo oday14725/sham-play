@@ -1,0 +1,72 @@
+package com.example.xopvp.domain.games.trix
+
+import kotlin.random.Random
+import org.junit.Assert.*
+import org.junit.Test
+
+class TrixEngineTest {
+    private fun prepared(contract: TrixContract): TrixState {
+        val state = TrixEngine.newGame(listOf("A", "B", "C", "D"), Random(1), 1_000)
+        val hands = listOf(
+            listOf(TrixCard(TrixSuit.HEARTS, 13), TrixCard(TrixSuit.SPADES, 2),
+                TrixCard(TrixSuit.DIAMONDS, 12), TrixCard(TrixSuit.CLUBS, 11)),
+            listOf(TrixCard(TrixSuit.HEARTS, 14), TrixCard(TrixSuit.SPADES, 14),
+                TrixCard(TrixSuit.DIAMONDS, 14), TrixCard(TrixSuit.CLUBS, 10), TrixCard(TrixSuit.CLUBS, 12)),
+            listOf(TrixCard(TrixSuit.HEARTS, 3), TrixCard(TrixSuit.SPADES, 3),
+                TrixCard(TrixSuit.DIAMONDS, 3), TrixCard(TrixSuit.CLUBS, 3)),
+            listOf(TrixCard(TrixSuit.HEARTS, 4), TrixCard(TrixSuit.SPADES, 4),
+                TrixCard(TrixSuit.DIAMONDS, 4), TrixCard(TrixSuit.CLUBS, 4)),
+        )
+        val ready = state.copy(
+            players = state.players.mapIndexed { index, player -> player.copy(hand = hands[index]) },
+            kingIndex = 0,
+            currentTurn = 0,
+            status = TrixStatus.SELECTING,
+        )
+        return TrixEngine.selectContract(ready, 0, contract, 1_000)
+    }
+
+    @Test fun standardDeckAndDealHave52UniqueCardsAnd13PerPlayer() {
+        assertEquals(52, TrixEngine.deck().size)
+        assertEquals(52, TrixEngine.deck().map { it.key }.toSet().size)
+        val state = TrixEngine.newGame(random = Random(2), now = 1_000)
+        assertEquals(listOf(13, 13, 13, 13), state.players.map { it.hand.size })
+        assertTrue(state.players[state.kingIndex].hand.contains(TrixCard(TrixSuit.HEARTS, 7)))
+        assertEquals(16_000L, state.deadlineAt)
+    }
+
+    @Test fun mustFollowLeadSuitWhenPossible() {
+        val state = prepared(TrixContract.QUEENS)
+        val afterLead = TrixEngine.playCard(state, 0, TrixCard(TrixSuit.SPADES, 2), 2_000)
+        assertEquals(listOf(TrixCard(TrixSuit.SPADES, 14)), TrixEngine.legalCards(afterLead, 1))
+        assertThrows(IllegalArgumentException::class.java) {
+            TrixEngine.playCard(afterLead, 1, TrixCard(TrixSuit.HEARTS, 14), 3_000)
+        }
+    }
+
+    @Test fun doubledQueenHasDoublePenaltyAndRewardsDoubler() {
+        val state = prepared(TrixContract.QUEENS)
+        val queen = TrixCard(TrixSuit.DIAMONDS, 12)
+        val doubled = TrixEngine.doubleCard(state, 0, queen)
+        var current = TrixEngine.playCard(doubled, 0, queen, 2_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.DIAMONDS, 14), 3_000)
+        current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.DIAMONDS, 3), 4_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.DIAMONDS, 4), 5_000)
+        assertEquals(-50, current.players[1].score)
+        assertEquals(25, current.players[0].score)
+        assertEquals(1, current.trickHistory.single().winnerIndex)
+    }
+
+    @Test fun trixOpensAtJacksAndGrowsByAdjacentRanks() {
+        val state = prepared(TrixContract.TRIX)
+        assertEquals(listOf(TrixCard(TrixSuit.CLUBS, 11)), TrixEngine.legalCards(state, 0))
+        val afterJack = TrixEngine.playCard(state, 0, TrixCard(TrixSuit.CLUBS, 11), 2_000)
+        assertTrue(TrixEngine.legalCards(afterJack, 1).contains(TrixCard(TrixSuit.CLUBS, 10)))
+        assertTrue(TrixEngine.legalCards(afterJack, 1).contains(TrixCard(TrixSuit.CLUBS, 12)))
+    }
+
+    @Test fun passIsRejectedWhenAPlayableCardExists() {
+        val state = prepared(TrixContract.TRIX)
+        assertThrows(IllegalArgumentException::class.java) { TrixEngine.pass(state, 0, 2_000) }
+    }
+}
