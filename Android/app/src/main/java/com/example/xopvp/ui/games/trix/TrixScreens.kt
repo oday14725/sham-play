@@ -303,8 +303,8 @@ fun TrixLocalScreen(
             state = TrixEngine.applyTimeout(fresh)
         }
     }
-    LaunchedEffect(state.deadlineAt) {
-        while (true) {
+    LaunchedEffect(state.deadlineAt, state.status) {
+        while (currentState.status != TrixStatus.GAME_OVER) {
             clockNow = System.currentTimeMillis()
             delay(500)
         }
@@ -432,30 +432,38 @@ fun TrixTableScreen(
                 if (isTrix) {
                     TrixBoardView(state, english)
                 } else {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        shownTrick.forEach { play ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 3.dp)) {
-                                Text(state.players[play.playerIndex].name.take(8), color = Color.White, fontSize = 8.sp)
-                                TrixCardTile(play.card, enabled = false, compact = true, onClick = {})
-                            }
-                        }
-                        if (shownTrick.isEmpty()) {
-                            AnimatedContent(
-                                targetState = state.lastPlay,
-                                transitionSpec = {
-                                    (slideInVertically { it } + fadeIn()) togetherWith
-                                        (slideOutVertically { -it } + fadeOut())
-                                },
-                                label = "trix-last-card-animation",
-                            ) { last ->
-                                if (last == null) {
-                                    Text(if (english) "Waiting for the first card" else "بانتظار أول ورقة", color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp)
-                                } else {
-                                    TrixCardTile(last.card, enabled = false, compact = true, onClick = {})
+                    AnimatedContent(
+                        targetState = shownTrick,
+                        transitionSpec = {
+                            (slideInVertically { it / 2 } + fadeIn()) togetherWith
+                                (slideOutVertically { -it / 2 } + fadeOut())
+                        },
+                        label = "trix-card-flight",
+                    ) { animatedPlays ->
+                        if (animatedPlays.isEmpty()) {
+                            Text(
+                                if (english) "Waiting for the first card" else "بانتظار أول ورقة",
+                                color = Color.White.copy(alpha = 0.65f),
+                                fontSize = 10.sp,
+                            )
+                        } else {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                animatedPlays.forEach { play ->
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(horizontal = 3.dp),
+                                    ) {
+                                        Text(
+                                            state.players[play.playerIndex].name.take(8),
+                                            color = Color.White,
+                                            fontSize = 8.sp,
+                                        )
+                                        TrixCardTile(play.card, enabled = false, compact = true, onClick = {})
+                                    }
                                 }
                             }
                         }
