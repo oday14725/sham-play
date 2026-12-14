@@ -1,4 +1,5 @@
 export const TRIX_TURN_TIMEOUT_MS = 15_000;
+export const TRIX_TURN_DIRECTION = "counter-clockwise";
 export const TRIX_CONTRACTS = Object.freeze(["king_hearts", "queens", "diamonds", "tricks", "trix"]);
 export const TRIX_SUITS = Object.freeze(["hearts", "diamonds", "clubs", "spades"]);
 export const TRIX_RANKS = Object.freeze([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
@@ -201,6 +202,22 @@ function finishContract(state, now, random = Math.random) {
   return state;
 }
 
+function isContractCompleteAfterTrick(state) {
+  const allPlayed = state.trickHistory.flatMap((trick) => trick.plays.map((play) => play.card));
+  switch (state.contract) {
+    case "king_hearts":
+      return allPlayed.some((card) => card.suit === "hearts" && card.rank === 13);
+    case "queens":
+      return allPlayed.filter((card) => card.rank === 12).length >= 4;
+    case "diamonds":
+      return allPlayed.filter((card) => card.suit === "diamonds").length >= 13;
+    case "tricks":
+      return state.trickHistory.length >= 13;
+    default:
+      return false;
+  }
+}
+
 function scoreCompletedTrick(state, plays) {
   const leadSuit = plays[0].card.suit;
   const winner = plays
@@ -281,10 +298,10 @@ export function playTrixCard(state, playerIndex, card, now = Date.now()) {
   if (state.trickPlays.length === 4) {
     const winnerIndex = scoreCompletedTrick(state, state.trickPlays);
     state.trickPlays = [];
-    if (state.trickHistory.length === 13) return finishContract(state, now);
+    if (isContractCompleteAfterTrick(state)) return finishContract(state, now);
     state.currentTurn = winnerIndex;
   } else {
-    state.currentTurn = (playerIndex + 1) % 4;
+    state.currentTurn = nextActivePlayer(state, playerIndex);
   }
   state.deadlineAt = now + TRIX_TURN_TIMEOUT_MS;
   return state;

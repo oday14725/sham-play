@@ -45,6 +45,7 @@ test("creates a standard 52-card deck and deals 13 cards to each player", () => 
 test("players must follow the leading suit when they hold it", () => {
   const state = fixedGame("queens");
   playTrixCard(state, 0, { suit: "spades", rank: 8 }, 2_000);
+  assert.equal(state.currentTurn, 1, "turn order advances counter-clockwise from bottom to right");
   assert.deepEqual(legalTrickCards(state, 1), [{ suit: "spades", rank: 2 }]);
   assert.throws(() => playTrixCard(state, 1, { suit: "diamonds", rank: 2 }, 3_000), /illegal-trix-card/);
 });
@@ -70,6 +71,8 @@ test("doubled king of hearts has a -150 penalty and +75 for the doubler", () => 
   playTrixCard(state, 3, { suit: "hearts", rank: 4 }, 5_000);
   assert.equal(state.players[1].score, -150);
   assert.equal(state.players[0].score, 75);
+  assert.equal(state.status, "selecting", "King of Hearts ends the contract as soon as its trick is collected");
+  assert.equal(state.completedContract, "king_hearts");
 });
 
 test("Trix opens at jacks and then only connects adjacent ranks", () => {
@@ -137,6 +140,63 @@ test("each completed Trix contract deals 13 new cards while retaining kingdom sc
   assert.deepEqual(state.players.map((player) => player.hand.length), [13, 13, 13, 13]);
   assert.deepEqual(state.players.map((player) => player.score), [200, 150, 100, 50]);
   assert.equal(state.kingIndex, 0);
+});
+
+ 
+test("Queens contract ends immediately after the fourth queen is collected", () => {
+  const state = fixedGame("queens");
+  const priorQueens = [
+    { suit: "hearts", rank: 12 },
+    { suit: "spades", rank: 12 },
+    { suit: "clubs", rank: 12 },
+  ];
+  state.trickHistory = priorQueens.map((card, index) => ({
+    number: index + 1,
+    leadSuit: card.suit,
+    plays: [{ playerIndex: index, card }],
+    winnerIndex: index,
+    scoreDelta: -25,
+    scoredCards: [{ card, penalty: -25, doublerIndex: null }],
+  }));
+  playTrixCard(state, 0, { suit: "diamonds", rank: 12 }, 2_000);
+  playTrixCard(state, 1, { suit: "diamonds", rank: 2 }, 3_000);
+  playTrixCard(state, 2, { suit: "diamonds", rank: 3 }, 4_000);
+  playTrixCard(state, 3, { suit: "diamonds", rank: 4 }, 5_000);
+  assert.equal(state.status, "selecting");
+  assert.equal(state.completedContract, "queens");
+  assert.deepEqual(state.players.map((player) => player.hand.length), [13, 13, 13, 13]);
+});
+
+test("Diamonds contract ends after all thirteen diamonds have been collected", () => {
+  const state = fixedGame("diamonds");
+  const earlierDiamonds = [5, 6, 7, 8, 9, 10, 11, 13, 14].map((rank) => ({
+    suit: "diamonds", rank,
+  }));
+  state.trickHistory = [0, 1, 2].map((index) => ({
+    number: index + 1,
+    leadSuit: "diamonds",
+    plays: earlierDiamonds.slice(index * 3, index * 3 + 3).map((card, playerIndex) => ({
+      playerIndex, card,
+    })),
+    winnerIndex: index,
+    scoreDelta: -30,
+    scoredCards: [],
+  }));
+  playTrixCard(state, 0, { suit: "diamonds", rank: 12 }, 2_000);
+  playTrixCard(state, 1, { suit: "diamonds", rank: 2 }, 3_000);
+  playTrixCard(state, 2, { suit: "diamonds", rank: 3 }, 4_000);
+  playTrixCard(state, 3, { suit: "diamonds", rank: 4 }, 5_000);
+  assert.equal(state.status, "selecting");
+  assert.equal(state.completedContract, "diamonds");
+  assert.deepEqual(state.players.map((player) => player.hand.length), [13, 13, 13, 13]);
+});
+
+test("counter-clockwise trick order advances to the seat on the right", () => {
+  const state = fixedGame("tricks");
+  playTrixCard(state, 0, { suit: "spades", rank: 8 }, 2_000);
+  assert.equal(state.currentTurn, 1);
+  playTrixCard(state, 1, { suit: "spades", rank: 2 }, 3_000);
+  assert.equal(state.currentTurn, 2);
 });
 
 test("timeout selects a valid default contract and resets a 15-second deadline", () => {
