@@ -14,8 +14,8 @@ function fixedGame(contract) {
     { suit: "diamonds", rank: 12 }, { suit: "clubs", rank: 11 },
   ];
   state.players[1].hand = [
-    { suit: "hearts", rank: 14 }, { suit: "spades", rank: 14 },
-    { suit: "diamonds", rank: 14 }, { suit: "clubs", rank: 10 }, { suit: "clubs", rank: 12 },
+    { suit: "hearts", rank: 2 }, { suit: "spades", rank: 2 },
+    { suit: "diamonds", rank: 2 }, { suit: "clubs", rank: 10 }, { suit: "clubs", rank: 12 },
   ];
   state.players[2].hand = [
     { suit: "hearts", rank: 3 }, { suit: "spades", rank: 3 },
