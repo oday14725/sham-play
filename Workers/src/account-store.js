@@ -185,6 +185,18 @@ export class AccountStore extends DurableObject {
       settled_at TEXT
     )`);
     sql.exec("CREATE INDEX IF NOT EXISTS paid_matches_status_idx ON paid_matches(status, created_at)");
+    sql.exec(`CREATE TABLE IF NOT EXISTS paid_trix_matches (
+      id TEXT PRIMARY KEY,
+      player_ids_json TEXT NOT NULL,
+      entry_micros INTEGER NOT NULL,
+      prize_micros INTEGER NOT NULL,
+      fee_micros INTEGER NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('reserved','settled','refunded')),
+      winner_user_id TEXT REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      settled_at TEXT
+    )`);
+    sql.exec("CREATE INDEX IF NOT EXISTS paid_trix_matches_status_idx ON paid_trix_matches(status, created_at)");
     sql.exec(`CREATE TABLE IF NOT EXISTS match_entry_reservations (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id),
@@ -780,6 +792,163 @@ export class AccountStore extends DurableObject {
         winnerUserId, now, matchId,
       );
       result = { status: "settled", winnerUserId, prizeCoins: formatCoins(prize), feeCoins: formatCoins(fee) };
+    });
+    return result || { status: "not-found" };
+  }
+
+  /**
+   * Atomically reserves all four Trix entries after every seat is filled.
+   * The Trix pool keeps the existing 25% platform-fee ratio: 75% to the
+   * match winner and 25% to the platform, across four equal player entries.
+   */
+  async reserveTrixMatch(matchId, playerIds, entryCoins) {
+    if (typeof matchId !== "string" || !/^[a-f0-9-]{36}$/i.test(matchId) ||
+        !Array.isArray(playerIds) || playerIds.length !== 4 ||
+        playerIds.some((id) => typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id)) ||
+        new Set(playerIds).size !== 4) {
+      throw new Error("invalid-match");
+    }
+    const table = getPaidTable(entryCoins);
+    if (!table) throw new Error("invalid-match-table");
+    const entryMicros = table.entryCoins * 1_000_000;
+    const prizeMicros = entryMicros * 3;
+    const feeMicros = entryMicros;
+    if (!Number.isSafeInteger(prizeMicros) || !Number.isSafeInteger(feeMicros) ||
+        prizeMicros + feeMicros !== entryMicros * 4) {
+      throw new Error("invalid-match-table");
+    }
+    const now = new Date().toISOString();
+    this.ctx.storage.transactionSync(() => {
+      const existing = this.rows("SELECT * FROM paid_trix_matches WHERE id = ?", matchId)[0];
+      if (existing) {
+        const savedIds = JSON.parse(existing.player_ids_json);
+        if (existing.status === "reserved" &&
+            JSON.stringify(savedIds) === JSON.stringify(playerIds) &&
+            Number(existing.entry_micros) === entryMicros) return;
+        throw new Error("match-already-processed");
+      }
+      const activeMatches = this.rows(
+        "SELECT player_ids_json FROM paid_trix_matches WHERE status = 'reserved'",
+      );
+      for (const active of activeMatches) {
+        const activeIds = JSON.parse(active.player_ids_json);
+        if (activeIds.some((id) => playerIds.includes(id))) {
+          throw new Error("match-entry-already-active");
+        }
+      }
+      const placeholders = playerIds.map(() => "?").join(", ");
+      const users = this.rows(
+        "SELECT id, balance_micros, banned FROM users WHERE id IN (" + placeholders + ")",
+        ...playerIds,
+      );
+      if (users.length !== 4 || users.some((user) => user.banned)) {
+        throw new Error("match-player-unavailable");
+      }
+      for (const user of users) {
+        const balance = Number(user.balance_micros || 0);
+        if (!Number.isSafeInteger(balance) || balance < entryMicros) {
+          throw new Error("insufficient-balance");
+        }
+      }
+      this.ctx.storage.sql.exec(
+        "INSERT INTO paid_trix_matches (id, player_ids_json, entry_micros, prize_micros, fee_micros, status, created_at) VALUES (?, ?, ?, ?, ?, 'reserved', ?)",
+        matchId, JSON.stringify(playerIds), entryMicros, prizeMicros, feeMicros, now,
+      );
+      for (const user of users) {
+        const balanceAfter = Number(user.balance_micros) - entryMicros;
+        this.ctx.storage.sql.exec(
+          "UPDATE users SET balance_micros = ? WHERE id = ?",
+          balanceAfter, user.id,
+        );
+        this.ctx.storage.sql.exec(
+          "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'match_stake', ?, ?, ?, ?)",
+          crypto.randomUUID(), user.id, -entryMicros, balanceAfter,
+          "trix-match:" + matchId + ":stake:" + user.id, now,
+        );
+      }
+    });
+    return {
+      matchId,
+      entryCoins: table.entryCoins,
+      prizeCoins: formatCoins(prizeMicros),
+      feeCoins: formatCoins(feeMicros),
+      status: "reserved",
+    };
+  }
+
+  /** Winner settlement or full refund for a cancelled/unfinished paid Trix table. */
+  async settleTrixMatch(matchId, winnerUserId = null) {
+    if (typeof matchId !== "string" || !/^[a-f0-9-]{36}$/i.test(matchId)) {
+      throw new Error("invalid-match");
+    }
+    const now = new Date().toISOString();
+    let result = null;
+    this.ctx.storage.transactionSync(() => {
+      const match = this.rows("SELECT * FROM paid_trix_matches WHERE id = ?", matchId)[0];
+      if (!match) return;
+      const playerIds = JSON.parse(match.player_ids_json);
+      if (match.status !== "reserved") {
+        result = {
+          status: match.status,
+          winnerUserId: match.winner_user_id || null,
+          prizeCoins: match.status === "settled" ? formatCoins(Number(match.prize_micros)) : "0",
+          feeCoins: match.status === "settled" ? formatCoins(Number(match.fee_micros)) : "0",
+        };
+        return;
+      }
+      if (!playerIds.includes(winnerUserId)) {
+        for (const userId of playerIds) {
+          const current = Number(this.rows(
+            "SELECT balance_micros FROM users WHERE id = ?", userId,
+          )[0]?.balance_micros || 0);
+          const amount = Number(match.entry_micros);
+          const after = current + amount;
+          if (!Number.isSafeInteger(after)) throw new Error("balance-overflow");
+          this.ctx.storage.sql.exec("UPDATE users SET balance_micros = ? WHERE id = ?", after, userId);
+          this.ctx.storage.sql.exec(
+            "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'match_refund', ?, ?, ?, ?)",
+            crypto.randomUUID(), userId, amount, after, "trix-match:" + matchId + ":refund:" + userId, now,
+          );
+        }
+        this.ctx.storage.sql.exec(
+          "UPDATE paid_trix_matches SET status = 'refunded', settled_at = ? WHERE id = ?",
+          now, matchId,
+        );
+        result = { status: "refunded", winnerUserId: null, prizeCoins: "0", feeCoins: "0" };
+        return;
+      }
+      const winnerBalance = Number(this.rows(
+        "SELECT balance_micros FROM users WHERE id = ?", winnerUserId,
+      )[0]?.balance_micros || 0);
+      const prize = Number(match.prize_micros);
+      const winnerAfter = winnerBalance + prize;
+      if (!Number.isSafeInteger(winnerAfter)) throw new Error("balance-overflow");
+      this.ctx.storage.sql.exec("UPDATE users SET balance_micros = ? WHERE id = ?", winnerAfter, winnerUserId);
+      this.ctx.storage.sql.exec(
+        "INSERT INTO wallet_ledger (id, user_id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, ?, 'match_prize', ?, ?, ?, ?)",
+        crypto.randomUUID(), winnerUserId, prize, winnerAfter, "trix-match:" + matchId + ":prize", now,
+      );
+      const fee = Number(match.fee_micros);
+      const platformBalance = Number(this.rows(
+        "SELECT balance_micros FROM platform_wallet WHERE id = 1",
+      )[0]?.balance_micros || 0);
+      const platformAfter = platformBalance + fee;
+      if (!Number.isSafeInteger(platformAfter)) throw new Error("balance-overflow");
+      this.ctx.storage.sql.exec("UPDATE platform_wallet SET balance_micros = ? WHERE id = 1", platformAfter);
+      this.ctx.storage.sql.exec(
+        "INSERT INTO platform_ledger (id, entry_type, amount_micros, balance_after_micros, reference, created_at) VALUES (?, 'match_fee', ?, ?, ?, ?)",
+        crypto.randomUUID(), fee, platformAfter, "trix-match:" + matchId + ":fee", now,
+      );
+      this.ctx.storage.sql.exec(
+        "UPDATE paid_trix_matches SET status = 'settled', winner_user_id = ?, settled_at = ? WHERE id = ?",
+        winnerUserId, now, matchId,
+      );
+      result = {
+        status: "settled",
+        winnerUserId,
+        prizeCoins: formatCoins(prize),
+        feeCoins: formatCoins(fee),
+      };
     });
     return result || { status: "not-found" };
   }
