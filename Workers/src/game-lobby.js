@@ -433,6 +433,22 @@ export class GameLobby extends DurableObject {
         room.status !== "finished" && [room.players.X.user.id, room.players.O.user.id].includes(userId),
       );
     if (activeForUser) return this.send(connection.socket, { type: "error", code: "already-in-match" });
+    if (this.env.TRIX_LOBBY) {
+      try {
+        const trixId = this.env.TRIX_LOBBY.idFromName("sham-play-trix-lobby-v1");
+        const trixLobby = this.env.TRIX_LOBBY.get(trixId);
+        const response = await trixLobby.fetch(new Request(
+          `https://trix-lobby.internal/active-match?userId=${encodeURIComponent(userId)}`,
+        ));
+        if (!response.ok) throw new Error("match-service-unavailable");
+        const active = await response.json();
+        if (active.active === true) {
+          return this.send(connection.socket, { type: "error", code: "already-in-match", activeGameType: "trix" });
+        }
+      } catch {
+        return this.send(connection.socket, { type: "error", code: "match-service-unavailable" });
+      }
+    }
     if (!Number.isInteger(entryCoins) || (entryCoins !== 0 && !getPaidTable(entryCoins))) {
       return this.send(connection.socket, { type: "error", code: "invalid-match-table" });
     }
