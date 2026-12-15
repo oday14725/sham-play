@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { BOARD_SIZE, chooseEasyMove, hasFive, isBoardFull } from "./game-rules.js";
 import { getPaidTable } from "./game-tables.js";
-import { getTurnDeadline, hasTurnExpired, MATCHMAKING_TIMEOUT_MS } from "./game-timing.js";
+import { getTurnDeadline, hasTurnExpired, MATCH_QUEUE_TIMEOUT_MS } from "./game-timing.js";
 import {
   CHESS_TURN_TIMEOUT_MS, START_CHESS_FEN, applyLegalChessMove, chessBoardArray,
   chessFen, chessPositionKey, chessStatus, chooseChessComputerMove, parseChessFen,
