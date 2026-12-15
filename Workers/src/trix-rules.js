@@ -443,3 +443,10 @@ export function applyTrixTimeout(state, now = Date.now()) {
   );
   return playTrixCard(state, state.currentTurn, legal[0], now);
 }
+
+/** Android Compose consumes table lanes using lower-case suit names. */
+export function serializeTrixTable(table) {
+  return Object.fromEntries(
+    Object.entries(table || {}).map(([suit, ranks]) => [suit.toLowerCase(), [...ranks]]),
+  );
+}
