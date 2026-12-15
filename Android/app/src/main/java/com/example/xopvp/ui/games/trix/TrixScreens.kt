@@ -489,7 +489,6 @@ fun TrixTableScreen(
                 .padding(3.dp)
                 .border(0.8.dp, Color(0xFFFFD978).copy(alpha = 0.42f), RoundedCornerShape(28.dp)),
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(Modifier.fillMaxSize()) {
                 Canvas(Modifier.fillMaxSize()) {
                     val spacing = 8.dp.toPx()
@@ -571,13 +570,11 @@ fun TrixTableScreen(
                         TrixBoardView(state, english)
                     } else {
                         Box(Modifier.fillMaxWidth().height(132.dp), contentAlignment = Alignment.Center) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                shownTrick.forEach { play ->
-                                    val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
-                                    val seatAlignment = trixPhysicalSeatAlignment(relativeSeat)
-                                    Box(Modifier.align(seatAlignment).padding(3.dp)) {
-                                        TrixCardTile(play.card, enabled = false, compact = false, onClick = {})
-                                    }
+                            shownTrick.forEach { play ->
+                                val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
+                                val seatAlignment = trixPhysicalSeatAlignment(relativeSeat)
+                                Box(Modifier.align(seatAlignment).padding(3.dp)) {
+                                    TrixCardTile(play.card, enabled = false, compact = false, onClick = {})
                                 }
                             }
                         }
@@ -609,7 +606,6 @@ fun TrixTableScreen(
                         TrixDoubleWaiting(english, Modifier.align(Alignment.Center).padding(horizontal = 18.dp))
                     }
                 }
-            }
             }
         }
 
@@ -862,11 +858,12 @@ private fun TrixDoubleWaiting(english: Boolean, modifier: Modifier = Modifier) {
 
 private fun trixRelativeSeat(mySeat: Int, seat: Int): Int = (seat - mySeat + 4) % 4
 
+// Absolute alignments pin card positions to the physical screen, not to the current text direction.
 private fun trixPhysicalSeatAlignment(relativeSeat: Int): Alignment = when (relativeSeat) {
     0 -> Alignment.BottomCenter
-    1 -> Alignment.CenterEnd
+    1 -> AbsoluteAlignment.CenterRight
     2 -> Alignment.TopCenter
-    else -> Alignment.CenterStart
+    else -> AbsoluteAlignment.CenterLeft
 }
 
 @Composable
@@ -1119,17 +1116,15 @@ private fun TrixPreviousTrickFan(
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Text(if (english) "LAST TRICK" else "الدق السابق", color = Gold, fontSize = 6.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Box(Modifier.width(112.dp).height(62.dp), contentAlignment = Alignment.Center) {
-                trick.plays.take(4).forEach { play ->
-                    val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
-                    val seatAlignment = trixPhysicalSeatAlignment(relativeSeat)
-                    TrixMiniPlayedCard(
-                        card = play.card,
-                        doubled = play.card.key in state.doubledCards,
-                        modifier = Modifier.align(seatAlignment),
-                    )
-                }
+        Box(Modifier.width(112.dp).height(62.dp), contentAlignment = Alignment.Center) {
+            trick.plays.take(4).forEach { play ->
+                val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
+                val seatAlignment = trixPhysicalSeatAlignment(relativeSeat)
+                TrixMiniPlayedCard(
+                    card = play.card,
+                    doubled = play.card.key in state.doubledCards,
+                    modifier = Modifier.align(seatAlignment),
+                )
             }
         }
         Text(state.players.getOrNull(trick.winnerIndex)?.name?.take(7).orEmpty(), color = Color(0xFF95DBB1), fontSize = 5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
