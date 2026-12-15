@@ -8,3 +8,17 @@ export function getPaidTable(entryCoins) {
   const key = Number(entryCoins);
   return Number.isInteger(key) ? PAID_TABLES[key] || null : null;
 }
+
+/**
+ * A four-player Trix pool is made from two existing two-player table pools.
+ * This preserves each table's configured entry, winner prize and platform fee.
+ */
+export function getTrixPaidTable(entryCoins) {
+  const table = getPaidTable(entryCoins);
+  if (!table) return null;
+  return {
+    entryCoins: table.entryCoins,
+    prizeCoins: table.prizeCoins * 2,
+    feeCoins: table.feeCoins * 2,
+  };
+}
