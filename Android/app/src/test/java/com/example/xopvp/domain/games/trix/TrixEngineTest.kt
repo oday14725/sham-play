@@ -193,9 +193,9 @@ class TrixEngineTest {
         }
         val ready = state.copy(trickHistory = history)
         var current = TrixEngine.playCard(ready, 0, TrixCard(TrixSuit.DIAMONDS, 12), 2_000)
-        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.DIAMONDS, 4), 3_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.DIAMONDS, 2), 3_000)
         current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.DIAMONDS, 3), 4_000)
-        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.DIAMONDS, 2), 5_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.DIAMONDS, 4), 5_000)
         assertEquals(TrixStatus.TRICK_REVEAL, current.status)
         assertEquals(4, current.trickPlays.size)
         current = TrixEngine.applyTimeout(current, current.deadlineAt)
@@ -322,9 +322,9 @@ class TrixEngineTest {
     @Test fun tricksContractDeducts15PointsFromEachTrickWinner() {
         val state = prepared(TrixContract.TRICKS)
         var current = TrixEngine.playCard(state, 0, TrixCard(TrixSuit.SPADES, 8), 2_000)
-        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.SPADES, 4), 3_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.SPADES, 2), 3_000)
         current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.SPADES, 3), 4_000)
-        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.SPADES, 2), 5_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.SPADES, 4), 5_000)
         assertEquals(-15, current.players[0].score)
         assertEquals(1, current.players[0].tricksWon)
         assertEquals(TrixStatus.TRICK_REVEAL, current.status)
@@ -384,7 +384,7 @@ class TrixEngineTest {
         assertEquals(TrixStatus.SELECTING, current.status)
         assertEquals(setOf(TrixContract.TRIX), current.usedContracts)
         assertEquals(listOf(13, 13, 13, 13), current.players.map { it.hand.size })
-        assertEquals(listOf(200, 50, 100, 150), current.players.map { it.score })
+        assertEquals(listOf(200, 50, 150, 100), current.players.map { it.score })
         assertEquals(0, current.kingIndex)
     }
 
