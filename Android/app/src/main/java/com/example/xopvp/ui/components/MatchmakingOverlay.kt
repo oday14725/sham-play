@@ -54,6 +54,9 @@ fun MatchmakingOverlay(
     rightGlyph: String,
     secondsRemaining: Int,
     totalSeconds: Int = 180,
+    seatCount: Int = 2,
+    seatLabels: List<String?> = emptyList(),
+    waitingCount: Int = 0,
     onCancel: () -> Unit,
 ) {
     val transition = rememberInfiniteTransition(label = "matchmaking-pulse")
@@ -118,33 +121,64 @@ fun MatchmakingOverlay(
                     )
 
                     Spacer(Modifier.height(2.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SearchPlayer(
-                            glyph = leftGlyph,
-                            caption = if (english) "YOU" else "أنت",
-                            color = SearchGold,
-                            pulse = pulse,
-                            searching = false,
-                        )
-                        Box(
-                            Modifier.padding(horizontal = 10.dp).size(54.dp).clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(SearchPurple, Color(0xFF4A3F85))))
-                                .border(1.dp, Color.White.copy(alpha = .35f), CircleShape),
-                            contentAlignment = Alignment.Center,
+                    if (seatCount == 4) {
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("VS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                repeat(4) { index ->
+                                    val username = seatLabels.getOrNull(index)?.takeIf { it.isNotBlank() }
+                                    MatchmakingSeat(
+                                        index = index,
+                                        username = username,
+                                        english = english,
+                                        pulse = pulse,
+                                    )
+                                }
+                            }
+                            Text(
+                                if (english) "$waitingCount / 4 players found" else "تم العثور على $waitingCount من 4 لاعبين",
+                                color = SearchGold,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                            )
                         }
-                        SearchPlayer(
-                            glyph = rightGlyph,
-                            caption = if (english) "SEARCHING" else "جارٍ البحث",
-                            color = SearchCyan,
-                            pulse = pulse,
-                            searching = true,
-                        )
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SearchPlayer(
+                                glyph = leftGlyph,
+                                caption = if (english) "YOU" else "أنت",
+                                color = SearchGold,
+                                pulse = pulse,
+                                searching = false,
+                            )
+                            Box(
+                                Modifier.padding(horizontal = 10.dp).size(54.dp).clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(SearchPurple, Color(0xFF4A3F85))))
+                                    .border(1.dp, Color.White.copy(alpha = .35f), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("VS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                            }
+                            SearchPlayer(
+                                glyph = rightGlyph,
+                                caption = if (english) "SEARCHING" else "جارٍ البحث",
+                                color = SearchCyan,
+                                pulse = pulse,
+                                searching = true,
+                            )
+                        }
                     }
 
                     Text(
@@ -202,6 +236,58 @@ fun MatchmakingOverlay(
 }
 
 @Composable
+@Composable
+private fun MatchmakingSeat(
+    index: Int,
+    username: String?,
+    english: Boolean,
+    pulse: Float,
+) {
+    val filled = !username.isNullOrBlank()
+    val color = if (filled) SearchGold else SearchCyan.copy(alpha = 0.75f)
+    Column(
+        modifier = Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+            if (!filled) {
+                Box(
+                    Modifier.size(56.dp).graphicsLayer {
+                        scaleX = pulse
+                        scaleY = pulse
+                        alpha = 1.2f - pulse * .45f
+                    }.border(1.dp, color.copy(alpha = .55f), CircleShape),
+                )
+            }
+            Box(
+                Modifier.size(48.dp).clip(CircleShape)
+                    .background(
+                        if (filled) Brush.verticalGradient(listOf(Color(0xFF7C6330), Color(0xFF30291C)))
+                        else Brush.verticalGradient(listOf(Color(0xFF244050), Color(0xFF172839))),
+                    )
+                    .border(1.5.dp, color.copy(alpha = if (filled) 1f else .65f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (filled) username!!.first().uppercase() else "…",
+                    color = color,
+                    fontSize = if (filled) 19.sp else 24.sp,
+                    fontWeight = FontWeight.Black,
+                )
+            }
+        }
+        Text(
+            username?.take(8) ?: if (english) "Waiting" else "بانتظار",
+            color = if (filled) SearchGold else Color(0xFF91A4BA),
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
 private fun SearchPlayer(
     glyph: String,
     caption: String,
