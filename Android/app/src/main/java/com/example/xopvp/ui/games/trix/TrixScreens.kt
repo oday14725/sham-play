@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -78,7 +79,7 @@ private val TrixBackground = Brush.verticalGradient(
     listOf(Color(0xFF07172D), Color(0xFF102B3A), Color(0xFF080D21)),
 )
 private val FeltBrush = Brush.radialGradient(
-    listOf(Color(0xFF277A5D), Color(0xFF12543F), Color(0xFF0A382E)),
+    listOf(Color(0xFF174B3E), Color(0xFF0B352C), Color(0xFF041E19)),
 )
 
 private fun trixContractRule(contract: TrixContract, english: Boolean): String = when (contract) {
@@ -427,64 +428,50 @@ fun TrixTableScreen(
         onlineRevealTrick != null -> onlineRevealTrick!!.plays
         else -> state.trickPlays
     }
-    val previousTrick = state.trickHistory.lastOrNull().takeUnless { isShowingReveal }
+    val previousTrick = state.trickHistory.lastOrNull()
     val isTrix = state.contract == TrixContract.TRIX
 
     Column(
         Modifier.fillMaxSize()
             .background(TrixBackground)
-            .padding(horizontal = 7.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = 3.dp, vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            // Score positions use absolute left/right anchors, independent of language.
-            TrixSeatScoreMap(state, mySeat, english)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    "SHAM PLAY  •  TRIX",
-                    color = Gold,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.3.sp,
-                )
-                Text(
-                    if (english) "Kingdom ${state.kingdom + 1} / 4" else "المملكة ${state.kingdom + 1} من 4",
-                    color = TextPrimary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                if (state.status != TrixStatus.SELECTING) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                TrixSeatScoreMap(state, mySeat, english)
+                TextButton(
+                    onClick = { showScores = true },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 2.dp),
+                ) {
+                    Text(if (english) "SCORES" else "النقاط", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 7.sp)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("SHAM PLAY  •  TRIX", color = Gold, fontSize = 8.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
                     Text(
-                        state.contract?.let { if (english) it.english else it.arabic }.orEmpty(),
-                        color = Color(0xFFFFDE97),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
+                        if (english) "Kingdom ${state.kingdom + 1} / 4" else "المملكة ${state.kingdom + 1} من 4",
+                        color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
                     )
+                    if (state.status != TrixStatus.SELECTING) {
+                        Text(
+                            state.contract?.let { if (english) it.english else it.arabic }.orEmpty(),
+                            color = Color(0xFFFFDE97), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        )
+                    }
+                }
+                if (!isTrix && previousTrick != null) {
+                    TrixPreviousTrickFan(
+                        state = state, trick = previousTrick, mySeat = mySeat, english = english,
+                        modifier = Modifier.width(104.dp).height(70.dp),
+                    )
+                } else {
+                    Box(Modifier.width(104.dp).height(70.dp))
                 }
             }
-            TextButton(
-                onClick = { showScores = true },
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 3.dp),
-            ) {
-                Text(if (english) "SCORES" else "النقاط", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 9.sp)
-            }
-        }
-
-        // Doubled cards stay in a compact public strip above the felt, never over the play area.
-        if (state.doubledCards.isNotEmpty()) {
-            TrixPublicDoubleRibbon(state, english)
-        }
-        if (!isTrix && previousTrick != null) {
-            TrixPreviousTrick(
-                state = state,
-                trick = previousTrick,
-                english = english,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
 
         // Green felt table. Only the three opponents have portrait medallions;
@@ -492,15 +479,15 @@ fun TrixTableScreen(
         Box(
             Modifier.weight(1f)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(29.dp))
+                .clip(RoundedCornerShape(32.dp))
                 .background(FeltBrush)
                 .border(
-                    3.dp,
+                    2.4.dp,
                     Brush.linearGradient(listOf(Color(0xFFFFE7A0), Color(0xFF9B6728), Gold, Color(0xFF5C3A17))),
-                    RoundedCornerShape(29.dp),
+                    RoundedCornerShape(32.dp),
                 )
-                .padding(5.dp)
-                .border(1.dp, Color(0xFFFFD978).copy(alpha = 0.55f), RoundedCornerShape(24.dp)),
+                .padding(3.dp)
+                .border(0.8.dp, Color(0xFFFFD978).copy(alpha = 0.42f), RoundedCornerShape(28.dp)),
         ) {
             Box(Modifier.fillMaxSize()) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -525,6 +512,12 @@ fun TrixTableScreen(
                         )
                         y += spacing * 1.35f
                     }
+                }
+                if (state.doubledCards.isNotEmpty()) {
+                    TrixPublicDoubleRibbon(
+                        state = state,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 91.dp),
+                    )
                 }
                 TrixOpponentSeat(
                     state = state,
@@ -613,7 +606,7 @@ fun TrixTableScreen(
                         TrixBoardView(state, english)
                     } else {
                         Box(
-                            Modifier.fillMaxWidth().height(104.dp),
+                            Modifier.fillMaxWidth().height(132.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (shownTrick.isEmpty()) {
@@ -676,68 +669,52 @@ fun TrixTableScreen(
             }
         }
 
-        // Wide, evenly-sized card faces: all 13 remain on screen at once.
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111A2B)),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-                .border(1.dp, Color(0xFFB98845).copy(alpha = 0.67f), RoundedCornerShape(14.dp)),
+        // Floating hand: cards sit directly on the screen with no enclosing panel.
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Column(
-                Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
+                Text(
+                    if (english) "YOUR HAND · ${player?.hand?.size ?: 0}/13" else "أوراقك · ${player?.hand?.size ?: 0}/13",
+                    color = Color(0xFFFFE3A0), fontSize = 8.sp, fontWeight = FontWeight.Black,
+                )
+                if (myTurn && state.status == TrixStatus.PLAYING) {
                     Text(
-                        if (english) "YOUR HAND  •  ${player?.hand?.size ?: 0}/13"
-                        else "أوراقك  •  ${player?.hand?.size ?: 0}/13",
-                        color = Color(0xFFFFE3A0),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Black,
+                        if (english) "${secondsLeft}s" else "${secondsLeft}ث",
+                        color = if (secondsLeft <= 5) Color(0xFFFF9A7B) else Gold,
+                        fontWeight = FontWeight.ExtraBold, fontSize = 10.sp,
                     )
-                    if (myTurn && state.status == TrixStatus.PLAYING) {
-                        Text(
-                            if (english) "${secondsLeft}s" else "${secondsLeft}ث",
-                            color = if (secondsLeft <= 5) Color(0xFFFF9A7B) else Gold,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 10.sp,
-                        )
-                    }
                 }
-                if (isShowingReveal) {
-                    Box(
-                        Modifier.fillMaxWidth().height(54.dp),
-                        contentAlignment = Alignment.Center,
+            }
+            if (isShowingReveal) {
+                Box(Modifier.fillMaxWidth().height(76.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (english) "Showing the completed trick…" else "نعرض أوراق الدق المكتمل…",
+                        color = Color(0xFFFFE3A0), fontSize = 9.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((-12).dp),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        Text(
-                            if (english) "Showing the completed trick…" else "نعرض أوراق الدق المكتمل…",
-                            color = Color(0xFFFFE3A0),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                } else {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy((-10).dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            orderedHand.forEach { card ->
-                                TrixHandCard(
-                                    card = card,
-                                    enabled = myTurn && state.status == TrixStatus.PLAYING && card in currentLegal,
-                                    canDouble = false,
-                                    modifier = Modifier.width(35.dp),
-                                    onClick = { onPlayCard(card) },
-                                    onDouble = {},
-                                )
-                            }
+                        orderedHand.forEach { card ->
+                            TrixHandCard(
+                                card = card,
+                                enabled = myTurn && state.status == TrixStatus.PLAYING && card in currentLegal,
+                                canDouble = false,
+                                modifier = Modifier.width(38.dp),
+                                cardHeight = 76.dp,
+                                onClick = { onPlayCard(card) },
+                                onDouble = {},
+                            )
                         }
                     }
                 }
@@ -940,8 +917,7 @@ private fun TrixDoubleWaiting(english: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TrixPublicDoubleRibbon(state: TrixState, english: Boolean) {
-    if (state.doubledCards.isEmpty()) return
+private fun TrixPublicDoubleRibbon(state: TrixState, modifier: Modifier = Modifier) {
     val suitOrder = listOf(TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
     val playedKeys = buildSet {
         state.trickHistory.flatMap { it.plays }.forEach { add(it.card.key) }
@@ -955,61 +931,34 @@ private fun TrixPublicDoubleRibbon(state: TrixState, english: Boolean) {
             }
             .thenByDescending { it.key.substringAfter(":").toIntOrNull() ?: 0 },
     )
-    Column(
-        Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Text(
-            if (english) "PUBLIC DOUBLES" else "التدبيل المكشوف",
-            color = Color(0xFFFFDA82),
-            fontSize = 7.sp,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                orderedDoubles.forEach { (key, owner) ->
-                    val suit = runCatching { TrixSuit.valueOf(key.substringBefore(":")) }.getOrNull()
-                    val rank = key.substringAfter(":").toIntOrNull()
-                    if (suit != null && rank != null && owner in state.players.indices) {
-                        val wasPlayed = key in playedKeys
-                        val suitColor = if (suit.isRed) Color(0xFFFF9A9A) else Color(0xFFFFF1D4)
-                        Surface(
-                            color = Color(0xFF08251F).copy(alpha = if (wasPlayed) 0.5f else 0.96f),
-                            shape = RoundedCornerShape(8.dp),
-                            border = androidx.compose.foundation.BorderStroke(
-                                0.8.dp,
-                                Gold.copy(alpha = if (wasPlayed) 0.22f else 0.66f),
-                            ),
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            orderedDoubles.forEach { (key, owner) ->
+                val suit = runCatching { TrixSuit.valueOf(key.substringBefore(":")) }.getOrNull()
+                val rank = key.substringAfter(":").toIntOrNull()
+                if (suit != null && rank != null && owner in state.players.indices) {
+                    val played = key in playedKeys
+                    Surface(
+                        color = Color(0xFF08251F).copy(alpha = if (played) 0.48f else 0.9f),
+                        shape = RoundedCornerShape(7.dp),
+                        border = androidx.compose.foundation.BorderStroke(0.7.dp, Gold.copy(alpha = if (played) 0.2f else 0.62f)),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    TrixCard(suit, rank).display,
-                                    color = suitColor.copy(alpha = if (wasPlayed) 0.48f else 1f),
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Black,
-                                )
-                                Text(
-                                    state.players[owner].name.take(4),
-                                    color = Color.White.copy(alpha = if (wasPlayed) 0.42f else 0.76f),
-                                    fontSize = 6.sp,
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    "×2",
-                                    color = Gold.copy(alpha = if (wasPlayed) 0.5f else 1f),
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Black,
-                                )
-                            }
+                            Text(
+                                TrixCard(suit, rank).display,
+                                color = (if (suit.isRed) Color(0xFFFFA0A0) else Color(0xFFFFF1D4)).copy(alpha = if (played) 0.5f else 1f),
+                                fontSize = 8.sp, fontWeight = FontWeight.Black,
+                            )
+                            Text(
+                                state.players[owner].name.take(3),
+                                color = Color.White.copy(alpha = if (played) 0.4f else 0.72f),
+                                fontSize = 5.sp, maxLines = 1,
+                            )
+                            Text("×2", color = Gold.copy(alpha = if (played) 0.5f else 1f), fontSize = 7.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 }
@@ -1068,7 +1017,7 @@ private fun TrixOpponentSeat(
     if (!compact) {
         Column(
             modifier = modifier
-                .width(148.dp)
+                .width(166.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(Color(0xFF071A17).copy(alpha = 0.56f))
                 .border(0.8.dp, Gold.copy(alpha = if (active) 0.74f else 0.24f), RoundedCornerShape(12.dp))
@@ -1077,16 +1026,16 @@ private fun TrixOpponentSeat(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
-            TrixAvatar(player.name, active, secondsLeft, 44.dp)
-            Text(player.name, color = if (active) Color(0xFFFFE6A5) else Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("${player.cardsRemaining ?: player.hand.size}  •  ${player.score}", color = Color(0xFFEBD7AA), fontSize = 7.sp)
             if (cardsHorizontal) TrixCardBacksHorizontal(player.cardsRemaining ?: player.hand.size)
+            TrixAvatar(player.name, active, secondsLeft, 49.dp)
+            Text(player.name, color = if (active) Color(0xFFFFE6A5) else Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("${player.cardsRemaining ?: player.hand.size}  •  ${player.score}", color = Color(0xFFEBD7AA), fontSize = 8.sp)
         }
     } else {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 modifier = modifier
-                    .width(78.dp)
+                    .width(88.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF071A17).copy(alpha = 0.56f))
                     .border(0.8.dp, Gold.copy(alpha = if (active) 0.74f else 0.24f), RoundedCornerShape(10.dp))
@@ -1097,7 +1046,7 @@ private fun TrixOpponentSeat(
             ) {
                 if (!cardsNearCenter) TrixCardBacksVertical(player.cardsRemaining ?: player.hand.size)
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    TrixAvatar(player.name, active, secondsLeft, 34.dp)
+                    TrixAvatar(player.name, active, secondsLeft, 40.dp)
                     Text(player.name.take(7), color = if (active) Color(0xFFFFE6A5) else Color.White, fontSize = 6.sp, maxLines = 1)
                     Text(player.score.toString(), color = Color(0xFFEBD7AA), fontSize = 7.sp)
                 }
@@ -1120,7 +1069,7 @@ private fun TrixCardBacksHorizontal(count: Int) {
 private fun TrixCardBacksVertical(count: Int) {
     Column(verticalArrangement = Arrangement.spacedBy((-17).dp), horizontalAlignment = Alignment.CenterHorizontally) {
         repeat(count.coerceIn(0, 13)) {
-            TrixCardBack(Modifier.width(15.dp).height(22.dp))
+            TrixCardBack(Modifier.width(16.dp).height(24.dp))
         }
     }
 }
@@ -1252,71 +1201,76 @@ private fun TrixPlayedCard(
             },
             label = "trix-played-card-flight",
         ) { card ->
-            TrixCardTile(card, enabled = false, compact = true, onClick = {})
+            TrixCardTile(card, enabled = false, compact = false, onClick = {})
         }
         if (doubled) Text("×2", color = Gold, fontSize = 7.sp, fontWeight = FontWeight.Black)
     }
 }
 
 @Composable
-private fun TrixPreviousTrick(
+private fun TrixPreviousTrickFan(
     state: TrixState,
     trick: TrixTrick,
+    mySeat: Int,
     english: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.border(0.8.dp, Gold.copy(alpha = 0.48f), RoundedCornerShape(10.dp)),
-        color = Color(0xFF071C18).copy(alpha = 0.94f),
-        shape = RoundedCornerShape(10.dp),
+    Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        Column(
-            Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+        Text(
+            if (english) "LAST TRICK" else "الدق السابق",
+            color = Gold, fontSize = 6.sp, fontWeight = FontWeight.Black, maxLines = 1,
+        )
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                trick.plays.forEach { play ->
+                    val relativeSeat = (play.playerIndex - mySeat + 4) % 4
+                    val seatAlignment = when (relativeSeat) {
+                        0 -> Alignment.BottomCenter
+                        3 -> Alignment.CenterStart
+                        2 -> Alignment.TopCenter
+                        else -> Alignment.CenterEnd
+                    }
+                    TrixMiniPlayedCard(
+                        card = play.card,
+                        doubled = play.card.key in state.doubledCards,
+                        modifier = Modifier.align(seatAlignment),
+                    )
+                }
+            }
+        }
+        Text(
+            state.players[trick.winnerIndex].name.take(8),
+            color = Color(0xFF95DBB1), fontSize = 6.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun TrixMiniPlayedCard(card: TrixCard, doubled: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier) {
+        Surface(
+            modifier = Modifier.width(29.dp).height(42.dp),
+            color = Color(0xFFFFFCF4),
+            shape = RoundedCornerShape(4.dp),
+            shadowElevation = 2.dp,
+            border = androidx.compose.foundation.BorderStroke(0.65.dp, Color(0xFFC5B79A)),
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            TrixCardFaceContent(card, compact = true)
+        }
+        if (doubled) {
+            Surface(
+                modifier = Modifier.align(Alignment.BottomEnd).padding(1.dp),
+                color = Color(0xFFB47A20),
+                shape = RoundedCornerShape(3.dp),
             ) {
                 Text(
-                    if (english) "PREVIOUS TRICK  •  ${trick.number}" else "الدق السابق  •  ${trick.number}",
-                    color = Gold,
-                    fontSize = 7.sp,
-                    fontWeight = FontWeight.Black,
+                    "×2", color = Color.White, fontSize = 5.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 0.dp),
                 )
-                Text(
-                    (if (english) "Won by " else "أخذها ") + state.players[trick.winnerIndex].name,
-                    color = Color(0xFF95DBB1),
-                    fontSize = 7.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-            }
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    trick.plays.forEach { play ->
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(1.dp),
-                        ) {
-                            TrixBoardCardFace(play.card)
-                            Text(
-                                state.players[play.playerIndex].name.take(6),
-                                color = Color.White.copy(alpha = 0.9f),
-                                fontSize = 6.sp,
-                                maxLines = 1,
-                            )
-                            if (play.card.key in state.doubledCards) {
-                                Text("×2", color = Gold, fontSize = 6.sp, fontWeight = FontWeight.Black)
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -1411,13 +1365,14 @@ private fun TrixHandCard(
     enabled: Boolean,
     canDouble: Boolean,
     modifier: Modifier = Modifier,
+    cardHeight: Dp = 52.dp,
     onClick: () -> Unit,
     onDouble: () -> Unit,
 ) {
     Box(modifier) {
         Surface(
             modifier = Modifier.fillMaxWidth()
-                .height(52.dp)
+                .height(cardHeight)
                 .clickable(enabled = enabled, onClick = onClick),
             color = Color(0xFFFFFCF4),
             shape = RoundedCornerShape(5.dp),
