@@ -210,7 +210,7 @@ class TrixEngineTest {
         assertEquals(3, afterFirst.currentTurn)
         val afterSecond = TrixEngine.playCard(afterFirst, 3, TrixCard(TrixSuit.SPADES, 4), 3_000)
         assertEquals(2, afterSecond.currentTurn)
-        assertEquals("clockwise", TrixEngine.TURN_DIRECTION)
+        assertEquals("left", TrixEngine.TURN_DIRECTION)
     }
 
     @Test fun contractStartsWithPublicDoubleChoiceAndThenBeginsPlay() {

@@ -288,7 +288,7 @@ object TrixEngine {
         if (plays.size < 4) {
             return base.copy(
                 trickPlays = plays,
-                currentTurn = nextSeatClockwise(playerIndex),
+                currentTurn = nextSeatToLeft(playerIndex),
                 deadlineAt = now + TURN_TIMEOUT_MS,
             )
         }
@@ -417,7 +417,8 @@ object TrixEngine {
         }
     }
 
-    private fun nextSeatClockwise(seat: Int): Int = (seat + 3) % 4
+    // Seat +3 is the physically adjacent seat on the local player's left.
+    private fun nextSeatToLeft(seat: Int): Int = (seat + 3) % 4
 
     private fun finishContract(state: TrixState, now: Long, random: Random): TrixState {
         val completed = state.contract ?: return state

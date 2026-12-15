@@ -404,24 +404,22 @@ fun TrixTableScreen(
         state.kingdom,
         state.contract,
         state.trickHistory.lastOrNull()?.number,
-        state.status,
     ) {
         val latest = state.trickHistory.lastOrNull()
         if (latest == null) {
             lastObservedTrickNumber = 0
-            if (state.status != TrixStatus.TRICK_REVEAL) onlineRevealTrick = null
+            onlineRevealTrick = null
             return@LaunchedEffect
         }
         if (latest.number > lastObservedTrickNumber) {
             lastObservedTrickNumber = latest.number
-            if (state.status != TrixStatus.TRICK_REVEAL) {
-                onlineRevealTrick = latest
-                delay(TrixEngine.TRICK_REVEAL_MS)
-                if (onlineRevealTrick?.number == latest.number) onlineRevealTrick = null
-            } else {
-                onlineRevealTrick = null
-            }
+            onlineRevealTrick = if (state.status == TrixStatus.TRICK_REVEAL) null else latest
         }
+    }
+    LaunchedEffect(onlineRevealTrick?.number) {
+        val pendingReveal = onlineRevealTrick ?: return@LaunchedEffect
+        delay(TrixEngine.TRICK_REVEAL_MS)
+        if (onlineRevealTrick?.number == pendingReveal.number) onlineRevealTrick = null
     }
     val isShowingReveal = state.status == TrixStatus.TRICK_REVEAL || onlineRevealTrick != null
     val shownTrick = when {
