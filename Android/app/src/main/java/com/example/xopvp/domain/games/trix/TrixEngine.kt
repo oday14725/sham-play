@@ -376,7 +376,8 @@ object TrixEngine {
                 }
                 if (penalty != 0) {
                     val doubler = state.doubledCards[card.key]
-                    if (doubler != null) {
+                    if (doubler != null && doubler != winner) {
+                        // The doubler is compensated only when another player takes the card.
                         players[doubler] = players[doubler].copy(score = players[doubler].score + kotlin.math.abs(penalty))
                     }
                     val actualPenalty = if (doubler != null) penalty * 2 else penalty

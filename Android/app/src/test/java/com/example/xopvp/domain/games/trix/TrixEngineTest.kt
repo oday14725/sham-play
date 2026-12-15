@@ -63,18 +63,19 @@ class TrixEngineTest {
         }
     }
 
-    @Test fun doubledQueenHasDoublePenaltyAndRewardsDoubler() {
+    @Test fun doubledQueenCompensatesDoublerOnlyWhenAnotherPlayerTakesIt() {
         val state = prepared(TrixContract.QUEENS, resolveDoubles = false)
         val queen = TrixCard(TrixSuit.DIAMONDS, 12)
         val doubled = TrixEngine.resolveDoubling(state, 0, listOf(queen), 1_500)
         val ready = TrixEngine.resolveDoubling(doubled, 1, emptyList(), 1_500)
         var current = TrixEngine.playCard(ready, 0, queen, 2_000)
-        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.DIAMONDS, 4), 3_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.DIAMONDS, 14), 3_000)
         current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.DIAMONDS, 3), 4_000)
         current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.DIAMONDS, 2), 5_000)
-        assertEquals(-25, current.players[0].score)
+        assertEquals(25, current.players[0].score)
         assertEquals(0, current.players[1].score)
-        assertEquals(0, current.trickHistory.single().winnerIndex)
+        assertEquals(-50, current.players[3].score)
+        assertEquals(3, current.trickHistory.single().winnerIndex)
     }
 
     @Test fun trixOpensAtJacksAndGrowsByAdjacentRanks() {
@@ -249,13 +250,27 @@ class TrixEngineTest {
         val king = TrixCard(TrixSuit.HEARTS, 13)
         val doubled = TrixEngine.resolveDoubling(state, 0, listOf(king), 1_500)
         var current = TrixEngine.playCard(doubled, 0, king, 2_000)
-        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.HEARTS, 4), 3_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.HEARTS, 14), 3_000)
         current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.HEARTS, 3), 4_000)
         current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.HEARTS, 2), 5_000)
-        assertEquals(-75, current.players[0].score)
+        assertEquals(75, current.players[0].score)
+        assertEquals(-150, current.players[3].score)
         assertEquals(0, current.players[1].score)
         assertEquals(TrixStatus.SELECTING, current.status)
         assertEquals(TrixContract.KING_HEARTS, current.completedContract)
+    }
+
+    @Test fun doubledKingDoesNotCompensateTheDoublerWhenTheyTakeTheirOwnCard() {
+        val state = prepared(TrixContract.KING_HEARTS, resolveDoubles = false)
+        val king = TrixCard(TrixSuit.HEARTS, 13)
+        val doubled = TrixEngine.resolveDoubling(state, 0, listOf(king), 1_500)
+        var current = TrixEngine.playCard(doubled, 0, king, 2_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.HEARTS, 4), 3_000)
+        current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.HEARTS, 3), 4_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.HEARTS, 2), 5_000)
+        assertEquals(-150, current.players[0].score)
+        assertEquals(0, current.players[3].score)
+        assertEquals(TrixStatus.SELECTING, current.status)
     }
 
     @Test fun tricksContractDeducts15PointsFromEachTrickWinner() {
