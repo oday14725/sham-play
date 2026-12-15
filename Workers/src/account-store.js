@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { isValidPasswordLength } from "./password-policy.js";
-import { getPaidTable } from "./game-tables.js";
+import { getPaidTable, getTrixPaidTable } from "./game-tables.js";
 import { tronAddressHex } from "./tron-verifier.js";
 import {
   assertMatchEntryReservation,
@@ -808,11 +808,11 @@ export class AccountStore extends DurableObject {
         new Set(playerIds).size !== 4) {
       throw new Error("invalid-match");
     }
-    const table = getPaidTable(entryCoins);
+    const table = getTrixPaidTable(entryCoins);
     if (!table) throw new Error("invalid-match-table");
     const entryMicros = table.entryCoins * 1_000_000;
-    const prizeMicros = entryMicros * 3;
-    const feeMicros = entryMicros;
+    const prizeMicros = table.prizeCoins * 1_000_000;
+    const feeMicros = table.feeCoins * 1_000_000;
     if (!Number.isSafeInteger(prizeMicros) || !Number.isSafeInteger(feeMicros) ||
         prizeMicros + feeMicros !== entryMicros * 4) {
       throw new Error("invalid-match-table");
