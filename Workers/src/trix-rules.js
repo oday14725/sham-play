@@ -26,7 +26,7 @@ function shuffledDeck() {
 }
 
 export function cardKey(card) {
-  return \`\${card.suit}:\${card.rank}\`;
+  return `${card.suit}:${card.rank}`;
 }
 
 export function isValidTrixCard(value) {
