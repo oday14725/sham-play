@@ -89,8 +89,9 @@ fun TrixOnlineScreen(
     var queueStatus by remember { mutableStateOf(false) }
     var queueExpired by remember { mutableStateOf(false) }
     var queueDeadlineAt by remember { mutableLongStateOf(0L) }
-    var queueSecondsLeft by remember { mutableStateOf(180) }
+    var queueSecondsLeft by remember { mutableStateOf(60) }
     var waitingCount by remember { mutableStateOf(1) }
+    var queueSeatLabels by remember { mutableStateOf(List<String?>(4) { null }) }
     var mySeat by remember { mutableStateOf(-1) }
     var gameState by remember { mutableStateOf<TrixState?>(null) }
     var currentPlayers by remember { mutableStateOf(listOf<String>()) }
@@ -257,7 +258,7 @@ fun TrixOnlineScreen(
                     connectionStatus = "authenticating"
                     queueStatus = true
                     queueExpired = false
-                    queueDeadlineAt = System.currentTimeMillis() + 180_000L
+                    queueDeadlineAt = System.currentTimeMillis() + 60_000L
                     MatchKeepAliveService.start(
                         context,
                         token,
@@ -279,6 +280,7 @@ fun TrixOnlineScreen(
                             webSocket.send(JSONObject()
                                 .put("type", "find_match")
                                 .put("entryCoins", entryCoins)
+                                .put("gameType", "trix")
                                 .toString())
                         } else {
                             scope.launch { queueStatus = false }
@@ -290,9 +292,14 @@ fun TrixOnlineScreen(
                             queueExpired = false
                             queueDeadlineAt = event.optLong(
                                 "deadlineAt",
-                                System.currentTimeMillis() + 180_000L,
+                                System.currentTimeMillis() + 60_000L,
                             )
-                            waitingCount = event.optInt("waitingCount", 1).coerceAtLeast(1)
+                            waitingCount = event.optInt("waitingCount", 1).coerceIn(0, 4)
+                            val seats = event.optJSONArray("queueSeats")
+                            queueSeatLabels = List(4) { index ->
+                                if (seats == null || seats.isNull(index)) null
+                                else seats.optString(index).takeIf { it.isNotBlank() && it != "null" }
+                            }
                             MatchKeepAliveService.update(
                                 context,
                                 if (english) "Waiting for ${4 - waitingCount} more Trix players..." else "بانتظار ${4 - waitingCount} لاعبين لإكمال طاولة تركس...",
@@ -304,6 +311,8 @@ fun TrixOnlineScreen(
                             mySeat = event.optInt("seat", -1).coerceIn(0, 3)
                             val names = event.optJSONArray("players") ?: JSONArray()
                             currentPlayers = (0 until names.length()).map { names.optString(it) }
+                            queueSeatLabels = List(4) { null }
+                            waitingCount = 4
                             queueStatus = false
                             queueExpired = false
                             gameOver = false
@@ -367,10 +376,12 @@ fun TrixOnlineScreen(
                     }
                     "queue_timeout" -> scope.launch {
                         queueStatus = false
+                        queueSeatLabels = List(4) { null }
+                        waitingCount = 0
                         queueExpired = true
                         queueDeadlineAt = 0L
                         connectionStatus = "queue-expired"
-                        errorMessage = if (english) "No four-player Trix table was found in three minutes." else "لم تكتمل طاولة تركس بأربعة لاعبين خلال ثلاث دقائق."
+                        errorMessage = if (english) "No four-player Trix table was found in one minute." else "لم تكتمل طاولة تركس بأربعة لاعبين خلال دقيقة."
                         MatchKeepAliveService.stop(context)
                     }
                     "error" -> {
@@ -378,6 +389,8 @@ fun TrixOnlineScreen(
                         scope.launch {
                             queueStatus = false
                             queueDeadlineAt = 0L
+                            queueSeatLabels = List(4) { null }
+                            waitingCount = 0
                             errorMessage = when (code) {
                                 "unauthorized" -> if (english) "Your session expired. Sign in again." else "انتهت الجلسة. سجّل الدخول مجدداً."
                                 "invalid-match-table" -> if (english) "Invalid table selection." else "اختيار الطاولة غير صالح."
@@ -462,7 +475,7 @@ fun TrixOnlineScreen(
 
     LaunchedEffect(queueStatus, queueDeadlineAt) {
         while (queueStatus) {
-            val endAt = if (queueDeadlineAt > 0L) queueDeadlineAt else System.currentTimeMillis() + 180_000L
+            val endAt = if (queueDeadlineAt > 0L) queueDeadlineAt else System.currentTimeMillis() + 60_000L
             val remaining = ((endAt - System.currentTimeMillis() + 999L) / 1_000L).toInt()
             queueSecondsLeft = remaining.coerceIn(0, 180)
             if (remaining <= 0) break
@@ -607,7 +620,7 @@ fun TrixOnlineScreen(
                         errorMessage = ""
                         queueExpired = false
                         queueStatus = true
-                        queueDeadlineAt = System.currentTimeMillis() + 180_000L
+                        queueDeadlineAt = System.currentTimeMillis() + 60_000L
                         waitingCount = 1
                         MatchKeepAliveService.update(
                             context,
@@ -636,6 +649,10 @@ fun TrixOnlineScreen(
             leftGlyph = "♠♥",
             rightGlyph = "3 seats",
             secondsRemaining = queueSecondsLeft,
+            totalSeconds = 60,
+            seatCount = 4,
+            seatLabels = queueSeatLabels,
+            waitingCount = waitingCount,
             onCancel = { leaveAndBack() },
         )
     }
