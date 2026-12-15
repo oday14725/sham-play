@@ -516,7 +516,7 @@ fun TrixTableScreen(
                 if (state.doubledCards.isNotEmpty()) {
                     TrixPublicDoubleRibbon(
                         state = state,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 91.dp),
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 116.dp),
                     )
                 }
                 TrixOpponentSeat(
@@ -1018,9 +1018,6 @@ private fun TrixOpponentSeat(
         Column(
             modifier = modifier
                 .width(166.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF071A17).copy(alpha = 0.56f))
-                .border(0.8.dp, Gold.copy(alpha = if (active) 0.74f else 0.24f), RoundedCornerShape(12.dp))
                 .padding(horizontal = 4.dp, vertical = 3.dp)
                 .animateContentSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1036,10 +1033,7 @@ private fun TrixOpponentSeat(
             Row(
                 modifier = modifier
                     .width(88.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF071A17).copy(alpha = 0.56f))
-                    .border(0.8.dp, Gold.copy(alpha = if (active) 0.74f else 0.24f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 2.dp, vertical = 4.dp)
+                    .padding(horizontal = 1.dp, vertical = 3.dp)
                     .animateContentSize(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
