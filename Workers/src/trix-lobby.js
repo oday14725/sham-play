@@ -3,7 +3,7 @@ import { getPaidTable } from "./game-tables.js";
 import { getTurnDeadline, hasTurnExpired, MATCH_QUEUE_TIMEOUT_MS } from "./game-timing.js";
 import {
   applyTrixTimeout, createTrixGame, eligibleTrixDoubleCards, legalTrixCards,
-  passTrixTurn, playTrixCard, resolveTrixDouble, selectTrixContract,
+  passTrixTurn, playTrixCard, resolveTrixDouble, selectTrixContract, serializeTrixTable,
 } from "./trix-rules.js";
 
 const ROOM_HISTORY_MS = 7 * 24 * 60 * 60 * 1_000;
@@ -305,7 +305,7 @@ export class TrixLobby extends DurableObject {
       deadlineAt: state.deadlineAt,
       trickPlays: state.trickPlays,
       trickHistory: state.trickHistory,
-      trixTable: state.trixTable,
+      trixTable: serializeTrixTable(state.trixTable),
       placements: state.placements,
       doubledCards: state.doubledCards,
       completedContract: state.completedContract,
