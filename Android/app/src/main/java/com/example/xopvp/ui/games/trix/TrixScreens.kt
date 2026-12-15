@@ -489,6 +489,7 @@ fun TrixTableScreen(
                 .padding(3.dp)
                 .border(0.8.dp, Color(0xFFFFD978).copy(alpha = 0.42f), RoundedCornerShape(28.dp)),
         ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(Modifier.fillMaxSize()) {
                 Canvas(Modifier.fillMaxSize()) {
                     val spacing = 8.dp.toPx()
@@ -572,13 +573,8 @@ fun TrixTableScreen(
                         Box(Modifier.fillMaxWidth().height(132.dp), contentAlignment = Alignment.Center) {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 shownTrick.forEach { play ->
-                                    val relativeSeat = (play.playerIndex - mySeat + 4) % 4
-                                    val seatAlignment = when (relativeSeat) {
-                                        0 -> Alignment.BottomCenter
-                                        3 -> Alignment.CenterStart
-                                        2 -> Alignment.TopCenter
-                                        else -> Alignment.CenterEnd
-                                    }
+                                    val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
+                                    val seatAlignment = trixPhysicalSeatAlignment(relativeSeat)
                                     Box(Modifier.align(seatAlignment).padding(3.dp)) {
                                         TrixCardTile(play.card, enabled = false, compact = false, onClick = {})
                                     }
@@ -613,6 +609,7 @@ fun TrixTableScreen(
                         TrixDoubleWaiting(english, Modifier.align(Alignment.Center).padding(horizontal = 18.dp))
                     }
                 }
+            }
             }
         }
 
@@ -863,6 +860,15 @@ private fun TrixDoubleWaiting(english: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
+private fun trixRelativeSeat(mySeat: Int, seat: Int): Int = (seat - mySeat + 4) % 4
+
+private fun trixPhysicalSeatAlignment(relativeSeat: Int): Alignment = when (relativeSeat) {
+    0 -> Alignment.BottomCenter
+    1 -> Alignment.CenterEnd
+    2 -> Alignment.TopCenter
+    else -> Alignment.CenterStart
+}
+
 @Composable
 private fun TrixSeatScoreMap(state: TrixState, mySeat: Int, english: Boolean) {
     val top = state.players[(mySeat + 2) % 4]
@@ -977,6 +983,54 @@ private fun TrixCardBacksVertical(count: Int, exposed: List<TrixCard> = emptyLis
 }
 
 @Composable
+private fun TrixCardBack(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(3.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFFB72E3D), Color(0xFF6D1422), Color(0xFF9B1E2D))))
+            .border(0.8.dp, Color(0xFF4A111A), RoundedCornerShape(3.dp)),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val gap = 5.dp.toPx()
+            var x = -size.height
+            while (x < size.width) {
+                drawLine(
+                    color = Color(0xFFFFD4B4).copy(alpha = 0.22f),
+                    start = androidx.compose.ui.geometry.Offset(x, 0f),
+                    end = androidx.compose.ui.geometry.Offset(x + size.height, size.height),
+                    strokeWidth = 0.65.dp.toPx(),
+                )
+                drawLine(
+                    color = Color(0xFF3E0B17).copy(alpha = 0.24f),
+                    start = androidx.compose.ui.geometry.Offset(x + size.height, 0f),
+                    end = androidx.compose.ui.geometry.Offset(x, size.height),
+                    strokeWidth = 0.65.dp.toPx(),
+                )
+                x += gap
+            }
+            val inset = 2.dp.toPx()
+            drawRoundRect(
+                color = Color(0xFFFFD28B).copy(alpha = 0.9f),
+                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                size = androidx.compose.ui.geometry.Size(size.width - 2f * inset, size.height - 2f * inset),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.65.dp.toPx()),
+            )
+            drawCircle(
+                color = Color(0xFFFFE3A0).copy(alpha = 0.7f),
+                radius = size.minDimension * 0.14f,
+                center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.7.dp.toPx()),
+            )
+        }
+        Box(
+            Modifier.fillMaxSize().padding(4.dp)
+                .border(0.45.dp, Color(0xFFFFD8A1).copy(alpha = 0.58f), RoundedCornerShape(2.dp)),
+        ) { }
+    }
+}
+
+@Composable
 private fun TrixExposedDoubleCard(card: TrixCard, modifier: Modifier = Modifier) {
     Box(modifier) {
         Surface(
@@ -1068,13 +1122,8 @@ private fun TrixPreviousTrickFan(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(Modifier.width(112.dp).height(62.dp), contentAlignment = Alignment.Center) {
                 trick.plays.take(4).forEach { play ->
-                    val relativeSeat = (play.playerIndex - mySeat + 4) % 4
-                    val seatAlignment = when (relativeSeat) {
-                        0 -> Alignment.BottomCenter
-                        1 -> Alignment.CenterEnd
-                        2 -> Alignment.TopCenter
-                        else -> Alignment.CenterStart
-                    }
+                    val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
+                    val seatAlignment = trixPhysicalSeatAlignment(relativeSeat)
                     TrixMiniPlayedCard(
                         card = play.card,
                         doubled = play.card.key in state.doubledCards,
