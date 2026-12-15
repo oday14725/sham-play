@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -136,6 +136,7 @@ fun MatchmakingOverlay(
                                 repeat(4) { index ->
                                     val username = seatLabels.getOrNull(index)?.takeIf { it.isNotBlank() }
                                     MatchmakingSeat(
+                                        modifier = Modifier.weight(1f),
                                         index = index,
                                         username = username,
                                         english = english,
@@ -239,6 +240,7 @@ fun MatchmakingOverlay(
 @Composable
 @Composable
 private fun MatchmakingSeat(
+    modifier: Modifier,
     index: Int,
     username: String?,
     english: Boolean,
@@ -247,7 +249,7 @@ private fun MatchmakingSeat(
     val filled = !username.isNullOrBlank()
     val color = if (filled) SearchGold else SearchCyan.copy(alpha = 0.75f)
     Column(
-        modifier = Modifier.width(68.dp),
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
