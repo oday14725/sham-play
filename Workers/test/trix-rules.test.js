@@ -14,7 +14,7 @@ import {
 const card = (suit, rank) => ({ suit, rank });
 function fixture(hands, overrides = {}) {
   const players = hands.map((hand, index) => ({
-    user: { id: \`user-\${index}\`, username: \`P\${index + 1}\` },
+    user: { id: `user-${index}`, username: `P${index + 1}` },
     hand: [...hand],
     score: 0,
     tricksWon: 0,
@@ -47,12 +47,12 @@ function fixture(hands, overrides = {}) {
 }
 
 test("a Trix match starts with four unique 13-card hands and the seven of hearts holder as king", () => {
-  const users = [0, 1, 2, 3].map((index) => ({ id: \`user-\${index}\`, username: \`P\${index + 1}\` }));
+  const users = [0, 1, 2, 3].map((index) => ({ id: `user-${index}`, username: `P${index + 1}` }));
   const state = createTrixGame(users, 1_000);
   assert.equal(state.players.length, 4);
   assert.deepEqual(state.players.map((player) => player.hand.length), [13, 13, 13, 13]);
   const cards = state.players.flatMap((player) => player.hand);
-  assert.equal(new Set(cards.map((item) => \`\${item.suit}:\${item.rank}\`)).size, 52);
+  assert.equal(new Set(cards.map((item) => `${item.suit}:${item.rank}`)).size, 52);
   assert.ok(state.players[state.kingIndex].hand.some((item) => item.suit === "HEARTS" && item.rank === 7));
   assert.equal(state.currentTurn, state.kingIndex);
   assert.equal(state.status, "selecting");
