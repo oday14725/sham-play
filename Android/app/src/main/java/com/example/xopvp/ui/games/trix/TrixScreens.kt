@@ -1127,7 +1127,7 @@ private fun TrixCardBack(modifier: Modifier = Modifier) {
         Box(
             Modifier.fillMaxSize().padding(4.dp)
                 .border(0.45.dp, Color(0xFFFFD8A1).copy(alpha = 0.58f), RoundedCornerShape(2.dp)),
-        )
+        ) { }
     }
 }
 @Composable
@@ -1422,7 +1422,7 @@ private fun TrixCardFaceContent(card: TrixCard, compact: Boolean) {
             )
             drawCircle(
                 color = Color(0xFFD1B77F).copy(alpha = 0.11f),
-                radius = size.minDimension * 0.22f,
+                radius = minOf(size.width, size.height) * 0.22f,
                 center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f),
             )
             drawLine(
