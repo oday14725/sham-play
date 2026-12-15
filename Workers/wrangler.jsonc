@@ -23,6 +23,10 @@
       {
         "name": "GAME_LOBBY",
         "class_name": "GameLobby"
+      },
+      {
+        "name": "TRIX_LOBBY",
+        "class_name": "TrixLobby"
       }
     ]
   },
@@ -37,6 +41,12 @@
       "tag": "v2",
       "new_sqlite_classes": [
         "GameLobby"
+      ]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": [
+        "TrixLobby"
       ]
     }
   ]
