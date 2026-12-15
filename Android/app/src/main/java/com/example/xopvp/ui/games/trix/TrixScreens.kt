@@ -1263,12 +1263,13 @@ private fun TrixBoardView(state: TrixState, english: Boolean) {
     // Match the source table's suit lanes: spades, hearts, clubs, diamonds.
     // The Jack opens a lane; thereafter only the two exposed ends are playable.
     val order = listOf(14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2)
-    Row(
-        modifier = Modifier.fillMaxWidth().height(174.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS).forEach { suit ->
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(174.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS).forEach { suit ->
             val placed = state.trixBoard[suit].orEmpty()
             val nextRanks = if (placed.isEmpty()) {
                 setOf(11)
@@ -1278,7 +1279,7 @@ private fun TrixBoardView(state: TrixState, english: Boolean) {
             }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy((-24).dp),
+                verticalArrangement = Arrangement.spacedBy((-23).dp),
             ) {
                 order.forEach { rank ->
                     when {
@@ -1286,6 +1287,7 @@ private fun TrixBoardView(state: TrixState, english: Boolean) {
                         rank in nextRanks -> TrixBoardSlot(TrixCard(suit, rank), highlighted = true)
                     }
                 }
+            }
             }
         }
     }
@@ -1304,7 +1306,7 @@ private fun TrixBoardView(state: TrixState, english: Boolean) {
 private fun TrixBoardCardFace(card: TrixCard) {
     val suitColor = if (card.suit.isRed) Color(0xFFC52E40) else Color(0xFF17243A)
     Surface(
-        modifier = Modifier.width(24.dp).height(36.dp),
+        modifier = Modifier.width(23.dp).height(34.dp),
         color = Color(0xFFFFFCF4),
         shape = RoundedCornerShape(3.dp),
         shadowElevation = 1.dp,
@@ -1325,7 +1327,7 @@ private fun TrixBoardCardFace(card: TrixCard) {
 private fun TrixBoardSlot(card: TrixCard, highlighted: Boolean) {
     val accent = if (highlighted) Color(0xFF70E0A2) else Color.Transparent
     Surface(
-        modifier = Modifier.width(24.dp).height(36.dp),
+        modifier = Modifier.width(23.dp).height(34.dp),
         color = Color(0xFF0A3028).copy(alpha = 0.72f),
         shape = RoundedCornerShape(3.dp),
         border = androidx.compose.foundation.BorderStroke(0.8.dp, accent.copy(alpha = 0.88f)),
