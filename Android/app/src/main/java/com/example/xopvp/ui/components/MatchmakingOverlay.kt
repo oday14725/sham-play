@@ -238,7 +238,6 @@ fun MatchmakingOverlay(
 }
 
 @Composable
-@Composable
 private fun MatchmakingSeat(
     modifier: Modifier,
     index: Int,
@@ -291,6 +290,7 @@ private fun MatchmakingSeat(
     }
 }
 
+@Composable
 private fun SearchPlayer(
     glyph: String,
     caption: String,
