@@ -140,7 +140,7 @@ function applySecurityHeaders(response) {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-export { AccountStore, GameLobby };
+export { AccountStore, GameLobby, TrixLobby };
 
 export default {
   async fetch(request, env) {
@@ -351,5 +351,3 @@ export default {
     }
   },
 };
-
-export { AccountStore, GameLobby, TrixLobby };
