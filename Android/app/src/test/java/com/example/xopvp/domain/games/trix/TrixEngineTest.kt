@@ -64,7 +64,15 @@ class TrixEngineTest {
     }
 
     @Test fun doubledQueenCompensatesDoublerOnlyWhenAnotherPlayerTakesIt() {
-        val state = prepared(TrixContract.QUEENS, resolveDoubles = false)
+        val baseState = prepared(TrixContract.QUEENS, resolveDoubles = false)
+        val state = baseState.copy(
+            players = baseState.players.mapIndexed { seat, player ->
+                if (seat == 3) player.copy(
+                    hand = player.hand - TrixCard(TrixSuit.DIAMONDS, 4) +
+                        TrixCard(TrixSuit.DIAMONDS, 14),
+                ) else player
+            },
+        )
         val queen = TrixCard(TrixSuit.DIAMONDS, 12)
         val doubled = TrixEngine.resolveDoubling(state, 0, listOf(queen), 1_500)
         val ready = TrixEngine.resolveDoubling(doubled, 1, emptyList(), 1_500)
@@ -246,7 +254,15 @@ class TrixEngineTest {
         assertThrows(IllegalArgumentException::class.java) { TrixEngine.pass(state, 0, 2_000) }
     }
     @Test fun doubledKingOfHeartsHasDoublePenaltyAndRewardsDoubler() {
-        val state = prepared(TrixContract.KING_HEARTS, resolveDoubles = false)
+        val baseState = prepared(TrixContract.KING_HEARTS, resolveDoubles = false)
+        val state = baseState.copy(
+            players = baseState.players.mapIndexed { seat, player ->
+                if (seat == 3) player.copy(
+                    hand = player.hand - TrixCard(TrixSuit.HEARTS, 4) +
+                        TrixCard(TrixSuit.HEARTS, 14),
+                ) else player
+            },
+        )
         val king = TrixCard(TrixSuit.HEARTS, 13)
         val doubled = TrixEngine.resolveDoubling(state, 0, listOf(king), 1_500)
         var current = TrixEngine.playCard(doubled, 0, king, 2_000)
