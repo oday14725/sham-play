@@ -1,0 +1,170 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createTrixGame,
+  legalTrixCards,
+  eligibleTrixDoubleCards,
+  resolveTrixDouble,
+  selectTrixContract,
+  playTrixCard,
+  passTrixTurn,
+  applyTrixTimeout,
+} from "../src/trix-rules.js";
+
+const card = (suit, rank) => ({ suit, rank });
+function fixture(hands, overrides = {}) {
+  const players = hands.map((hand, index) => ({
+    user: { id: \`user-\${index}\`, username: \`P\${index + 1}\` },
+    hand: [...hand],
+    score: 0,
+    tricksWon: 0,
+    finishPlace: null,
+    botControlled: false,
+  }));
+  return {
+    players,
+    kingdom: 0,
+    firstKingIndex: 0,
+    kingIndex: 0,
+    currentTurn: 0,
+    contract: "tricks",
+    usedContracts: [],
+    status: "playing",
+    deadlineAt: 20_000,
+    trickPlays: [],
+    trickHistory: [],
+    trixTable: { HEARTS: [], DIAMONDS: [], CLUBS: [], SPADES: [] },
+    placements: [],
+    doubledCards: {},
+    completedContract: null,
+    lastPlay: null,
+    winnerIndex: null,
+    doublePending: [],
+    passes: [0, 0, 0, 0],
+    lastPassSeat: null,
+    ...overrides,
+  };
+}
+
+test("a Trix match starts with four unique 13-card hands and the seven of hearts holder as king", () => {
+  const users = [0, 1, 2, 3].map((index) => ({ id: \`user-\${index}\`, username: \`P\${index + 1}\` }));
+  const state = createTrixGame(users, 1_000);
+  assert.equal(state.players.length, 4);
+  assert.deepEqual(state.players.map((player) => player.hand.length), [13, 13, 13, 13]);
+  const cards = state.players.flatMap((player) => player.hand);
+  assert.equal(new Set(cards.map((item) => \`\${item.suit}:\${item.rank}\`)).size, 52);
+  assert.ok(state.players[state.kingIndex].hand.some((item) => item.suit === "HEARTS" && item.rank === 7));
+  assert.equal(state.currentTurn, state.kingIndex);
+  assert.equal(state.status, "selecting");
+});
+
+test("trick turns advance from the player to the right, then top, then left", () => {
+  let state = fixture([
+    [card("SPADES", 13)],
+    [card("SPADES", 2)],
+    [card("SPADES", 3)],
+    [card("SPADES", 14)],
+  ]);
+  state = playTrixCard(state, 0, card("SPADES", 13), 1_000);
+  assert.equal(state.currentTurn, 1);
+  state = playTrixCard(state, 1, card("SPADES", 2), 2_000);
+  assert.equal(state.currentTurn, 2);
+  state = playTrixCard(state, 2, card("SPADES", 3), 3_000);
+  assert.equal(state.currentTurn, 3);
+  state = playTrixCard(state, 3, card("SPADES", 14), 4_000);
+  assert.equal(state.status, "trick_reveal");
+  assert.equal(state.trickPlays.length, 4);
+  assert.equal(state.trickHistory.length, 1);
+  assert.equal(state.trickHistory[0].winnerIndex, 3);
+  assert.equal(state.currentTurn, 3);
+  assert.equal(state.deadlineAt, 5_000);
+});
+
+test("players must follow the lead suit when they hold it", () => {
+  const state = fixture([
+    [card("SPADES", 13), card("HEARTS", 2)],
+    [card("SPADES", 2), card("HEARTS", 4)],
+    [card("DIAMONDS", 3)],
+    [card("CLUBS", 4)],
+  ]);
+  const lead = playTrixCard(state, 0, card("SPADES", 13), 1_000);
+  assert.deepEqual(legalTrixCards(lead, 1), [card("SPADES", 2)]);
+  assert.throws(() => playTrixCard(lead, 1, card("HEARTS", 4), 2_000), /illegal-trix-card/);
+});
+
+test("a doubled queen is revealed, scores double penalty, and compensates its doubler only when another seat wins", () => {
+  let state = fixture([
+    [card("DIAMONDS", 12)],
+    [card("DIAMONDS", 2)],
+    [card("DIAMONDS", 3)],
+    [card("DIAMONDS", 14)],
+  ], {
+    contract: "queens",
+    status: "doubling",
+    doublePending: [0, 1],
+  });
+  assert.deepEqual(eligibleTrixDoubleCards(state, 0), [card("DIAMONDS", 12)]);
+  state = resolveTrixDouble(state, 0, [card("DIAMONDS", 12)], 1_000);
+  assert.equal(state.status, "doubling");
+  assert.equal(state.doubledCards["DIAMONDS:12"], 0);
+  state = resolveTrixDouble(state, 1, [], 1_100);
+  assert.equal(state.status, "playing");
+  state = playTrixCard(state, 0, card("DIAMONDS", 12), 2_000);
+  state = playTrixCard(state, 1, card("DIAMONDS", 2), 3_000);
+  state = playTrixCard(state, 2, card("DIAMONDS", 3), 4_000);
+  state = playTrixCard(state, 3, card("DIAMONDS", 14), 5_000);
+  assert.equal(state.trickHistory[0].winnerIndex, 3);
+  assert.equal(state.players[0].score, 25);
+  assert.equal(state.players[3].score, -50);
+});
+
+test("Trix opens each suit at its jack and automatically passes players with no legal adjacent card", () => {
+  let state = fixture([
+    [card("CLUBS", 11)],
+    [card("HEARTS", 9)],
+    [card("CLUBS", 10)],
+    [card("DIAMONDS", 8)],
+  ], {
+    contract: "trix",
+    trixTable: { HEARTS: [], DIAMONDS: [], CLUBS: [], SPADES: [] },
+  });
+  assert.deepEqual(legalTrixCards(state, 0), [card("CLUBS", 11)]);
+  const selected = selectTrixContract({ ...state, status: "selecting" }, 0, "trix", 1_000);
+  assert.equal(selected.status, "playing");
+  assert.equal(selected.currentTurn, 0);
+  state = playTrixCard(selected, 0, card("CLUBS", 11), 2_000);
+  assert.equal(state.currentTurn, 2);
+  assert.equal(state.passes[1], 1);
+  assert.equal(state.lastPassSeat, 1);
+  assert.deepEqual(legalTrixCards(state, 2), [card("CLUBS", 10)]);
+});
+
+test("Trix passing is rejected while a legal card exists", () => {
+  const state = fixture([
+    [card("CLUBS", 11)],
+    [card("CLUBS", 10)],
+    [card("DIAMONDS", 8)],
+    [card("HEARTS", 9)],
+  ], { contract: "trix" });
+  assert.throws(() => passTrixTurn(state, 0, 2_000), /playable-card-available/);
+});
+
+test("a completed trick remains visible for one second before the next turn begins", () => {
+  let state = fixture([
+    [card("SPADES", 13)],
+    [card("SPADES", 2)],
+    [card("SPADES", 3)],
+    [card("SPADES", 14)],
+  ]);
+  state = playTrixCard(state, 0, card("SPADES", 13), 1_000);
+  state = playTrixCard(state, 1, card("SPADES", 2), 2_000);
+  state = playTrixCard(state, 2, card("SPADES", 3), 3_000);
+  state = playTrixCard(state, 3, card("SPADES", 14), 4_000);
+  assert.equal(state.status, "trick_reveal");
+  assert.equal(state.trickPlays.length, 4);
+  assert.equal(applyTrixTimeout(state, 4_999).status, "trick_reveal");
+  const next = applyTrixTimeout(state, 5_000);
+  assert.equal(next.status, "playing");
+  assert.deepEqual(next.trickPlays, []);
+  assert.equal(next.currentTurn, 3);
+});
