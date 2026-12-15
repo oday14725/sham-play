@@ -27,7 +27,7 @@ enum class TrixContract(val id: String, val arabic: String, val english: String)
     TRIX("trix", "تركس", "Trix"),
 }
 
-enum class TrixStatus { SELECTING, DOUBLING, PLAYING, GAME_OVER }
+enum class TrixStatus { SELECTING, DOUBLING, PLAYING, TRICK_REVEAL, GAME_OVER }
 
 data class TrixPlayer(
     val name: String,
@@ -73,7 +73,9 @@ data class TrixState(
 
 object TrixEngine {
     const val TURN_TIMEOUT_MS = 15_000L
-    const val TURN_DIRECTION = "clockwise"
+    const val TRICK_REVEAL_MS = 1_000L
+    // Seat index -3 is rendered to the local player's physical left.
+    const val TURN_DIRECTION = "left"
     val contracts = TrixContract.entries
     private val suits = listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
     private val handSuitOrder = listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS)
@@ -272,8 +274,14 @@ object TrixEngine {
                 currentTurn = nextActivePlayer(updatedPlayers, playerIndex),
                 deadlineAt = now + TURN_TIMEOUT_MS,
             )
-            return if (placements.size == 4) finishContract(moved, now, random)
-            else autoPassToNextPlayable(moved, playerIndex, now)
+            return if (placements.size == 4) {
+                moved.copy(
+                    status = TrixStatus.TRICK_REVEAL,
+                    currentTurn = playerIndex,
+                    trickPlays = listOf(play),
+                    deadlineAt = now + TRICK_REVEAL_MS,
+                )
+            } else autoPassToNextPlayable(moved, playerIndex, now)
         }
 
         val plays = state.trickPlays + play
@@ -287,12 +295,13 @@ object TrixEngine {
 
         val scored = scoreTrick(base.copy(trickPlays = plays), plays)
         val winner = scored.first
-        val next = scored.second.copy(
-            trickPlays = emptyList(),
+        // Keep all four cards on the felt for a visible reveal before clearing the trick.
+        return scored.second.copy(
+            trickPlays = plays,
             currentTurn = winner,
-            deadlineAt = now + TURN_TIMEOUT_MS,
+            status = TrixStatus.TRICK_REVEAL,
+            deadlineAt = now + TRICK_REVEAL_MS,
         )
-        return if (isContractCompleteAfterTrick(next)) finishContract(next, now, random) else next
     }
 
     private fun autoPassToNextPlayable(
@@ -481,6 +490,19 @@ object TrixEngine {
         random: Random = Random.Default,
     ): TrixState {
         if (state.status == TrixStatus.GAME_OVER || state.deadlineAt == 0L || now < state.deadlineAt) return state
+        if (state.status == TrixStatus.TRICK_REVEAL) {
+            if (state.contract == TrixContract.TRIX && state.placements.size == 4) {
+                return finishContract(state, now, random)
+            }
+            if (isContractCompleteAfterTrick(state)) {
+                return finishContract(state, now, random)
+            }
+            return state.copy(
+                status = TrixStatus.PLAYING,
+                trickPlays = emptyList(),
+                deadlineAt = now + TURN_TIMEOUT_MS,
+            )
+        }
         if (state.status == TrixStatus.SELECTING) {
             val contract = TrixContract.entries.firstOrNull { it !in state.usedContracts } ?: return state
             return selectContract(state, state.kingIndex, contract, now)

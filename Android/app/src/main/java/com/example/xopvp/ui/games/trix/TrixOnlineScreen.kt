@@ -180,6 +180,7 @@ fun TrixOnlineScreen(
         val status = when (value.optString("status")) {
             "doubling" -> TrixStatus.DOUBLING
             "playing" -> TrixStatus.PLAYING
+            "trick_reveal" -> TrixStatus.TRICK_REVEAL
             "game_over" -> TrixStatus.GAME_OVER
             else -> TrixStatus.SELECTING
         }
