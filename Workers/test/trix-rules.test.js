@@ -168,3 +168,21 @@ test("a completed trick remains visible for one second before the next turn begi
   assert.deepEqual(next.trickPlays, []);
   assert.equal(next.currentTurn, 3);
 });
+
+test("Trix table serialization matches Android lower-case suit keys", async () => {
+  const { serializeTrixTable } = await import("../src/trix-rules.js");
+  assert.deepEqual(
+    serializeTrixTable({
+      HEARTS: [7, 8],
+      DIAMONDS: [11],
+      CLUBS: [],
+      SPADES: [2, 3, 4],
+    }),
+    {
+      hearts: [7, 8],
+      diamonds: [11],
+      clubs: [],
+      spades: [2, 3, 4],
+    },
+  );
+});
