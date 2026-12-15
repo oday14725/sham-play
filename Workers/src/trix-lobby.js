@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { getPaidTable } from "./game-tables.js";
-import { getTurnDeadline, hasTurnExpired, MATCHMAKING_TIMEOUT_MS } from "./game-timing.js";
+import { getTurnDeadline, hasTurnExpired, MATCH_QUEUE_TIMEOUT_MS } from "./game-timing.js";
 import {
   applyTrixTimeout, createTrixGame, eligibleTrixDoubleCards, legalTrixCards,
   passTrixTurn, playTrixCard, resolveTrixDouble, selectTrixContract,
