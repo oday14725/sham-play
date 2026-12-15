@@ -481,9 +481,12 @@ export class TrixLobby extends DurableObject {
         } catch {
           this.recoveryRetryAt = Date.now() + 30_000;
         }
+        for (const item of group) this.pendingUsers.delete(item.user.id);
         for (const item of group) this.send(item.socket, { type: "error", code });
         await this.scheduleNextAlarm();
         return;
+      } finally {
+        for (const item of group) this.pendingUsers.delete(item.user.id);
       }
     } else {
       paidInfo = { entryCoins: 0, prizeCoins: 0, feeCoins: 0 };
