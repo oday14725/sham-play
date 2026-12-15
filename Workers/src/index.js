@@ -1,5 +1,6 @@
 import { AccountStore } from "./account-store.js";
 import { GameLobby } from "./game-lobby.js";
+import { TrixLobby } from "./trix-lobby.js";
 import { ADMIN_HTML } from "./admin-page.js";
 import { verifyUsdtDeposit } from "./tron-verifier.js";
 
@@ -160,6 +161,15 @@ export default {
       }
       const lobbyId = env.GAME_LOBBY.idFromName("sham-play-public-lobby-v1");
       const lobby = env.GAME_LOBBY.get(lobbyId);
+      return lobby.fetch(request);
+    }
+
+    if (url.pathname === "/api/trix/ws") {
+      if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return applySecurityHeaders(json({ error: "websocket-upgrade-required" }, 426));
+      }
+      const lobbyId = env.TRIX_LOBBY.idFromName("sham-play-trix-lobby-v1");
+      const lobby = env.TRIX_LOBBY.get(lobbyId);
       return lobby.fetch(request);
     }
 
@@ -341,3 +351,5 @@ export default {
     }
   },
 };
+
+export { AccountStore, GameLobby, TrixLobby };
