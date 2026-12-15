@@ -26,9 +26,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install Worker dependencies
+        working-directory: Workers
+        run: npm ci --no-audit --no-fund
       - name: Check Worker syntax
         working-directory: Workers
         run: npm run check
       - name: Run Worker tests
         working-directory: Workers
         run: npm test
+      - name: Validate Wrangler bundle and Durable Object bindings
+        working-directory: Workers
+        run: npx wrangler deploy --dry-run
