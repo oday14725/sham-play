@@ -438,7 +438,7 @@ export class GameLobby extends DurableObject {
         const trixId = this.env.TRIX_LOBBY.idFromName("sham-play-trix-lobby-v1");
         const trixLobby = this.env.TRIX_LOBBY.get(trixId);
         const response = await trixLobby.fetch(new Request(
-          `https://trix-lobby.internal/active-match?userId=${encodeURIComponent(userId)}`,
+          `https://trix-lobby.internal/internal/active-match?userId=${encodeURIComponent(userId)}`,
         ));
         if (!response.ok) throw new Error("match-service-unavailable");
         const active = await response.json();
