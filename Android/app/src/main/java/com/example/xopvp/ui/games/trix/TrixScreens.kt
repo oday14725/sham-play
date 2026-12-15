@@ -652,31 +652,23 @@ fun TrixTableScreen(
                     )
                 }
             }
-            if (isShowingReveal) {
-                Box(Modifier.fillMaxWidth().height(76.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (english) "Showing the completed trick…" else "نعرض أوراق الدق المكتمل…",
-                        color = Color(0xFFFFE3A0), fontSize = 9.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                    )
-                }
-            } else {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy((-12).dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        orderedHand.forEach { card ->
-                            TrixHandCard(
-                                card = card,
-                                enabled = myTurn && state.status == TrixStatus.PLAYING && card in currentLegal,
-                                canDouble = false,
-                                modifier = Modifier.width(38.dp),
-                                cardHeight = 76.dp,
-                                onClick = { onPlayCard(card) },
-                                onDouble = {},
-                            )
-                        }
+            // Keep the player's hand visible throughout trick reveal; cards are only disabled until play resumes.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy((-12).dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    orderedHand.forEach { card ->
+                        TrixHandCard(
+                            card = card,
+                            enabled = myTurn && state.status == TrixStatus.PLAYING && card in currentLegal,
+                            canDouble = false,
+                            modifier = Modifier.width(38.dp),
+                            cardHeight = 76.dp,
+                            onClick = { onPlayCard(card) },
+                            onDouble = {},
+                        )
                     }
                 }
             }
@@ -699,12 +691,12 @@ fun TrixTableScreen(
             Text(
                 if (state.status == TrixStatus.GAME_OVER) {
                     if (english) "Final result" else "النتيجة النهائية"
-                } else if (isShowingReveal) {
-                    if (english) "Showing last trick" else "عرض الدق الأخير"
-                } else if (myTurn) {
+                } else if (myTurn && state.status == TrixStatus.PLAYING) {
                     if (english) "Your turn · $secondsLeft sec" else "دورك · $secondsLeft ثانية"
-                } else {
+                } else if (state.status == TrixStatus.PLAYING) {
                     if (english) "Waiting for ${state.players[state.currentTurn].name}" else "بانتظار ${state.players[state.currentTurn].name}"
+                } else {
+                    ""
                 },
                 color = if (myTurn) Gold else TextMuted,
                 fontSize = 9.sp,
