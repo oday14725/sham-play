@@ -410,6 +410,18 @@ export class TrixLobby extends DurableObject {
     if (existing || this.pendingUsers.has(userId)) {
       return this.send(connection.socket, { type: "error", code: "already-in-match" });
     }
+    try {
+      const response = await this.gameLobby().fetch(new Request(
+        `https://game-lobby.internal/internal/active-match?userId=${encodeURIComponent(userId)}`,
+      ));
+      if (!response.ok) throw new Error("match-service-unavailable");
+      const active = await response.json();
+      if (active.active === true) {
+        return this.send(connection.socket, { type: "error", code: "already-in-match", activeGameType: active.gameType });
+      }
+    } catch {
+      return this.send(connection.socket, { type: "error", code: "match-service-unavailable" });
+    }
 
     const now = Date.now();
     const expired = [];
