@@ -30,12 +30,12 @@ class TrixEngineTest {
         }
     }
 
-    @Test fun handIsGroupedHeartsSpadesDiamondsClubsAndRanksDescend() {
+    @Test fun handIsGroupedSpadesHeartsClubsDiamondsAndRanksDescend() {
         val state = TrixEngine.newGame(random = Random(21), now = 1_000)
         state.players.forEach { player ->
             val suits = player.hand.map { it.suit }.distinct()
             val expected = suits.sortedBy { listOf(
-                TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS,
+                TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS,
             ).indexOf(it) }
             assertEquals(expected, suits)
             player.hand.groupBy { it.suit }.values.forEach { cards ->
@@ -88,6 +88,56 @@ class TrixEngineTest {
         assertTrue(TrixEngine.legalCards(afterJack, 1).contains(TrixCard(TrixSuit.CLUBS, 12)))
     }
 
+
+    @Test fun trixOnlyAllowsJackWhenASuitLaneIsEmpty() {
+        val base = TrixEngine.newGame(listOf("A", "B", "C", "D"), Random(41), 1_000)
+        val hand = listOf(
+            TrixCard(TrixSuit.CLUBS, 11),
+            TrixCard(TrixSuit.CLUBS, 10),
+            TrixCard(TrixSuit.SPADES, 11),
+            TrixCard(TrixSuit.HEARTS, 8),
+        )
+        val state = base.copy(
+            players = base.players.mapIndexed { seat, player ->
+                player.copy(hand = if (seat == 0) hand else emptyList())
+            },
+            currentTurn = 0,
+            contract = TrixContract.TRIX,
+            status = TrixStatus.PLAYING,
+            trixBoard = TrixSuit.entries.associateWith { emptySet<Int>() },
+        )
+        assertEquals(
+            listOf(TrixCard(TrixSuit.CLUBS, 11), TrixCard(TrixSuit.SPADES, 11)),
+            TrixEngine.legalCards(state, 0),
+        )
+    }
+
+    @Test fun trixOnlyAllowsCardsImmediatelyOutsideTheCurrentSequence() {
+        val base = TrixEngine.newGame(listOf("A", "B", "C", "D"), Random(42), 1_000)
+        val hand = listOf(
+            TrixCard(TrixSuit.CLUBS, 9),
+            TrixCard(TrixSuit.CLUBS, 13),
+            TrixCard(TrixSuit.CLUBS, 8),
+            TrixCard(TrixSuit.CLUBS, 14),
+            TrixCard(TrixSuit.CLUBS, 11),
+            TrixCard(TrixSuit.CLUBS, 10),
+        )
+        val state = base.copy(
+            players = base.players.mapIndexed { seat, player ->
+                player.copy(hand = if (seat == 0) hand else emptyList())
+            },
+            currentTurn = 0,
+            contract = TrixContract.TRIX,
+            status = TrixStatus.PLAYING,
+            trixBoard = TrixSuit.entries.associateWith { suit ->
+                if (suit == TrixSuit.CLUBS) setOf(10, 11, 12) else emptySet()
+            },
+        )
+        assertEquals(
+            listOf(TrixCard(TrixSuit.CLUBS, 9), TrixCard(TrixSuit.CLUBS, 13)),
+            TrixEngine.legalCards(state, 0),
+        )
+    }
 
     @Test fun fourthQueenEndsTheQueensContractImmediately() {
         val state = prepared(TrixContract.QUEENS)

@@ -75,8 +75,8 @@ object TrixEngine {
     const val TURN_TIMEOUT_MS = 15_000L
     const val TURN_DIRECTION = "clockwise"
     val contracts = TrixContract.entries
-    private val suits = listOf(TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
-    private val handSuitOrder = listOf(TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
+    private val suits = listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
+    private val handSuitOrder = listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS)
     private val finishPoints = listOf(200, 150, 100, 50)
 
     fun deck(): List<TrixCard> = suits.flatMap { suit -> (2..14).map { rank -> TrixCard(suit, rank) } }
@@ -160,8 +160,15 @@ object TrixEngine {
         if (state.status != TrixStatus.PLAYING) return emptyList()
         if (contract == TrixContract.TRIX) {
             return player.hand.filter { card ->
-                card.rank == 11 || state.trixBoard[card.suit].orEmpty().let { ranks ->
-                    (card.rank - 1) in ranks || (card.rank + 1) in ranks
+                val lane = state.trixBoard[card.suit].orEmpty()
+                if (lane.isEmpty()) {
+                    // A suit is opened only by its Jack.
+                    card.rank == 11
+                } else {
+                    // Once opened, only the immediate card at either end of
+                    // the continuous sequence may be placed.
+                    card.rank == (lane.minOrNull() ?: return@filter false) - 1 ||
+                        card.rank == (lane.maxOrNull() ?: return@filter false) + 1
                 }
             }
         }
