@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -570,21 +571,29 @@ fun TrixTableScreen(
                     if (isTrix) {
                         TrixBoardView(state, english)
                     } else {
-                        // Keep played cards close together around the centre of the felt.
-                        Box(
-                            Modifier.align(Alignment.Center).width(190.dp).height(176.dp),
+                        // Responsive four-seat cross. Positions are fractions of the table's
+                        // available play area, not fixed screen-specific dp coordinates.
+                        BoxWithConstraints(
+                            Modifier.align(Alignment.Center)
+                                .fillMaxWidth(0.60f)
+                                .fillMaxHeight(0.40f),
                             contentAlignment = Alignment.Center,
                         ) {
+                            val horizontalReach = maxWidth * 0.19f
+                            val verticalReach = maxHeight * 0.24f
                             shownTrick.forEach { play ->
                                 val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
-                                val seatAlignment = trixPhysicalSeatAlignment(relativeSeat)
-                                val inwardOffset = when (relativeSeat) {
-                                    0 -> Modifier.offset(y = (-26).dp)
-                                    1 -> Modifier.offset(x = (-42).dp)
-                                    2 -> Modifier.offset(y = 26.dp)
-                                    else -> Modifier.offset(x = 42.dp)
+                                val (x, y) = when (relativeSeat) {
+                                    0 -> 0.dp to verticalReach
+                                    1 -> horizontalReach to 0.dp
+                                    2 -> 0.dp to -verticalReach
+                                    else -> -horizontalReach to 0.dp
                                 }
-                                Box(Modifier.align(seatAlignment).then(inwardOffset).padding(2.dp)) {
+                                Box(
+                                    Modifier.align(Alignment.Center)
+                                        .absoluteOffset(x = x, y = y)
+                                        .padding(2.dp),
+                                ) {
                                     TrixCardTile(play.card, enabled = false, compact = false, onClick = {})
                                 }
                             }
@@ -1134,8 +1143,8 @@ private fun TrixPreviousTrickFan(
                 // Mini history cards keep the same cross as the main table:
                 // top, bottom, left and right. Only side cards move inward.
                 val inwardOffset = when (relativeSeat) {
-                    1 -> Modifier.offset(x = (-14).dp)
-                    3 -> Modifier.offset(x = 14.dp)
+                    1 -> Modifier.absoluteOffset(x = (-14).dp)
+                    3 -> Modifier.absoluteOffset(x = 14.dp)
                     else -> Modifier
                 }
                 TrixMiniPlayedCard(
