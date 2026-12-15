@@ -22,17 +22,17 @@ export class TrixLobby extends DurableObject {
     this.pendingUsers = new Set();
     this.recoveryRetryAt = 0;
 
-    this.ctx.storage.sql.exec(\`CREATE TABLE IF NOT EXISTS trix_rooms (
+    this.ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS trix_rooms (
       room_id TEXT PRIMARY KEY,
       room_json TEXT NOT NULL,
       updated_at TEXT NOT NULL
-    )\`);
-    this.ctx.storage.sql.exec(\`CREATE TABLE IF NOT EXISTS paid_trix_recovery (
+    )`);
+    this.ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS paid_trix_recovery (
       room_id TEXT PRIMARY KEY,
       players_json TEXT NOT NULL,
       status TEXT NOT NULL CHECK(status IN ('reserving','active','settled','refunded')),
       created_at TEXT NOT NULL
-    )\`);
+    )`);
 
     this.ctx.blockConcurrencyWhile(async () => {
       await this.restoreRooms();
@@ -78,9 +78,9 @@ export class TrixLobby extends DurableObject {
 
   async persistRoom(room) {
     this.ctx.storage.sql.exec(
-      \`INSERT INTO trix_rooms (room_id, room_json, updated_at)
+      `INSERT INTO trix_rooms (room_id, room_json, updated_at)
        VALUES (?, ?, ?)
-       ON CONFLICT(room_id) DO UPDATE SET room_json = excluded.room_json, updated_at = excluded.updated_at\`,
+       ON CONFLICT(room_id) DO UPDATE SET room_json = excluded.room_json, updated_at = excluded.updated_at`,
       room.id,
       JSON.stringify(this.roomSnapshot(room)),
       new Date().toISOString(),
@@ -355,7 +355,7 @@ export class TrixLobby extends DurableObject {
       let gameActive = false;
       try {
         const response = await this.gameLobby().fetch(new Request(
-          \`https://game-lobby.internal/internal/active-match?userId=\${encodeURIComponent(user.id)}\`,
+          `https://game-lobby.internal/internal/active-match?userId=${encodeURIComponent(user.id)}`,
         ));
         if (!response.ok) throw new Error("match-service-unavailable");
         const active = await response.json();
