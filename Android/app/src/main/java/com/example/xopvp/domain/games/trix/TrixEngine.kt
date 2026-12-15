@@ -74,8 +74,8 @@ data class TrixState(
 object TrixEngine {
     const val TURN_TIMEOUT_MS = 15_000L
     const val TRICK_REVEAL_MS = 1_000L
-    // Seat index -3 is rendered to the local player's physical left.
-    const val TURN_DIRECTION = "left"
+    // Turns advance in physical order: right (+1), top (+2), then left (+3).
+    const val TURN_DIRECTION = "right"
     val contracts = TrixContract.entries
     private val suits = listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
     private val handSuitOrder = listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS)
@@ -288,7 +288,7 @@ object TrixEngine {
         if (plays.size < 4) {
             return base.copy(
                 trickPlays = plays,
-                currentTurn = nextSeatToLeft(playerIndex),
+                currentTurn = nextSeatToRight(playerIndex),
                 deadlineAt = now + TURN_TIMEOUT_MS,
             )
         }
@@ -358,7 +358,7 @@ object TrixEngine {
 
     private fun nextActivePlayer(players: List<TrixPlayer>, from: Int): Int {
         for (offset in 1..4) {
-            val seat = (from - offset + 4) % 4
+            val seat = (from + offset) % 4
             if (players[seat].hand.isNotEmpty()) return seat
         }
         return -1
@@ -417,8 +417,8 @@ object TrixEngine {
         }
     }
 
-    // Seat +3 is the physically adjacent seat on the local player's left.
-    private fun nextSeatToLeft(seat: Int): Int = (seat + 3) % 4
+    // The next physical seat clockwise is on the local player's right.
+    private fun nextSeatToRight(seat: Int): Int = (seat + 1) % 4
 
     private fun finishContract(state: TrixState, now: Long, random: Random): TrixState {
         val completed = state.contract ?: return state

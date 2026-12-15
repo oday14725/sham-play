@@ -890,7 +890,7 @@ private fun trixPhysicalSeatAlignment(relativeSeat: Int): Alignment = when (rela
 @Composable
 private fun TrixSeatScoreMap(state: TrixState, mySeat: Int, english: Boolean) {
     val top = state.players[(mySeat + 2) % 4]
-    // The server advances to seat +3; that seat is always shown on the local player's left.
+    // Physical seats stay fixed: right is +1, top is +2, and left is +3.
     val left = state.players[(mySeat + 3) % 4]
     val right = state.players[(mySeat + 1) % 4]
     val you = state.players[mySeat]
