@@ -1,6 +1,8 @@
 export const TURN_TIMEOUT_MS = 15_000;
 export const CHESS_TURN_TIMEOUT_MS = 25_000;
 export const MATCH_QUEUE_TIMEOUT_MS = 60_000;
+// Trix searches (free and Coins) stay open for ten minutes before expiring.
+export const TRIX_MATCHMAKING_TIMEOUT_MS = 10 * 60_000;
 
 /**
  * The default stays at 15 seconds for the existing XO game.
