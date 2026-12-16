@@ -442,12 +442,23 @@ export function chooseTrixBotCard(state, playerIndex = state.currentTurn) {
     })[0];
   }
 
-  const alreadyPlayed = [
-    ...state.trickHistory.flatMap((trick) => trick.plays.map((play) => play.card)),
-    ...state.trickPlays.map((play) => play.card),
+  const observedTricks = [
+    ...state.trickHistory.map((trick) => trick.plays),
+    state.trickPlays,
   ];
+  const alreadyPlayed = observedTricks.flatMap((plays) => plays.map((play) => play.card));
   const alreadyPlayedKeys = new Set(alreadyPlayed.map(cardKey));
   const heldKeys = new Set(player.hand.map(cardKey));
+  const knownVoids = new Map();
+  for (const plays of observedTricks) {
+    const leadSuit = plays[0]?.card?.suit;
+    if (!leadSuit) continue;
+    for (const play of plays) {
+      if (play.card.suit === leadSuit) continue;
+      if (!knownVoids.has(play.playerIndex)) knownVoids.set(play.playerIndex, new Set());
+      knownVoids.get(play.playerIndex).add(leadSuit);
+    }
+  }
   const penaltyValue = (card) => {
     const base =
       state.contract === "king_hearts" && card.suit === "HEARTS" && card.rank === 13 ? 75 :
@@ -473,7 +484,11 @@ export function chooseTrixBotCard(state, playerIndex = state.currentTurn) {
           if (rank > winner.card.rank) higherUnknown += 1;
         }
       }
-      const futurePlayers = Math.max(0, 3 - state.trickPlays.length);
+      const futureSeats = Array.from(
+        { length: Math.max(0, 3 - state.trickPlays.length) },
+        (_value, offset) => (playerIndex + offset + 1) % 4,
+      ).filter((seat) => !knownVoids.get(seat)?.has(leadSuit));
+      const futurePlayers = futureSeats.length;
       if (futurePlayers === 0 || higherUnknown === 0) {
         risk = 1;
       } else if (unknownSuit > 0) {
