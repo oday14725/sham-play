@@ -5,7 +5,7 @@ export const TRIX_CONTRACTS = Object.freeze([
 export const TRIX_TURN_MS = 15_000;
 export const TRIX_REVEAL_MS = 1_800;
 const DECK_SUITS = ["SPADES", "HEARTS", "DIAMONDS", "CLUBS"];
-const HAND_SUITS = ["SPADES", "HEARTS", "CLUBS", "DIAMONDS"];
+const HAND_SUITS = ["HEARTS", "SPADES", "DIAMONDS", "CLUBS"];
 const FINISH_POINTS = [200, 150, 100, 50];
 
 function randomIndex(max) {
