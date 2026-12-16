@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { getPaidTable } from "./game-tables.js";
-import { getTurnDeadline, hasTurnExpired, MATCH_QUEUE_TIMEOUT_MS } from "./game-timing.js";
+import { getTurnDeadline, hasTurnExpired, TRIX_MATCHMAKING_TIMEOUT_MS, TRIX_TURN_MS, TRIX_BOT_TURN_DELAY_MS, nextMissedTurnCount, shouldTakeOverWithBot } from "./game-timing.js";
 import {
   applyTrixTimeout, createTrixGame, eligibleTrixDoubleCards, legalTrixCards,
   passTrixTurn, playTrixCard, resolveTrixDouble, selectTrixContract, serializeTrixTable,
@@ -66,6 +66,7 @@ export class TrixLobby extends DurableObject {
       players: room.players.map((player) => ({
         user: player.user,
         botControlled: player.botControlled,
+        missedTurns: player.missedTurns || 0,
       })),
       settlementWinnerIndex: room.settlementWinnerIndex,
       finishReason: room.finishReason,
@@ -107,6 +108,7 @@ export class TrixLobby extends DurableObject {
             user: player.user,
             connection: null,
             botControlled: saved.status !== "finished" || player.botControlled === true,
+            missedTurns: player.missedTurns || 0,
           })),
           gameOverDelivered: saved.gameOverDelivered || [false, false, false, false],
           settlementRetryAt: saved.settlementRetryAt || 0,
@@ -238,6 +240,8 @@ export class TrixLobby extends DurableObject {
     const oldConnection = player.connection;
     player.connection = connection;
     player.botControlled = false;
+    player.missedTurns = 0;
+    room.state.players[seat].botControlled = false;
     connection.roomId = room.id;
     connection.seat = seat;
     connection.entryCoins = room.entryCoins;
@@ -294,6 +298,7 @@ export class TrixLobby extends DurableObject {
         score: player.score,
         tricksWon: player.tricksWon,
         finishPlace: player.finishPlace,
+        botControlled: room.players[index].botControlled === true,
       })),
       kingdom: state.kingdom,
       firstKingIndex: state.firstKingIndex,
@@ -517,7 +522,8 @@ export class TrixLobby extends DurableObject {
       players: group.map((item) => ({
         user: item.user,
         connection: item,
-        botControlled: item.away === true,
+        botControlled: false,
+        missedTurns: 0,
       })),
       settlementWinnerIndex: null,
       finishReason: null,
@@ -562,6 +568,7 @@ export class TrixLobby extends DurableObject {
       return this.send(connection.socket, { type: "error", code: "turn-expired-auto-moved" });
     }
     try {
+      room.players[seat].missedTurns = 0;
       room.state = playTrixCard(room.state, seat, normalizeCard(cardInput));
       await this.afterStateChange(room);
     } catch (error) {
@@ -583,6 +590,7 @@ export class TrixLobby extends DurableObject {
       return this.send(connection.socket, { type: "error", code: "invalid-double-cards" });
     }
     try {
+      room.players[seat].missedTurns = 0;
       room.state = resolveTrixDouble(room.state, seat, cardInputs.map(normalizeCard));
       await this.afterStateChange(room);
     } catch (error) {
@@ -601,6 +609,7 @@ export class TrixLobby extends DurableObject {
       return this.send(connection.socket, { type: "error", code: "computer-playing" });
     }
     try {
+      room.players[seat].missedTurns = 0;
       room.state = selectTrixContract(room.state, seat, String(contract || ""));
       await this.afterStateChange(room);
     } catch (error) {
@@ -619,6 +628,7 @@ export class TrixLobby extends DurableObject {
       return this.send(connection.socket, { type: "error", code: "computer-playing" });
     }
     try {
+      room.players[seat].missedTurns = 0;
       room.state = passTrixTurn(room.state, seat);
       await this.afterStateChange(room);
     } catch (error) {
@@ -629,18 +639,43 @@ export class TrixLobby extends DurableObject {
   async afterStateChange(room) {
     await this.persistRoom(room);
     if (room.state.status === "game_over") return this.finish(room, room.state.winnerIndex, "completed");
+    this.prepareAutomatedTurn(room);
     this.broadcastState(room);
     await this.scheduleNextAlarm();
   }
 
+  prepareAutomatedTurn(room, now = Date.now()) {
+    if (!room || room.status !== "active") return;
+    const state = room.state;
+    const activeSeat = state.status === "selecting" ? state.kingIndex :
+      state.status === "playing" ? state.currentTurn : -1;
+    const allDoubleDecisionsAutomated = state.status === "doubling" &&
+      state.doublePending.length > 0 &&
+      state.doublePending.every((index) => room.players[index]?.botControlled);
+    if ((activeSeat >= 0 && room.players[activeSeat]?.botControlled) || allDoubleDecisionsAutomated) {
+      room.state = { ...state, deadlineAt: Math.min(state.deadlineAt, now + TRIX_BOT_TURN_DELAY_MS) };
+    }
+  }
+
   async applyRoomTimeout(room) {
     if (!room || room.status !== "active") return;
+    const before = room.state;
+    const missedSeats = before.status === "selecting" ? [before.kingIndex] :
+      before.status === "playing" ? [before.currentTurn] :
+      before.status === "doubling" ? [...before.doublePending] : [];
+    for (const seat of missedSeats) {
+      const player = room.players[seat];
+      if (!player) continue;
+      player.missedTurns = nextMissedTurnCount(player.missedTurns);
+      if (shouldTakeOverWithBot(player.missedTurns)) player.botControlled = true;
+    }
     room.state = applyTrixTimeout(room.state);
     await this.persistRoom(room);
     if (room.state.status === "game_over") {
       await this.finish(room, room.state.winnerIndex, "completed");
       return;
     }
+    this.prepareAutomatedTurn(room);
     this.broadcastState(room);
     await this.scheduleNextAlarm();
   }
@@ -652,8 +687,14 @@ export class TrixLobby extends DurableObject {
     if (!room || room.status !== "active" || !Number.isInteger(seat)) return;
     const player = room.players[seat];
     if (!player || player.connection !== connection) return;
-    player.botControlled = away;
-    room.state.players[seat].botControlled = away;
+    if (!away) {
+      player.botControlled = false;
+      player.missedTurns = 0;
+      room.state.players[seat].botControlled = false;
+      const activeSeat = room.state.status === "selecting" ? room.state.kingIndex :
+        room.state.status === "playing" ? room.state.currentTurn : -1;
+      if (activeSeat === seat) room.state.deadlineAt = Date.now() + TRIX_TURN_MS;
+    }
     await this.persistRoom(room);
     this.broadcastState(room);
     await this.scheduleNextAlarm();
@@ -750,6 +791,9 @@ export class TrixLobby extends DurableObject {
     }
     // A disconnected or explicitly surrendered seat stays in the match and is played automatically.
     room.players[seat].botControlled = true;
+    room.players[seat].missedTurns = TRIX_MISSED_TURNS_BEFORE_BOT;
+    room.state.players[seat].botControlled = true;
+    this.prepareAutomatedTurn(room);
     await this.persistRoom(room);
     this.broadcastState(room);
     await this.scheduleNextAlarm();
@@ -770,6 +814,7 @@ export class TrixLobby extends DurableObject {
       const player = match.room.players[match.seat];
       if (player.connection) {
         player.botControlled = true;
+        player.missedTurns = TRIX_MISSED_TURNS_BEFORE_BOT;
         match.room.state.players[match.seat].botControlled = true;
         player.connection.roomId = null;
         player.connection.seat = null;
@@ -791,6 +836,7 @@ export class TrixLobby extends DurableObject {
       const player = room.players[seat];
       if (player?.connection === connection) {
         player.botControlled = true;
+        player.missedTurns = TRIX_MISSED_TURNS_BEFORE_BOT;
         room.state.players[seat].botControlled = true;
         player.connection = null;
         await this.persistRoom(room);
@@ -817,6 +863,7 @@ export class TrixLobby extends DurableObject {
       const player = room.players[seat];
       if (player?.connection === connection) {
         player.botControlled = true;
+        player.missedTurns = TRIX_MISSED_TURNS_BEFORE_BOT;
         room.state.players[seat].botControlled = true;
         player.connection = null;
         connection.roomId = null;
