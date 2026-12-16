@@ -165,6 +165,7 @@ fun TrixOnlineScreen(
                 tricksWon = item.optInt("tricksWon", 0),
                 finishPlace = if (item.isNull("finishPlace")) null else item.optInt("finishPlace"),
                 cardsRemaining = item.optInt("cardsCount", hand.size),
+                botControlled = item.optBoolean("botControlled", false),
             )
         }.let { list ->
             if (list.size == 4) list else List(4) { index ->
@@ -258,7 +259,7 @@ fun TrixOnlineScreen(
                     connectionStatus = "authenticating"
                     queueStatus = true
                     queueExpired = false
-                    queueDeadlineAt = System.currentTimeMillis() + 60_000L
+                    queueDeadlineAt = System.currentTimeMillis() + 600_000L
                     MatchKeepAliveService.start(
                         context,
                         token,
@@ -292,7 +293,7 @@ fun TrixOnlineScreen(
                             queueExpired = false
                             queueDeadlineAt = event.optLong(
                                 "deadlineAt",
-                                System.currentTimeMillis() + 60_000L,
+                                System.currentTimeMillis() + 600_000L,
                             )
                             waitingCount = event.optInt("waitingCount", 1).coerceIn(0, 4)
                             val seats = event.optJSONArray("queueSeats")
@@ -381,7 +382,7 @@ fun TrixOnlineScreen(
                         queueExpired = true
                         queueDeadlineAt = 0L
                         connectionStatus = "queue-expired"
-                        errorMessage = if (english) "No four-player Trix table was found in one minute." else "لم تكتمل طاولة تركس بأربعة لاعبين خلال دقيقة."
+                        errorMessage = if (english) "No four-player Trix table was found in ten minutes." else "لم تكتمل طاولة تركس بأربعة لاعبين خلال عشر دقائق."
                         MatchKeepAliveService.stop(context)
                     }
                     "error" -> {
@@ -475,9 +476,9 @@ fun TrixOnlineScreen(
 
     LaunchedEffect(queueStatus, queueDeadlineAt) {
         while (queueStatus) {
-            val endAt = if (queueDeadlineAt > 0L) queueDeadlineAt else System.currentTimeMillis() + 60_000L
+            val endAt = if (queueDeadlineAt > 0L) queueDeadlineAt else System.currentTimeMillis() + 600_000L
             val remaining = ((endAt - System.currentTimeMillis() + 999L) / 1_000L).toInt()
-            queueSecondsLeft = remaining.coerceIn(0, 180)
+            queueSecondsLeft = remaining.coerceIn(0, 600)
             if (remaining <= 0) break
             delay(250L)
         }
@@ -576,6 +577,7 @@ fun TrixOnlineScreen(
             onSelectContract = { contract ->
                 sendJson(JSONObject().put("type", "select_contract").put("contract", contract.id))
             },
+            onResumeControl = { sendJson(JSONObject().put("type", "resume")) },
             onBack = { exitDialog = true },
             onNewGame = { leaveAndBack() },
         )
@@ -620,7 +622,7 @@ fun TrixOnlineScreen(
                         errorMessage = ""
                         queueExpired = false
                         queueStatus = true
-                        queueDeadlineAt = System.currentTimeMillis() + 60_000L
+                        queueDeadlineAt = System.currentTimeMillis() + 600_000L
                         waitingCount = 1
                         MatchKeepAliveService.update(
                             context,
@@ -649,7 +651,7 @@ fun TrixOnlineScreen(
             leftGlyph = "♠♥",
             rightGlyph = "3 seats",
             secondsRemaining = queueSecondsLeft,
-            totalSeconds = 60,
+            totalSeconds = 600,
             seatCount = 4,
             seatLabels = queueSeatLabels,
             waitingCount = waitingCount,
