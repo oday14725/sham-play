@@ -1,9 +1,11 @@
 package com.example.xopvp.ui.games.trix
 
 import android.graphics.BitmapFactory
+import android.media.AudioAttributes
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioTrack
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -324,17 +326,34 @@ fun TrixLocalScreen(
     var state by remember { mutableStateOf(TrixEngine.newGame(random = Random.Default)) }
     val currentState by rememberUpdatedState(state)
     var clockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var consecutiveMissedHumanTurns by remember { mutableStateOf(0) }
+
+    fun isHumanDecisionPending(snapshot: TrixState): Boolean {
+        if (snapshot.players.getOrNull(0)?.botControlled == true) return false
+        return when (snapshot.status) {
+            TrixStatus.SELECTING -> snapshot.kingIndex == 0
+            TrixStatus.DOUBLING -> 0 in snapshot.doublePending
+            TrixStatus.PLAYING -> snapshot.currentTurn == 0
+            else -> false
+        }
+    }
 
     LaunchedEffect(
-        state.kingdom, state.contract, state.currentTurn, state.status,
-        state.doublePending, state.players.map { it.hand.size },
+        state.kingdom,
+        state.contract,
+        state.currentTurn,
+        state.status,
+        state.doublePending,
+        state.players.map { it.hand.size },
+        state.players.firstOrNull()?.botControlled,
     ) {
-        val snapshot = currentState
-        if (snapshot.status == TrixStatus.GAME_OVER) return@LaunchedEffect
-        delay(500)
+        if (currentState.status == TrixStatus.GAME_OVER) return@LaunchedEffect
+        delay(450)
         val fresh = currentState
+        val localBotControlled = fresh.players.getOrNull(0)?.botControlled == true
+
         if (fresh.status == TrixStatus.DOUBLING) {
-            val botSeat = fresh.doublePending.firstOrNull { it != 0 }
+            val botSeat = fresh.doublePending.firstOrNull { it != 0 || localBotControlled }
             if (botSeat != null) {
                 state = TrixEngine.resolveDoubling(
                     fresh, botSeat, TrixEngine.eligibleDoubleCards(fresh, botSeat),
@@ -342,39 +361,75 @@ fun TrixLocalScreen(
             }
             return@LaunchedEffect
         }
-        if (fresh.currentTurn == 0) return@LaunchedEffect
+
         if (fresh.status == TrixStatus.SELECTING) {
-            val nextContract = TrixEngine.contracts.firstOrNull { it !in fresh.usedContracts }
-            if (nextContract != null) state = TrixEngine.selectContract(fresh, fresh.kingIndex, nextContract)
-        } else if (fresh.status == TrixStatus.PLAYING) {
-            val legal = TrixEngine.legalCards(fresh, fresh.currentTurn)
-            if (legal.isEmpty() && fresh.contract == TrixContract.TRIX) {
-                state = TrixEngine.pass(fresh, fresh.currentTurn)
-            } else if (fresh.currentTurn != 0) {
-                val chosen = TrixEngine.chooseBotCard(fresh, fresh.currentTurn)
-                if (chosen != null) state = TrixEngine.playCard(fresh, fresh.currentTurn, chosen)
+            if (fresh.kingIndex == 0 && !localBotControlled) return@LaunchedEffect
+            val nextContract = TrixEngine.chooseBotContract(fresh, fresh.kingIndex)
+                ?: TrixEngine.contracts.firstOrNull { it !in fresh.usedContracts }
+            if (nextContract != null) {
+                state = TrixEngine.selectContract(fresh, fresh.kingIndex, nextContract)
             }
+            return@LaunchedEffect
+        }
+
+        if (fresh.status != TrixStatus.PLAYING) return@LaunchedEffect
+        if (fresh.currentTurn == 0 && !localBotControlled) return@LaunchedEffect
+
+        val legal = TrixEngine.legalCards(fresh, fresh.currentTurn)
+        if (legal.isEmpty() && fresh.contract == TrixContract.TRIX) {
+            state = TrixEngine.pass(fresh, fresh.currentTurn)
+        } else {
+            val chosen = TrixEngine.chooseBotCard(fresh, fresh.currentTurn)
+            if (chosen != null) state = TrixEngine.playCard(fresh, fresh.currentTurn, chosen)
         }
     }
 
-    LaunchedEffect(state.deadlineAt, state.currentTurn, state.status, state.doublePending) {
-        while (currentState.status != TrixStatus.GAME_OVER &&
-            (currentState.status == TrixStatus.TRICK_REVEAL ||
-                currentState.status == TrixStatus.DOUBLING && 0 in currentState.doublePending ||
-                currentState.status == TrixStatus.PLAYING && currentState.currentTurn == 0) &&
+    LaunchedEffect(
+        state.deadlineAt,
+        state.currentTurn,
+        state.kingIndex,
+        state.status,
+        state.doublePending,
+        state.players.firstOrNull()?.botControlled,
+        consecutiveMissedHumanTurns,
+    ) {
+        while (
+            currentState.status != TrixStatus.GAME_OVER &&
+            (currentState.status == TrixStatus.TRICK_REVEAL || isHumanDecisionPending(currentState)) &&
             currentState.deadlineAt > System.currentTimeMillis()
         ) {
             clockNow = System.currentTimeMillis()
             delay(250)
         }
+
         val fresh = currentState
-        if (fresh.status != TrixStatus.GAME_OVER && fresh.deadlineAt > 0 &&
+        val humanDecisionExpired = isHumanDecisionPending(fresh)
+        val shouldResolveTimeout = fresh.status == TrixStatus.TRICK_REVEAL || humanDecisionExpired
+        if (
+            fresh.status != TrixStatus.GAME_OVER &&
+            fresh.deadlineAt > 0 &&
             System.currentTimeMillis() >= fresh.deadlineAt &&
-            (fresh.status == TrixStatus.TRICK_REVEAL ||
-                fresh.status == TrixStatus.DOUBLING && 0 in fresh.doublePending ||
-                fresh.status == TrixStatus.PLAYING && fresh.currentTurn == 0)
-        ) state = TrixEngine.applyTimeout(fresh)
+            shouldResolveTimeout
+        ) {
+            val timedState = TrixEngine.applyTimeout(fresh)
+            if (humanDecisionExpired) {
+                val missedTurns = consecutiveMissedHumanTurns + 1
+                consecutiveMissedHumanTurns = missedTurns
+                state = if (missedTurns >= 2) {
+                    timedState.copy(
+                        players = timedState.players.mapIndexed { index, player ->
+                            if (index == 0) player.copy(botControlled = true) else player
+                        },
+                    )
+                } else {
+                    timedState
+                }
+            } else {
+                state = timedState
+            }
+        }
     }
+
     LaunchedEffect(state.deadlineAt, state.status) {
         while (currentState.status != TrixStatus.GAME_OVER) {
             clockNow = System.currentTimeMillis()
@@ -390,11 +445,42 @@ fun TrixLocalScreen(
         mySeat = 0,
         english = english,
         secondsLeft = remaining,
-        onPlayCard = { card -> runCatching { state = TrixEngine.playCard(currentState, 0, card) } },
-        onResolveDoubles = { cards -> runCatching { state = TrixEngine.resolveDoubling(currentState, 0, cards) } },
-        onSelectContract = { contract -> runCatching { state = TrixEngine.selectContract(currentState, 0, contract) } },
+        onPlayCard = { card ->
+            runCatching {
+                val updated = TrixEngine.playCard(currentState, 0, card)
+                consecutiveMissedHumanTurns = 0
+                state = updated
+            }
+        },
+        onResolveDoubles = { cards ->
+            runCatching {
+                val updated = TrixEngine.resolveDoubling(currentState, 0, cards)
+                consecutiveMissedHumanTurns = 0
+                state = updated
+            }
+        },
+        onSelectContract = { contract ->
+            runCatching {
+                val updated = TrixEngine.selectContract(currentState, 0, contract)
+                consecutiveMissedHumanTurns = 0
+                state = updated
+            }
+        },
+        onResumeControl = {
+            val fresh = currentState
+            consecutiveMissedHumanTurns = 0
+            state = fresh.copy(
+                players = fresh.players.mapIndexed { index, player ->
+                    if (index == 0) player.copy(botControlled = false) else player
+                },
+                deadlineAt = System.currentTimeMillis() + TrixEngine.TURN_TIMEOUT_MS,
+            )
+        },
         onBack = onBack,
-        onNewGame = { state = TrixEngine.newGame(random = Random.Default) },
+        onNewGame = {
+            consecutiveMissedHumanTurns = 0
+            state = TrixEngine.newGame(random = Random.Default)
+        },
     )
 }
 
@@ -433,10 +519,12 @@ fun TrixTableScreen(
         mutableStateOf(emptySet<TrixCard>())
     }
     val player = state.players.getOrNull(mySeat)
-    val myTurn = state.currentTurn == mySeat
+    val isMySeatTurn = state.currentTurn == mySeat
+    val isMyBotControlled = player?.botControlled == true
+    val myTurn = isMySeatTurn && !isMyBotControlled
     val currentLegal = TrixEngine.legalCards(state, mySeat).toSet()
     val eligibleDoubles = TrixEngine.eligibleDoubleCards(state, mySeat)
-    val needsDoubleChoice = state.status == TrixStatus.DOUBLING && mySeat in state.doublePending
+    val needsDoubleChoice = state.status == TrixStatus.DOUBLING && mySeat in state.doublePending && !isMyBotControlled
     val handSuitOrder = listOf(TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
     val orderedHand = player?.hand.orEmpty().sortedWith(
         compareBy<TrixCard> { handSuitOrder.indexOf(it.suit) }.thenByDescending { it.rank },
@@ -672,11 +760,11 @@ fun TrixTableScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        TrixAvatar(player?.name.orEmpty(), active = myTurn, secondsLeft = secondsLeft, avatarSize = 27.dp)
+                        TrixAvatar(player?.name.orEmpty(), active = isMySeatTurn, secondsLeft = secondsLeft, avatarSize = 27.dp)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 if (english) "YOU" else "أنت",
-                                color = if (myTurn) Color(0xFFFFE3A0) else Color.White,
+                                color = if (isMySeatTurn) Color(0xFFFFE3A0) else Color.White,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -832,6 +920,8 @@ fun TrixTableScreen(
             Text(
                 if (state.status == TrixStatus.GAME_OVER) {
                     if (english) "Final result" else "النتيجة النهائية"
+                } else if (isMyBotControlled && isMySeatTurn) {
+                    if (english) "Bot is playing for you" else "البوت يلعب عنك"
                 } else if (myTurn && state.status == TrixStatus.PLAYING) {
                     if (english) "Your turn" else "دورك"
                 } else if (state.status == TrixStatus.PLAYING) {
@@ -892,10 +982,11 @@ private fun TrixContractChooser(
     state: TrixState,
     mySeat: Int,
     english: Boolean,
+    allowSelection: Boolean = true,
     modifier: Modifier = Modifier,
     onSelect: (TrixContract) -> Unit,
 ) {
-    val waiting = state.kingIndex != mySeat
+    val waiting = state.kingIndex != mySeat || !allowSelection
     Card(
         modifier = modifier.fillMaxWidth().border(1.4.dp, Color(0xFFFFD98A).copy(alpha = 0.85f), RoundedCornerShape(17.dp)),
         colors = CardDefaults.cardColors(containerColor = Color(0xF20A211D)),
@@ -1841,36 +1932,54 @@ private fun TrixSuitGlyph(
 
 
 private fun playCardLandingSound() {
-    val sampleRate = 22_050
-    val samples = ShortArray(2_646) { index ->
-        val time = index.toDouble() / sampleRate
-        val envelope = exp(-time * 27.0)
-        val lowThump = sin(2.0 * PI * 92.0 * time) * exp(-time * 24.0) * 0.48
-        val paperyClick = sin(2.0 * PI * 1_650.0 * time) * exp(-time * 360.0) * 0.22
-        val texture = (Math.random() * 2.0 - 1.0) * exp(-time * 48.0) * 0.19
-        ((lowThump + paperyClick + texture) * envelope * Short.MAX_VALUE)
-            .toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-    }
-    val track = AudioTrack(
-        AudioManager.STREAM_MUSIC,
-        sampleRate,
-        AudioFormat.CHANNEL_OUT_MONO,
-        AudioFormat.ENCODING_PCM_16BIT,
-        samples.size * 2,
-        AudioTrack.MODE_STATIC,
-    )
-    if (track.state != AudioTrack.STATE_INITIALIZED) {
-        track.release()
-        return
-    }
-    track.write(samples, 0, samples.size)
-    track.setVolume(0.62f)
-    track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
-        override fun onMarkerReached(audioTrack: AudioTrack) {
-            audioTrack.release()
+    try {
+        val sampleRate = 44_100
+        val sampleCount = 6_615
+        val samples = ShortArray(sampleCount) { index ->
+            val time = index.toDouble() / sampleRate
+            val body = sin(2.0 * PI * 108.0 * time) * exp(-time * 27.0) * 0.52
+            val click = sin(2.0 * PI * 2_100.0 * time) * exp(-time * 115.0) * 0.26
+            val paper = Random.Default.nextDouble(-1.0, 1.0) * exp(-time * 39.0) * 0.17
+            ((body + click + paper) * Short.MAX_VALUE * 0.88)
+                .toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
-        override fun onPeriodicNotification(audioTrack: AudioTrack) = Unit
-    })
-    track.setNotificationMarkerPosition(samples.size)
-    track.play()
+
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val format = AudioFormat.Builder()
+            .setSampleRate(sampleRate)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .build()
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(attributes)
+            .setAudioFormat(format)
+            .setBufferSizeInBytes(samples.size * 2)
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .build()
+
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            track.release()
+            return
+        }
+
+        val written = track.write(samples, 0, samples.size)
+        if (written != samples.size) {
+            track.release()
+            return
+        }
+
+        track.setVolume(0.82f)
+        track.play()
+        Handler(Looper.getMainLooper()).postDelayed({
+            runCatching {
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
+            }
+            runCatching { track.release() }
+        }, 450L)
+    } catch (_: Throwable) {
+        // Audio must never interrupt card play on devices with unavailable audio output.
+    }
 }
