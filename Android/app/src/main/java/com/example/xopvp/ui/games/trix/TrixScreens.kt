@@ -1,6 +1,8 @@
 package com.example.xopvp.ui.games.trix
 
 import android.graphics.BitmapFactory
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -45,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -405,6 +408,19 @@ fun TrixTableScreen(
     onBack: () -> Unit,
     onNewGame: () -> Unit,
 ) {
+    val cardTone = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 28) }
+    DisposableEffect(cardTone) {
+        onDispose { cardTone.release() }
+    }
+    var lastSoundedPlay by remember { mutableStateOf(state.lastPlay) }
+    LaunchedEffect(state.lastPlay) {
+        val latestPlay = state.lastPlay
+        if (latestPlay != null && latestPlay != lastSoundedPlay) {
+            // A short, soft landing tick plays once whenever a new card reaches the felt.
+            cardTone.startTone(ToneGenerator.TONE_PROP_ACK, 65)
+            lastSoundedPlay = latestPlay
+        }
+    }
     var showScores by remember { mutableStateOf(false) }
     // The compact score map is a contract-end result board, not a live trick counter.
     var displayedScores by remember { mutableStateOf(state.players.map { it.score }) }
@@ -421,7 +437,7 @@ fun TrixTableScreen(
     val currentLegal = TrixEngine.legalCards(state, mySeat).toSet()
     val eligibleDoubles = TrixEngine.eligibleDoubleCards(state, mySeat)
     val needsDoubleChoice = state.status == TrixStatus.DOUBLING && mySeat in state.doublePending
-    val handSuitOrder = listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS)
+    val handSuitOrder = listOf(TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
     val orderedHand = player?.hand.orEmpty().sortedWith(
         compareBy<TrixCard> { handSuitOrder.indexOf(it.suit) }.thenByDescending { it.rank },
     )
@@ -467,7 +483,7 @@ fun TrixTableScreen(
         targetValue = if (captureTrick != null) 1f else 0f,
         animationSpec = androidx.compose.animation.core.tween(
             durationMillis = 650,
-            delayMillis = 180,
+            delayMillis = 1_000,
             easing = FastOutSlowInEasing,
         ),
         label = "trix-trick-capture",
