@@ -52,7 +52,7 @@ test("paid queue reservation expires after one minute when no match starts", asy
 
 
 test("Trix matchmaking remains open for ten minutes for free and Coins tables", async () => {
-  const { TRIX_MATCHMAKING_TIMEOUT_MS } = await import("../src/game-timing.js");
+  const { TRIX_MATCHMAKING_TIMEOUT_MS, MATCH_QUEUE_TIMEOUT_MS, getMatchQueueDeadline, hasMatchQueueExpired } = await import("../src/game-timing.js");
   const joinedAt = 1_000;
   assert.equal(TRIX_MATCHMAKING_TIMEOUT_MS, 600_000);
   const deadline = getMatchQueueDeadline(joinedAt, TRIX_MATCHMAKING_TIMEOUT_MS);
