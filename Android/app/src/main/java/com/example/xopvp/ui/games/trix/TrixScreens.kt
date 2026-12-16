@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -618,19 +619,21 @@ fun TrixTableScreen(
                             val horizontalReach = maxWidth * 0.19f
                             val verticalReach = maxHeight * 0.24f
                             shownTrick.forEach { play ->
-                                val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
-                                val (x, y) = when (relativeSeat) {
-                                    0 -> 0.dp to verticalReach
-                                    1 -> horizontalReach to 0.dp
-                                    2 -> 0.dp to -verticalReach
-                                    else -> -horizontalReach to 0.dp
-                                }
-                                Box(
-                                    Modifier.align(Alignment.Center)
-                                        .absoluteOffset(x = x, y = y)
-                                        .padding(2.dp),
-                                ) {
-                                    TrixCardTile(play.card, enabled = false, compact = false, onClick = {})
+                                key(state.kingdom, state.contract, play.playerIndex, play.card.key) {
+                                    val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
+                                    val (x, y) = when (relativeSeat) {
+                                        0 -> 0.dp to verticalReach
+                                        1 -> horizontalReach to 0.dp
+                                        2 -> 0.dp to -verticalReach
+                                        else -> -horizontalReach to 0.dp
+                                    }
+                                    Box(
+                                        Modifier.align(Alignment.Center)
+                                            .absoluteOffset(x = x, y = y)
+                                            .padding(2.dp),
+                                    ) {
+                                        TrixCardTile(play.card, enabled = false, compact = false, onClick = {})
+                                    }
                                 }
                             }
                         }
