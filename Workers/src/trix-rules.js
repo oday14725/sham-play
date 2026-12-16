@@ -427,28 +427,43 @@ export function chooseTrixBotContract(state, playerIndex = state.kingIndex) {
   const high = (suit) => count((card) =>
     (!suit || card.suit === suit) && card.rank >= 11
   );
+  const suitLengths = Object.fromEntries(["HEARTS", "SPADES", "DIAMONDS", "CLUBS"]
+    .map((suit) => [suit, count((card) => card.suit === suit)]));
   const hearts = count((card) => card.suit === "HEARTS");
-  const diamonds = count((card) => card.suit === "DIAMONDS");
-  const queens = count((card) => card.rank === 12);
+  const diamonds = hand.filter((card) => card.suit === "DIAMONDS");
+  const queens = hand.filter((card) => card.rank === 12);
   const kingOfHearts = hand.some((card) => card.suit === "HEARTS" && card.rank === 13);
   const highCards = hand.reduce((sum, card) => sum + Math.max(0, card.rank - 10), 0);
-  const suitLengths = ["HEARTS", "SPADES", "DIAMONDS", "CLUBS"]
-    .map((suit) => count((card) => card.suit === suit));
-  const longSuitRisk = suitLengths.reduce((sum, length) => sum + Math.max(0, length - 3) * 1.4, 0);
+  const controls = ["HEARTS", "SPADES", "DIAMONDS", "CLUBS"].reduce((sum, suit) =>
+    sum + hand.filter((card) => card.suit === suit && card.rank >= 12).length * 1.7, 0);
+  const longSuitRisk = Object.values(suitLengths).reduce((sum, length) => sum + Math.max(0, length - 3) * 1.8, 0);
+  const shortSuitRelief = Object.values(suitLengths).reduce((sum, length) =>
+    sum + (length === 0 ? 3 : length === 1 ? 1.8 : length === 2 ? 0.7 : 0), 0);
+  const queenExposure = queens.reduce((sum, queen) => {
+    const length = Math.max(1, suitLengths[queen.suit] || 0);
+    return sum + 13 + Math.max(0, length - 2) * 2.4 - (length === 1 ? 3.5 : length === 2 ? 1.5 : 0);
+  }, 0);
+  const diamondExposure = diamonds.reduce((sum, card) =>
+    sum + 2.1 + Math.max(0, card.rank - 7) * 0.42 +
+      Math.max(0, (suitLengths.DIAMONDS || 0) - 3) * 0.9, 0);
+  const heartKingExposure = kingOfHearts
+    ? 48 + hearts * 1.4 + high("HEARTS") * 4.2
+    : hearts * 0.35 + high("HEARTS") * 1.2;
 
   const jacks = count((card) => card.rank === 11);
   const nearJackCards = count((card) => card.rank === 10 || card.rank === 12);
   const adjacentPairs = hand.reduce((sum, card) =>
     sum + (hand.some((other) => other.suit === card.suit && Math.abs(other.rank - card.rank) === 1) ? 1 : 0),
   0) / 2;
-  const trixPotential = jacks * 16 + nearJackCards * 3.2 + adjacentPairs * 2.2;
-  const expectedTrixReward = Math.min(190, 65 + trixPotential * 1.3);
+  const trixPotential = jacks * 19 + nearJackCards * 3.8 + adjacentPairs * 2.8 +
+    controls * 1.1 + shortSuitRelief * 0.45;
+  const expectedTrixReward = Math.min(195, 55 + trixPotential * 1.35);
 
   const estimates = {
-    king_hearts: (kingOfHearts ? 42 : 7) + hearts * 0.8 + high("HEARTS") * 5,
-    queens: queens * 14 + highCards * 0.45,
-    diamonds: diamonds * 2.7 + high("DIAMONDS") * 1.6,
-    tricks: highCards * 2.4 + longSuitRisk,
+    king_hearts: heartKingExposure,
+    queens: queenExposure + highCards * 0.35 - shortSuitRelief * 0.3,
+    diamonds: diamondExposure - shortSuitRelief * 0.18,
+    tricks: highCards * 2.15 + controls * 1.8 + longSuitRisk - shortSuitRelief * 0.2,
     trix: 125 - expectedTrixReward,
   };
   const available = TRIX_CONTRACTS.filter((contract) =>
