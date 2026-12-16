@@ -3,6 +3,7 @@ package com.example.xopvp.ui.games.trix
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.animation.animateContentSize
@@ -10,10 +11,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,16 +58,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import com.example.xopvp.data.remote.ShamApi
 import com.example.xopvp.domain.games.trix.TrixCard
@@ -83,6 +91,7 @@ import com.example.xopvp.ui.theme.PanelRaised
 import com.example.xopvp.ui.theme.TextMuted
 import com.example.xopvp.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.random.Random
 
 private val TrixBackground = Brush.verticalGradient(
@@ -589,7 +598,7 @@ fun TrixTableScreen(
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                             )
-                            trixEatenSummary(state, mySeat)?.let { TrixEatenBadge(it, english) }
+                            trixEatenSummary(state, mySeat)?.let { TrixEatenBadge(it) }
                         }
                     }
                 }
@@ -969,52 +978,20 @@ private fun trixEatenSummary(state: TrixState, seat: Int): TrixEatenSummary? {
 }
 
 @Composable
-private fun TrixEatenBadge(summary: TrixEatenSummary, english: Boolean) {
+private fun TrixEatenBadge(summary: TrixEatenSummary) {
     Surface(
         color = Color(0xFF4A111B),
         shape = RoundedCornerShape(5.dp),
-        border = androidx.compose.foundation.BorderStroke(0.8.dp, Color(0xFFFF5C68)),
+        border = androidx.compose.foundation.BorderStroke(0.9.dp, Color(0xFFFF5C68)),
     ) {
-        Row(
-            Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            // Two tiny card faces make the taken-card indicator recognizable at a glance.
-            Box(Modifier.width(18.dp).height(16.dp)) {
-                Surface(
-                    Modifier.align(Alignment.BottomStart).width(10.dp).height(14.dp)
-                        .absoluteOffset(x = 1.dp, y = 1.dp),
-                    color = Color(0xFFFFFCF4),
-                    shape = RoundedCornerShape(2.dp),
-                    border = androidx.compose.foundation.BorderStroke(0.7.dp, Color(0xFFFF6670)),
-                ) {
-                    Text("♦", color = Color(0xFFD52F48), fontSize = 7.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-                }
-                Surface(
-                    Modifier.align(Alignment.TopEnd).width(10.dp).height(14.dp),
-                    color = Color(0xFFFFFCF4),
-                    shape = RoundedCornerShape(2.dp),
-                    border = androidx.compose.foundation.BorderStroke(0.7.dp, Color(0xFFFF6670)),
-                ) {
-                    Text("♥", color = Color(0xFFD52F48), fontSize = 7.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-                }
-            }
-            Text(
-                if (english) "TAKEN ×${summary.count}" else "أكل ×${summary.count}",
-                color = Color(0xFFFFA0A2),
-                fontSize = 6.5.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-            )
-            Text(
-                "−${summary.penaltyPoints}",
-                color = Color(0xFFFF555F),
-                fontSize = 7.5.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-            )
-        }
+        Text(
+            "−${summary.penaltyPoints}",
+            color = Color(0xFFFF555F),
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Black,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            maxLines = 1,
+        )
     }
 }
 
@@ -1040,6 +1017,8 @@ private fun TrixOpponentSeat(
             if (suit != null && rank != null) TrixCard(suit, rank) else null
         }
         .sortedWith(compareBy<TrixCard> { it.suit.ordinal }.thenByDescending { it.rank })
+    val eaten = trixEatenSummary(state, seat)
+
     if (!compact) {
         Column(
             modifier = modifier
@@ -1047,13 +1026,23 @@ private fun TrixOpponentSeat(
                 .padding(horizontal = 4.dp, vertical = 3.dp)
                 .animateContentSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (cardsHorizontal) TrixCardBacksHorizontal(player.cardsRemaining ?: player.hand.size, exposedDoubleCards)
-            TrixAvatar(player.name, active, secondsLeft, 49.dp)
-            Text(player.name, color = if (active) Color(0xFFFFE6A5) else Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("${player.cardsRemaining ?: player.hand.size}  •  $displayedScore", color = Color(0xFFEBD7AA), fontSize = 8.sp)
-            trixEatenSummary(state, seat)?.let { TrixEatenBadge(it, english) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                TrixAvatar(player.name, active, secondsLeft, 49.dp)
+                Column(
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(player.name, color = if (active) Color(0xFFFFE6A5) else Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("${player.cardsRemaining ?: player.hand.size}  •  $displayedScore", color = Color(0xFFEBD7AA), fontSize = 8.sp)
+                    eaten?.let { TrixEatenBadge(it) }
+                }
+            }
         }
     } else {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -1069,8 +1058,13 @@ private fun TrixOpponentSeat(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     TrixAvatar(player.name, active, secondsLeft, 40.dp)
                     Text(player.name.take(7), color = if (active) Color(0xFFFFE6A5) else Color.White, fontSize = 6.sp, maxLines = 1)
-                    Text(displayedScore.toString(), color = Color(0xFFEBD7AA), fontSize = 7.sp)
-                    trixEatenSummary(state, seat)?.let { TrixEatenBadge(it, english) }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(displayedScore.toString(), color = Color(0xFFEBD7AA), fontSize = 7.sp)
+                        eaten?.let { TrixEatenBadge(it) }
+                    }
                 }
                 if (cardsNearCenter) TrixCardBacksVertical(player.cardsRemaining ?: player.hand.size, exposedDoubleCards)
             }
@@ -1410,17 +1404,63 @@ private fun TrixHandCard(
     onClick: () -> Unit,
     onDouble: () -> Unit,
 ) {
-    Box(modifier) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dragX = remember(card.key) { Animatable(0f) }
+    val dragY = remember(card.key) { Animatable(0f) }
+    var dragging by remember(card.key) { mutableStateOf(false) }
+    val playThresholdPx = with(density) { cardHeight.toPx() * 0.62f }
+
+    Box(
+        modifier
+            .graphicsLayer {
+                translationX = dragX.value
+                translationY = dragY.value
+                scaleX = if (dragging) 1.12f else 1f
+                scaleY = if (dragging) 1.12f else 1f
+                rotationZ = if (dragging) (dragX.value / size.width * 7f).coerceIn(-7f, 7f) else 0f
+                shadowElevation = if (dragging) 22.dp.toPx() else 0f
+            }
+            .zIndex(if (dragging) 2f else 0f)
+            .pointerInput(card.key, enabled) {
+                if (enabled) {
+                    detectDragGestures(
+                        onDragStart = { dragging = true },
+                        onDragEnd = {
+                            val shouldPlay = dragY.value < -playThresholdPx
+                            dragging = false
+                            if (shouldPlay) onClick()
+                            scope.launch {
+                                launch { dragX.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 520f)) }
+                                launch { dragY.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 520f)) }
+                            }
+                        },
+                        onDragCancel = {
+                            dragging = false
+                            scope.launch {
+                                launch { dragX.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 520f)) }
+                                launch { dragY.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 520f)) }
+                            }
+                        },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            dragX.snapTo(dragX.value + amount.x)
+                            dragY.snapTo(dragY.value + amount.y)
+                        },
+                    )
+                }
+            },
+    ) {
         Surface(
             modifier = Modifier.fillMaxWidth()
                 .height(cardHeight)
                 .clickable(enabled = enabled, onClick = onClick),
             color = Color(0xFFFFFCF4),
             shape = RoundedCornerShape(5.dp),
-            shadowElevation = if (enabled) 5.dp else 1.dp,
+            shadowElevation = if (dragging) 14.dp else if (enabled) 5.dp else 1.dp,
             border = androidx.compose.foundation.BorderStroke(
                 if (enabled) 1.4.dp else 0.55.dp,
-                if (enabled) Color(0xFFFFD978) else Color(0xFFC2B69E),
+                if (dragging) Color(0xFF69D99A) else if (enabled) Color(0xFFFFD978) else Color(0xFFC2B69E),
             ),
         ) {
             TrixCardFaceContent(card, compact = false)
@@ -1441,6 +1481,7 @@ private fun TrixHandCard(
         }
     }
 }
+
 @Composable
 private fun TrixCardTile(
     card: TrixCard,
@@ -1448,17 +1489,27 @@ private fun TrixCardTile(
     compact: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .width(if (compact) 40.dp else 46.dp)
-            .height(if (compact) 59.dp else 68.dp)
-            .clickable(enabled = enabled, onClick = onClick),
-        color = Color(0xFFFFFCF4),
-        shape = RoundedCornerShape(5.dp),
-        shadowElevation = 2.dp,
-        border = androidx.compose.foundation.BorderStroke(0.7.dp, Color(0xFFC5B79A)),
+    AnimatedVisibility(
+        visible = true,
+        enter = fadeIn(animationSpec = androidx.compose.animation.core.tween(150)) +
+            scaleIn(initialScale = 0.76f, animationSpec = androidx.compose.animation.core.tween(230)) +
+            slideInVertically(
+                initialOffsetY = { it / 4 },
+                animationSpec = androidx.compose.animation.core.tween(230),
+            ),
     ) {
-        TrixCardFaceContent(card, compact = compact)
+        Surface(
+            modifier = Modifier
+                .width(if (compact) 40.dp else 46.dp)
+                .height(if (compact) 59.dp else 68.dp)
+                .clickable(enabled = enabled, onClick = onClick),
+            color = Color(0xFFFFFCF4),
+            shape = RoundedCornerShape(5.dp),
+            shadowElevation = 2.dp,
+            border = androidx.compose.foundation.BorderStroke(0.7.dp, Color(0xFFC5B79A)),
+        ) {
+            TrixCardFaceContent(card, compact = compact)
+        }
     }
 }
 
