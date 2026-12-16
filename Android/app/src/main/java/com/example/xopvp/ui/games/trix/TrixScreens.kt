@@ -403,6 +403,7 @@ fun TrixTableScreen(
     onPlayCard: (TrixCard) -> Unit,
     onResolveDoubles: (List<TrixCard>) -> Unit,
     onSelectContract: (TrixContract) -> Unit,
+    onResumeControl: () -> Unit,
     onBack: () -> Unit,
     onNewGame: () -> Unit,
 ) {
@@ -680,6 +681,18 @@ fun TrixTableScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                             trixEatenSummary(state, mySeat)?.let { TrixEatenBadge(it) }
+                        }
+                    }
+                }
+                if (player?.botControlled == true) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 54.dp),
+                        color = Color(0xFF351B24),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF9A9A)),
+                    ) {
+                        TextButton(onClick = onResumeControl) {
+                            Text(if (english) "RETURN TO GAME" else "العودة للتحكم باللعبة", color = Color(0xFFFFD1D1), fontWeight = FontWeight.Bold, fontSize = 10.sp)
                         }
                     }
                 }
