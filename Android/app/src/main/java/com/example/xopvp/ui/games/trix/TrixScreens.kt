@@ -102,7 +102,7 @@ private val TrixBackground = Brush.verticalGradient(
     listOf(Color(0xFF07172D), Color(0xFF102B3A), Color(0xFF080D21)),
 )
 private val FeltBrush = Brush.radialGradient(
-    listOf(Color(0xFF294777), Color(0xFF1D345D), Color(0xFF122342), Color(0xFF0B172D)),
+    listOf(Color(0xFF17513F), Color(0xFF0F3C30), Color(0xFF082A22), Color(0xFF041B17)),
 )
 
 private fun trixContractRule(contract: TrixContract, english: Boolean): String = when (contract) {
@@ -728,7 +728,7 @@ fun TrixTableScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    if (english) "YOUR HAND · ${player?.hand?.size ?: 0}/13" else "أوراقك · ${player?.hand?.size ?: 0}/13",
+                    if (english) "YOUR HAND" else "أوراقك",
                     color = Color(0xFFFFE3A0), fontSize = 8.sp, fontWeight = FontWeight.Black,
                 )
                 if (myTurn && state.status == TrixStatus.PLAYING) {
@@ -738,15 +738,6 @@ fun TrixTableScreen(
                         fontWeight = FontWeight.ExtraBold, fontSize = 10.sp,
                     )
                 }
-            }
-            if (myTurn && state.status == TrixStatus.PLAYING) {
-                Text(
-                    if (english) "Tap a card or drag it upward to play" else "المس الورقة أو اسحبها للأعلى للعب",
-                    color = Color(0xFF9FB8AE),
-                    fontSize = 7.sp,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Start,
-                )
             }
             // Keep the player's hand visible throughout trick reveal; cards are only disabled until play resumes.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -1105,7 +1096,6 @@ private fun TrixOpponentSeat(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(player.name, color = if (active) Color(0xFFFFE6A5) else Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("${player.cardsRemaining ?: player.hand.size} cards", color = Color(0xFFEBD7AA), fontSize = 8.sp)
                     eaten?.let { TrixEatenBadge(it) }
                 }
             }
@@ -1584,23 +1574,32 @@ private fun TrixCardTile(
 @Composable
 private fun TrixCardFaceContent(card: TrixCard, compact: Boolean) {
     val suitColor = if (card.suit.isRed) Color(0xFFC52E40) else Color(0xFF17243A)
-    val courtMark = when (card.rank) {
-        11 -> "♘"
-        12 -> "♕"
-        13 -> "♔"
-        14 -> "A"
-        else -> ""
+    val courtLabel = when (card.rank) {
+        11 -> "J"
+        12 -> "Q"
+        13 -> "K"
+        else -> null
     }
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFFFFEFA), Color(0xFFFFF9EA), Color(0xFFF7EEDB))))) {
+    val cornerRankSize = if (compact) 8.sp else 10.sp
+    val cornerSuitSize = if (compact) 7.dp else 9.dp
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                listOf(Color(0xFFFFFEFA), Color(0xFFFFF9EA), Color(0xFFF7EEDB)),
+            ),
+        ),
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val inset = if (compact) 1.5.dp.toPx() else 2.4.dp.toPx()
             val corner = if (compact) 2.dp.toPx() else 5.dp.toPx()
             drawRoundRect(
-                color = Color(0xFFC5A15D).copy(alpha = 0.86f),
+                color = Color(0xFFC5A15D).copy(alpha = 0.9f),
                 topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
                 size = androidx.compose.ui.geometry.Size(size.width - inset * 2f, size.height - inset * 2f),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner, corner),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (compact) 0.55.dp.toPx() else 0.9.dp.toPx()),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = if (compact) 0.55.dp.toPx() else 0.9.dp.toPx(),
+                ),
             )
             val inner = inset + if (compact) 2.dp.toPx() else 3.6.dp.toPx()
             drawRoundRect(
@@ -1612,13 +1611,13 @@ private fun TrixCardFaceContent(card: TrixCard, compact: Boolean) {
             )
             val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
             drawCircle(
-                color = Color(0xFFC7A56B).copy(alpha = 0.10f),
-                radius = minOf(size.width, size.height) * 0.28f,
+                color = Color(0xFFC7A56B).copy(alpha = 0.08f),
+                radius = minOf(size.width, size.height) * 0.25f,
                 center = center,
             )
             drawCircle(
-                color = Color(0xFFC7A56B).copy(alpha = 0.12f),
-                radius = minOf(size.width, size.height) * 0.20f,
+                color = Color(0xFFC7A56B).copy(alpha = 0.13f),
+                radius = minOf(size.width, size.height) * 0.19f,
                 center = center,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.65.dp.toPx()),
             )
@@ -1628,40 +1627,132 @@ private fun TrixCardFaceContent(card: TrixCard, compact: Boolean) {
                 androidx.compose.ui.geometry.Offset(size.width - inner - ornament * 2f, inner + ornament * 2f),
                 androidx.compose.ui.geometry.Offset(inner + ornament * 2f, size.height - inner - ornament * 2f),
                 androidx.compose.ui.geometry.Offset(size.width - inner - ornament * 2f, size.height - inner - ornament * 2f),
-            ).forEach { point -> drawCircle(Color(0xFFC6A35E).copy(alpha = 0.62f), radius = ornament, center = point) }
+            ).forEach { point ->
+                drawCircle(Color(0xFFC6A35E).copy(alpha = 0.62f), radius = ornament, center = point)
+            }
         }
         Column(
-            Modifier.fillMaxSize().padding(if (compact) 3.dp else 3.5.dp),
+            Modifier.fillMaxSize().padding(if (compact) 3.dp else 4.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy((-2).dp)) {
-                    Text(card.label, color = suitColor, fontSize = if (compact) 8.sp else 9.sp, fontWeight = FontWeight.Black, lineHeight = 9.sp)
-                    Text(card.suit.symbol, color = suitColor, fontSize = if (compact) 8.sp else 9.sp, fontWeight = FontWeight.Bold)
-                }
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    card.label,
+                    color = suitColor,
+                    fontSize = cornerRankSize,
+                    fontWeight = FontWeight.Black,
+                    lineHeight = cornerRankSize,
+                )
+                TrixSuitGlyph(card.suit, Modifier.size(cornerSuitSize), suitColor)
             }
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                if (courtMark.isNotEmpty()) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-4).dp)) {
-                        Text(courtMark, color = suitColor, fontSize = if (compact) 19.sp else 29.sp, fontWeight = FontWeight.Black)
-                        Text(card.suit.symbol, color = Color(0xFFC39A58), fontSize = if (compact) 10.sp else 14.sp, fontWeight = FontWeight.Black)
+            Box(
+                Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (courtLabel != null) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                    ) {
+                        Text(
+                            courtLabel,
+                            color = suitColor,
+                            fontSize = if (compact) 21.sp else 31.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                        )
+                        TrixSuitGlyph(
+                            card.suit,
+                            Modifier.size(if (compact) 11.dp else 17.dp),
+                            Color(0xFFC39A58),
+                        )
                     }
                 } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-5).dp)) {
-                        Text(card.suit.symbol, color = suitColor.copy(alpha = 0.12f), fontSize = if (compact) 25.sp else 39.sp, fontWeight = FontWeight.Black)
-                        Text(card.suit.symbol, color = suitColor, fontSize = if (compact) 17.sp else 25.sp, fontWeight = FontWeight.Black)
-                    }
+                    TrixSuitGlyph(
+                        card.suit,
+                        Modifier.size(
+                            width = if (compact) 17.dp else 29.dp,
+                            height = if (compact) 21.dp else 36.dp,
+                        ),
+                        suitColor,
+                    )
                 }
             }
-            Column(
+            Row(
                 Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy((-2).dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.Bottom,
             ) {
-                Text(card.suit.symbol, color = suitColor, fontSize = if (compact) 7.sp else 8.sp, fontWeight = FontWeight.Bold)
-                Text(card.label, color = suitColor, fontSize = if (compact) 8.sp else 9.sp, fontWeight = FontWeight.Black)
+                TrixSuitGlyph(card.suit, Modifier.size(if (compact) 6.dp else 8.dp), suitColor)
+                Text(
+                    card.label,
+                    color = suitColor,
+                    fontSize = cornerRankSize,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.padding(start = 1.dp),
+                    maxLines = 1,
+                )
             }
         }
     }
 }
 
+@Composable
+private fun TrixSuitGlyph(
+    suit: TrixSuit,
+    modifier: Modifier = Modifier,
+    color: Color,
+) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        fun x(value: Float) = w * value / 100f
+        fun y(value: Float) = h * value / 100f
+        val path = androidx.compose.ui.graphics.Path()
+        when (suit) {
+            TrixSuit.HEARTS -> {
+                path.moveTo(x(50f), y(91f))
+                path.cubicTo(x(40f), y(82f), x(7f), y(57f), x(7f), y(31f))
+                path.cubicTo(x(7f), y(7f), x(37f), y(1f), x(50f), y(25f))
+                path.cubicTo(x(63f), y(1f), x(93f), y(7f), x(93f), y(31f))
+                path.cubicTo(x(93f), y(57f), x(60f), y(82f), x(50f), y(91f))
+                path.close()
+                drawPath(path, color)
+            }
+            TrixSuit.DIAMONDS -> {
+                path.moveTo(x(50f), y(3f))
+                path.lineTo(x(91f), y(50f))
+                path.lineTo(x(50f), y(97f))
+                path.lineTo(x(9f), y(50f))
+                path.close()
+                drawPath(path, color)
+            }
+            TrixSuit.CLUBS -> {
+                drawCircle(color, radius = minOf(w, h) * 0.235f, center = androidx.compose.ui.geometry.Offset(x(50f), y(26f)))
+                drawCircle(color, radius = minOf(w, h) * 0.235f, center = androidx.compose.ui.geometry.Offset(x(28f), y(53f)))
+                drawCircle(color, radius = minOf(w, h) * 0.235f, center = androidx.compose.ui.geometry.Offset(x(72f), y(53f)))
+                path.moveTo(x(43f), y(53f))
+                path.cubicTo(x(45f), y(67f), x(44f), y(79f), x(38f), y(94f))
+                path.lineTo(x(62f), y(94f))
+                path.cubicTo(x(56f), y(79f), x(55f), y(67f), x(57f), y(53f))
+                path.close()
+                drawPath(path, color)
+            }
+            TrixSuit.SPADES -> {
+                path.moveTo(x(50f), y(4f))
+                path.cubicTo(x(41f), y(19f), x(8f), y(43f), x(8f), y(63f))
+                path.cubicTo(x(8f), y(84f), x(35f), y(91f), x(47f), y(69f))
+                path.cubicTo(x(47f), y(81f), x(45f), y(88f), x(39f), y(96f))
+                path.lineTo(x(61f), y(96f))
+                path.cubicTo(x(55f), y(88f), x(53f), y(81f), x(53f), y(69f))
+                path.cubicTo(x(65f), y(91f), x(92f), y(84f), x(92f), y(63f))
+                path.cubicTo(x(92f), y(43f), x(59f), y(19f), x(50f), y(4f))
+                path.close()
+                drawPath(path, color)
+            }
+        }
+    }
+}
