@@ -486,6 +486,42 @@ object TrixEngine {
         )
     }
 
+    /**
+     * Evaluates the bot's own hand before naming a kingdom contract.
+     * Estimates the penalty exposure for negative contracts and the likely
+     * finishing reward for Trix, then chooses the best unused contract.
+     */
+    fun chooseBotContract(state: TrixState, playerIndex: Int = state.kingIndex): TrixContract? {
+        val hand = state.players.getOrNull(playerIndex)?.hand ?: return null
+        fun count(predicate: (TrixCard) -> Boolean) = hand.count(predicate)
+        fun high(suit: TrixSuit? = null) = count { (suit == null || it.suit == suit) && it.rank >= 11 }
+        val hearts = count { it.suit == TrixSuit.HEARTS }
+        val diamonds = count { it.suit == TrixSuit.DIAMONDS }
+        val queens = count { it.rank == 12 }
+        val hasKingOfHearts = hand.any { it.suit == TrixSuit.HEARTS && it.rank == 13 }
+        val highCards = hand.sumOf { (it.rank - 10).coerceAtLeast(0) }
+        val longSuitRisk = TrixSuit.entries.sumOf { suit ->
+            (count { it.suit == suit } - 3).coerceAtLeast(0) * 1.4
+        }
+        val jacks = count { it.rank == 11 }
+        val nearJackCards = count { it.rank == 10 || it.rank == 12 }
+        val adjacentPairs = hand.sumOf { card ->
+            if (hand.any { other -> other.suit == card.suit && kotlin.math.abs(other.rank - card.rank) == 1 }) 1 else 0
+        } / 2.0
+        val trixPotential = jacks * 16.0 + nearJackCards * 3.2 + adjacentPairs * 2.2
+        val expectedTrixReward = minOf(190.0, 65.0 + trixPotential * 1.3)
+        val estimates = mapOf(
+            TrixContract.KING_HEARTS to
+                (if (hasKingOfHearts) 42.0 else 7.0) + hearts * 0.8 + high(TrixSuit.HEARTS) * 5.0,
+            TrixContract.QUEENS to queens * 14.0 + highCards * 0.45,
+            TrixContract.DIAMONDS to diamonds * 2.7 + high(TrixSuit.DIAMONDS) * 1.6,
+            TrixContract.TRICKS to highCards * 2.4 + longSuitRisk,
+            TrixContract.TRIX to 125.0 - expectedTrixReward,
+        )
+        return contracts.filterNot { it in state.usedContracts }
+            .minByOrNull { estimates[it] ?: Double.MAX_VALUE }
+    }
+
     fun applyTimeout(
         state: TrixState,
         now: Long = System.currentTimeMillis(),
@@ -506,7 +542,7 @@ object TrixEngine {
             )
         }
         if (state.status == TrixStatus.SELECTING) {
-            val contract = TrixContract.entries.firstOrNull { it !in state.usedContracts } ?: return state
+            val contract = chooseBotContract(state, state.kingIndex) ?: return state
             return selectContract(state, state.kingIndex, contract, now)
         }
         if (state.status == TrixStatus.DOUBLING) return expireDoubling(state, now)
