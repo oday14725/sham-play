@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,6 +60,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.LayoutDirection
@@ -100,7 +102,7 @@ private val TrixBackground = Brush.verticalGradient(
     listOf(Color(0xFF07172D), Color(0xFF102B3A), Color(0xFF080D21)),
 )
 private val FeltBrush = Brush.radialGradient(
-    listOf(Color(0xFF174B3E), Color(0xFF0B352C), Color(0xFF041E19)),
+    listOf(Color(0xFF294777), Color(0xFF1D345D), Color(0xFF122342), Color(0xFF0B172D)),
 )
 
 private fun trixContractRule(contract: TrixContract, english: Boolean): String = when (contract) {
@@ -456,6 +458,20 @@ fun TrixTableScreen(
         onlineRevealTrick != null -> onlineRevealTrick!!.plays
         else -> state.trickPlays
     }
+    val captureTrick = when {
+        state.status == TrixStatus.TRICK_REVEAL -> state.trickHistory.lastOrNull()
+        onlineRevealTrick != null -> onlineRevealTrick
+        else -> null
+    }
+    val captureProgress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (captureTrick != null) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 650,
+            delayMillis = 180,
+            easing = FastOutSlowInEasing,
+        ),
+        label = "trix-trick-capture",
+    )
     val previousTrick = state.trickHistory.lastOrNull()
     val isTrix = state.contract == TrixContract.TRIX
 
@@ -507,23 +523,24 @@ fun TrixTableScreen(
         Box(
             Modifier.weight(1f)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(32.dp))
+                .shadow(13.dp, RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(28.dp))
                 .background(FeltBrush)
                 .border(
-                    2.4.dp,
-                    Brush.linearGradient(listOf(Color(0xFFFFE7A0), Color(0xFF9B6728), Gold, Color(0xFF5C3A17))),
-                    RoundedCornerShape(32.dp),
+                    3.dp,
+                    Brush.linearGradient(listOf(Color(0xFFFFE8AE), Color(0xFF8A612B), Color(0xFFEAC875), Color(0xFF4A3218))),
+                    RoundedCornerShape(28.dp),
                 )
                 .padding(3.dp)
-                .border(0.8.dp, Color(0xFFFFD978).copy(alpha = 0.42f), RoundedCornerShape(28.dp)),
+                .border(0.9.dp, Color(0xFFB8D0F5).copy(alpha = 0.32f), RoundedCornerShape(24.dp)),
         ) {
             Box(Modifier.fillMaxSize()) {
                 Canvas(Modifier.fillMaxSize()) {
-                    val spacing = 8.dp.toPx()
+                    val spacing = 7.dp.toPx()
                     var x = -size.height
                     while (x < size.width) {
                         drawLine(
-                            color = Color.White.copy(alpha = 0.025f),
+                            color = Color.White.copy(alpha = 0.035f),
                             start = androidx.compose.ui.geometry.Offset(x, 0f),
                             end = androidx.compose.ui.geometry.Offset(x + size.height, size.height),
                             strokeWidth = 0.55.dp.toPx(),
@@ -533,13 +550,26 @@ fun TrixTableScreen(
                     var y = -size.width
                     while (y < size.height) {
                         drawLine(
-                            color = Color(0xFF041D17).copy(alpha = 0.035f),
+                            color = Color(0xFF07152A).copy(alpha = 0.045f),
                             start = androidx.compose.ui.geometry.Offset(0f, y),
                             end = androidx.compose.ui.geometry.Offset(size.width, y + size.width),
-                            strokeWidth = 0.65.dp.toPx(),
+                            strokeWidth = 0.7.dp.toPx(),
                         )
-                        y += spacing * 1.35f
+                        y += spacing * 1.3f
                     }
+                    drawRoundRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.Transparent, Color(0xFF030B19).copy(alpha = 0.42f)),
+                            center = center,
+                            radius = size.maxDimension * 0.78f,
+                        ),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx(), 26.dp.toPx()),
+                    )
+                    drawCircle(
+                        color = Color(0xFF9CBDE9).copy(alpha = 0.035f),
+                        radius = size.minDimension * 0.34f,
+                        center = center,
+                    )
                 }
                 TrixOpponentSeat(
                     state = state,
@@ -547,7 +577,6 @@ fun TrixTableScreen(
                     english = english,
                     active = state.currentTurn == (mySeat + 2) % 4,
                     secondsLeft = secondsLeft,
-                    displayedScore = displayedScores.getOrElse((mySeat + 2) % 4) { state.players[(mySeat + 2) % 4].score },
                     compact = false,
                     cardsHorizontal = true,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 3.dp),
@@ -558,7 +587,6 @@ fun TrixTableScreen(
                     english = english,
                     active = state.currentTurn == (mySeat + 3) % 4,
                     secondsLeft = secondsLeft,
-                    displayedScore = displayedScores.getOrElse((mySeat + 3) % 4) { state.players[(mySeat + 3) % 4].score },
                     compact = true,
                     cardsHorizontal = false,
                     cardsNearCenter = true,
@@ -570,7 +598,6 @@ fun TrixTableScreen(
                     english = english,
                     active = state.currentTurn == (mySeat + 1) % 4,
                     secondsLeft = secondsLeft,
-                    displayedScore = displayedScores.getOrElse((mySeat + 1) % 4) { state.players[(mySeat + 1) % 4].score },
                     compact = true,
                     cardsHorizontal = false,
                     cardsNearCenter = false,
@@ -595,7 +622,7 @@ fun TrixTableScreen(
                         TrixAvatar(player?.name.orEmpty(), active = myTurn, secondsLeft = secondsLeft, avatarSize = 27.dp)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                (if (english) "YOU" else "أنت") + "  •  ${displayedScores.getOrElse(mySeat) { player?.score ?: 0 }}",
+                                if (english) "YOU" else "أنت",
                                 color = if (myTurn) Color(0xFFFFE3A0) else Color.White,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
@@ -619,18 +646,39 @@ fun TrixTableScreen(
                         ) {
                             val horizontalReach = maxWidth * 0.19f
                             val verticalReach = maxHeight * 0.24f
+                            val winnerSeat = captureTrick?.let { trixRelativeSeat(mySeat, it.winnerIndex) }
+                            val winnerX = when (winnerSeat) {
+                                1 -> maxWidth * 0.40f
+                                3 -> -maxWidth * 0.40f
+                                else -> 0.dp
+                            }
+                            val winnerY = when (winnerSeat) {
+                                0 -> maxHeight * 0.40f
+                                2 -> -maxHeight * 0.40f
+                                else -> 0.dp
+                            }
                             shownTrick.forEach { play ->
                                 key(state.kingdom, state.contract, play.playerIndex, play.card.key) {
                                     val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
-                                    val (x, y) = when (relativeSeat) {
+                                    val (startX, startY) = when (relativeSeat) {
                                         0 -> 0.dp to verticalReach
                                         1 -> horizontalReach to 0.dp
                                         2 -> 0.dp to -verticalReach
                                         else -> -horizontalReach to 0.dp
                                     }
+                                    val progress = if (captureTrick != null) captureProgress else 0f
+                                    val cardX = startX * (1f - progress) + winnerX * progress
+                                    val cardY = startY * (1f - progress) + winnerY * progress
                                     Box(
                                         Modifier.align(Alignment.Center)
-                                            .absoluteOffset(x = x, y = y)
+                                            .absoluteOffset(x = cardX, y = cardY)
+                                            .graphicsLayer {
+                                                alpha = (1f - progress).coerceIn(0f, 1f)
+                                                val shrink = 1f - progress * 0.22f
+                                                scaleX = shrink
+                                                scaleY = shrink
+                                            }
+                                            .zIndex(if (captureTrick != null) 8f else 1f)
                                             .padding(2.dp),
                                     ) {
                                         TrixCardTile(play.card, enabled = false, compact = false, onClick = {})
@@ -702,21 +750,27 @@ fun TrixTableScreen(
             }
             // Keep the player's hand visible throughout trick reveal; cards are only disabled until play resumes.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy((-12).dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    orderedHand.forEach { card ->
-                        TrixHandCard(
-                            card = card,
-                            enabled = myTurn && state.status == TrixStatus.PLAYING && card in currentLegal,
-                            canDouble = false,
-                            modifier = Modifier.width(38.dp),
-                            cardHeight = 76.dp,
-                            onClick = { onPlayCard(card) },
-                            onDouble = {},
-                        )
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val handCount = orderedHand.size.coerceAtLeast(1)
+                    val cardWidth = minOf(46.dp, maxWidth / (1f + 0.58f * (handCount - 1)))
+                    val overlap = cardWidth * 0.42f
+                    val cardHeight = (cardWidth * 1.78f).coerceIn(64.dp, 82.dp)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(-overlap),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        orderedHand.forEach { card ->
+                            TrixHandCard(
+                                card = card,
+                                enabled = myTurn && state.status == TrixStatus.PLAYING && card in currentLegal,
+                                canDouble = false,
+                                modifier = Modifier.width(cardWidth),
+                                cardHeight = cardHeight,
+                                onClick = { onPlayCard(card) },
+                                onDouble = {},
+                            )
+                        }
                     }
                 }
             }
@@ -1015,7 +1069,6 @@ private fun TrixOpponentSeat(
     english: Boolean,
     active: Boolean,
     secondsLeft: Int,
-    displayedScore: Int,
     compact: Boolean,
     cardsHorizontal: Boolean,
     cardsNearCenter: Boolean = true,
@@ -1052,7 +1105,7 @@ private fun TrixOpponentSeat(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(player.name, color = if (active) Color(0xFFFFE6A5) else Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("${player.cardsRemaining ?: player.hand.size}  •  $displayedScore", color = Color(0xFFEBD7AA), fontSize = 8.sp)
+                    Text("${player.cardsRemaining ?: player.hand.size} cards", color = Color(0xFFEBD7AA), fontSize = 8.sp)
                     eaten?.let { TrixEatenBadge(it) }
                 }
             }
@@ -1071,7 +1124,6 @@ private fun TrixOpponentSeat(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     TrixAvatar(player.name, active, secondsLeft, 40.dp)
                     Text(player.name.take(7), color = if (active) Color(0xFFFFE6A5) else Color.White, fontSize = 6.sp, maxLines = 1)
-                    Text(displayedScore.toString(), color = Color(0xFFEBD7AA), fontSize = 7.sp)
                     eaten?.let { TrixEatenBadge(it) }
                 }
                 if (cardsNearCenter) TrixCardBacksVertical(player.cardsRemaining ?: player.hand.size, exposedDoubleCards)
@@ -1466,11 +1518,11 @@ private fun TrixHandCard(
                 .height(cardHeight)
                 .clickable(enabled = enabled, onClick = onClick),
             color = Color(0xFFFFFCF4),
-            shape = RoundedCornerShape(5.dp),
-            shadowElevation = if (dragging) 14.dp else if (enabled) 5.dp else 1.dp,
+            shape = RoundedCornerShape(7.dp),
+            shadowElevation = if (dragging) 20.dp else if (enabled) 7.dp else 2.dp,
             border = androidx.compose.foundation.BorderStroke(
-                if (enabled) 1.4.dp else 0.55.dp,
-                if (dragging) Color(0xFF69D99A) else if (enabled) Color(0xFFFFD978) else Color(0xFFC2B69E),
+                if (enabled) 1.6.dp else 0.8.dp,
+                if (dragging) Color(0xFF69D99A) else if (enabled) Color(0xFFE5C47F) else Color(0xFFC2B69E),
             ),
         ) {
             TrixCardFaceContent(card, compact = false)
@@ -1516,13 +1568,13 @@ private fun TrixCardTile(
     ) {
         Surface(
             modifier = Modifier
-                .width(if (compact) 40.dp else 46.dp)
-                .height(if (compact) 59.dp else 68.dp)
+                .width(if (compact) 40.dp else 52.dp)
+                .height(if (compact) 59.dp else 78.dp)
                 .clickable(enabled = enabled, onClick = onClick),
             color = Color(0xFFFFFCF4),
-            shape = RoundedCornerShape(5.dp),
-            shadowElevation = 2.dp,
-            border = androidx.compose.foundation.BorderStroke(0.7.dp, Color(0xFFC5B79A)),
+            shape = RoundedCornerShape(7.dp),
+            shadowElevation = if (compact) 2.dp else 5.dp,
+            border = androidx.compose.foundation.BorderStroke(if (compact) 0.7.dp else 1.dp, Color(0xFFC6A96A)),
         ) {
             TrixCardFaceContent(card, compact = compact)
         }
@@ -1539,27 +1591,44 @@ private fun TrixCardFaceContent(card: TrixCard, compact: Boolean) {
         14 -> "A"
         else -> ""
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFFFFEFA), Color(0xFFFFF9EA), Color(0xFFF7EEDB))))) {
         Canvas(Modifier.fillMaxSize()) {
-            val inset = 2.dp.toPx()
+            val inset = if (compact) 1.5.dp.toPx() else 2.4.dp.toPx()
+            val corner = if (compact) 2.dp.toPx() else 5.dp.toPx()
             drawRoundRect(
-                color = Color(0xFFFFF8E9),
+                color = Color(0xFFC5A15D).copy(alpha = 0.86f),
                 topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
                 size = androidx.compose.ui.geometry.Size(size.width - inset * 2f, size.height - inset * 2f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.65.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner, corner),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (compact) 0.55.dp.toPx() else 0.9.dp.toPx()),
+            )
+            val inner = inset + if (compact) 2.dp.toPx() else 3.6.dp.toPx()
+            drawRoundRect(
+                color = Color(0xFFE6D2A9).copy(alpha = 0.72f),
+                topLeft = androidx.compose.ui.geometry.Offset(inner, inner),
+                size = androidx.compose.ui.geometry.Size(size.width - inner * 2f, size.height - inner * 2f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner, corner),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.45.dp.toPx()),
+            )
+            val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+            drawCircle(
+                color = Color(0xFFC7A56B).copy(alpha = 0.10f),
+                radius = minOf(size.width, size.height) * 0.28f,
+                center = center,
             )
             drawCircle(
-                color = Color(0xFFD1B77F).copy(alpha = 0.11f),
-                radius = minOf(size.width, size.height) * 0.22f,
-                center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f),
+                color = Color(0xFFC7A56B).copy(alpha = 0.12f),
+                radius = minOf(size.width, size.height) * 0.20f,
+                center = center,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.65.dp.toPx()),
             )
-            drawLine(
-                color = Color(0xFFD1B77F).copy(alpha = 0.2f),
-                start = androidx.compose.ui.geometry.Offset(size.width * 0.24f, size.height * 0.5f),
-                end = androidx.compose.ui.geometry.Offset(size.width * 0.76f, size.height * 0.5f),
-                strokeWidth = 0.7.dp.toPx(),
-            )
+            val ornament = minOf(size.width, size.height) * 0.035f
+            listOf(
+                androidx.compose.ui.geometry.Offset(inner + ornament * 2f, inner + ornament * 2f),
+                androidx.compose.ui.geometry.Offset(size.width - inner - ornament * 2f, inner + ornament * 2f),
+                androidx.compose.ui.geometry.Offset(inner + ornament * 2f, size.height - inner - ornament * 2f),
+                androidx.compose.ui.geometry.Offset(size.width - inner - ornament * 2f, size.height - inner - ornament * 2f),
+            ).forEach { point -> drawCircle(Color(0xFFC6A35E).copy(alpha = 0.62f), radius = ornament, center = point) }
         }
         Column(
             Modifier.fillMaxSize().padding(if (compact) 3.dp else 3.5.dp),
@@ -1573,17 +1642,15 @@ private fun TrixCardFaceContent(card: TrixCard, compact: Boolean) {
             }
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 if (courtMark.isNotEmpty()) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-3).dp)) {
-                        Text(courtMark, color = suitColor, fontSize = if (compact) 19.sp else 24.sp, fontWeight = FontWeight.Black)
-                        Text(card.suit.symbol, color = suitColor, fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.Bold)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-4).dp)) {
+                        Text(courtMark, color = suitColor, fontSize = if (compact) 19.sp else 29.sp, fontWeight = FontWeight.Black)
+                        Text(card.suit.symbol, color = Color(0xFFC39A58), fontSize = if (compact) 10.sp else 14.sp, fontWeight = FontWeight.Black)
                     }
                 } else {
-                    Text(
-                        card.suit.symbol,
-                        color = suitColor,
-                        fontSize = if (compact) 18.sp else 22.sp,
-                        fontWeight = FontWeight.Black,
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-5).dp)) {
+                        Text(card.suit.symbol, color = suitColor.copy(alpha = 0.12f), fontSize = if (compact) 25.sp else 39.sp, fontWeight = FontWeight.Black)
+                        Text(card.suit.symbol, color = suitColor, fontSize = if (compact) 17.sp else 25.sp, fontWeight = FontWeight.Black)
+                    }
                 }
             }
             Column(
