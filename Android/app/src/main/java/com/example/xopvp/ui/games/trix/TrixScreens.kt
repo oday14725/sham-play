@@ -1,8 +1,9 @@
 package com.example.xopvp.ui.games.trix
 
 import android.graphics.BitmapFactory
+import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.ToneGenerator
+import android.media.AudioTrack
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -77,6 +78,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import com.example.xopvp.data.remote.ShamApi
@@ -407,17 +411,14 @@ fun TrixTableScreen(
     onBack: () -> Unit,
     onNewGame: () -> Unit,
 ) {
-    val cardTone = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 28) }
-    DisposableEffect(cardTone) {
-        onDispose { cardTone.release() }
-    }
+    DisposableEffect(Unit) { onDispose { } }
     var lastSoundedEvent by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state.kingdom, state.contract, state.lastPlay, state.trickHistory.size) {
         val latestPlay = state.lastPlay ?: return@LaunchedEffect
         val eventKey = "${state.kingdom}:${state.contract?.id}:${state.trickHistory.size}:${latestPlay.playerIndex}:${latestPlay.card.key}"
         if (eventKey != lastSoundedEvent) {
-            // A short, soft landing tick plays once whenever a new card reaches the felt.
-            cardTone.startTone(ToneGenerator.TONE_PROP_ACK, 65)
+            // A short layered felt/card impact (soft low thump + papery click + noise transient).
+            playCardLandingSound()
             lastSoundedEvent = eventKey
         }
     }
@@ -1837,4 +1838,39 @@ private fun TrixSuitGlyph(
             }
         }
     }
+}
+
+
+private fun playCardLandingSound() {
+    val sampleRate = 22_050
+    val samples = ShortArray(2_646) { index ->
+        val time = index.toDouble() / sampleRate
+        val envelope = exp(-time * 27.0)
+        val lowThump = sin(2.0 * PI * 92.0 * time) * exp(-time * 24.0) * 0.48
+        val paperyClick = sin(2.0 * PI * 1_650.0 * time) * exp(-time * 360.0) * 0.22
+        val texture = (Math.random() * 2.0 - 1.0) * exp(-time * 48.0) * 0.19
+        ((lowThump + paperyClick + texture) * envelope * Short.MAX_VALUE)
+            .toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+    }
+    val track = AudioTrack(
+        AudioManager.STREAM_MUSIC,
+        sampleRate,
+        AudioFormat.CHANNEL_OUT_MONO,
+        AudioFormat.ENCODING_PCM_16BIT,
+        samples.size * 2,
+        AudioTrack.MODE_STATIC,
+    )
+    if (track.state != AudioTrack.STATE_INITIALIZED) {
+        track.release()
+        return
+    }
+    track.write(samples, 0, samples.size)
+    track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
+        override fun onMarkerReached(audioTrack: AudioTrack) {
+            audioTrack.release()
+        }
+        override fun onPeriodicNotification(audioTrack: AudioTrack) = Unit
+    })
+    track.setNotificationMarkerPosition(samples.size)
+    track.play()
 }
