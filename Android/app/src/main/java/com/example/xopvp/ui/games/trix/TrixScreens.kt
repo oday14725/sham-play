@@ -1026,8 +1026,14 @@ private fun TrixContractChooser(
                 }
             } else {
                 Text(
-                    if (english) "Waiting for the kingdom owner to name a contract"
-                    else "بانتظار صاحب المملكة ليختار الطلبة",
+                    if (!allowSelection) {
+                        if (english) "Bot is choosing a contract for you"
+                        else "البوت يختار الطلبة نيابةً عنك"
+                    } else if (english) {
+                        "Waiting for the kingdom owner to name a contract"
+                    } else {
+                        "بانتظار صاحب المملكة ليختار الطلبة"
+                    },
                     color = Color.White.copy(alpha = 0.82f), fontSize = 10.sp,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                 )
