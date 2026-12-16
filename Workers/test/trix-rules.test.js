@@ -77,7 +77,7 @@ test("trick turns advance from the player to the right, then top, then left", ()
   assert.equal(state.trickHistory.length, 1);
   assert.equal(state.trickHistory[0].winnerIndex, 3);
   assert.equal(state.currentTurn, 3);
-  assert.equal(state.deadlineAt, 5_000);
+  assert.equal(state.deadlineAt, 5_800);
 });
 
 test("players must follow the lead suit when they hold it", () => {
@@ -163,7 +163,7 @@ test("a completed trick remains visible for one second before the next turn begi
   assert.equal(state.status, "trick_reveal");
   assert.equal(state.trickPlays.length, 4);
   assert.equal(applyTrixTimeout(state, 4_999).status, "trick_reveal");
-  const next = applyTrixTimeout(state, 5_000);
+  const next = applyTrixTimeout(state, 5_800);
   assert.equal(next.status, "playing");
   assert.deepEqual(next.trickPlays, []);
   assert.equal(next.currentTurn, 3);
@@ -185,4 +185,54 @@ test("Trix table serialization matches Android lower-case suit keys", async () =
       spades: [2, 3, 4],
     },
   );
+});
+
+
+test("Trix bots discard a queen when another player is guaranteed to win the trick", async () => {
+  const { chooseTrixBotCard } = await import("../src/trix-rules.js");
+  const queen = card("HEARTS", 12);
+  const state = {
+    players: [
+      { hand: [] },
+      { hand: [] },
+      { hand: [] },
+      { hand: [queen, card("DIAMONDS", 2)] },
+    ],
+    currentTurn: 3,
+    contract: "queens",
+    status: "playing",
+    trickPlays: [
+      { playerIndex: 0, card: card("CLUBS", 14) },
+      { playerIndex: 1, card: card("CLUBS", 13) },
+      { playerIndex: 2, card: card("SPADES", 3) },
+    ],
+    trickHistory: [],
+    doubledCards: {},
+  };
+  assert.deepEqual(chooseTrixBotCard(state, 3), queen);
+});
+
+test("Trix bots conserve high cards instead of winning a trick unnecessarily", async () => {
+  const { chooseTrixBotCard } = await import("../src/trix-rules.js");
+  const low = card("SPADES", 4);
+  const state = {
+    players: [
+      { hand: [] },
+      { hand: [card("SPADES", 14), card("SPADES", 12), low] },
+      { hand: [] },
+      { hand: [] },
+    ],
+    currentTurn: 1,
+    contract: "tricks",
+    status: "playing",
+    trickPlays: [{ playerIndex: 0, card: card("SPADES", 2) }],
+    trickHistory: [],
+    doubledCards: {},
+  };
+  assert.deepEqual(chooseTrixBotCard(state, 1), low);
+});
+
+test("Trix reveal lasts 1.8 seconds so the last card remains visible", async () => {
+  const { TRIX_REVEAL_MS } = await import("../src/trix-rules.js");
+  assert.equal(TRIX_REVEAL_MS, 1_800);
 });
