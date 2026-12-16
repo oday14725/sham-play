@@ -547,8 +547,15 @@ object TrixEngine {
             }
         }
 
-        val alreadyPlayed = (state.trickHistory.flatMap { it.plays } + state.trickPlays)
-            .map { it.card }.toSet()
+        val allObservedTricks = state.trickHistory.map { it.plays } + listOf(state.trickPlays)
+        val alreadyPlayed = allObservedTricks.flatten().map { it.card }.toSet()
+        val knownVoids = mutableMapOf<Int, MutableSet<TrixSuit>>()
+        allObservedTricks.forEach { plays ->
+            val lead = plays.firstOrNull()?.card?.suit ?: return@forEach
+            plays.filter { it.card.suit != lead }.forEach { offSuit ->
+                knownVoids.getOrPut(offSuit.playerIndex) { mutableSetOf() }.add(lead)
+            }
+        }
         fun penaltyValue(card: TrixCard): Double = when (state.contract) {
             TrixContract.KING_HEARTS ->
                 if (card.suit == TrixSuit.HEARTS && card.rank == 13) 75.0 *
@@ -575,9 +582,13 @@ object TrixEngine {
             val higherUnknown = (winning.card.rank + 1..14).count { rank ->
                 TrixCard(leadSuit, rank) !in known
             }
-            val opponentsStillToPlay = (3 - state.trickPlays.size).coerceAtLeast(0)
+            val futureSeats = (1..(3 - state.trickPlays.size).coerceAtLeast(0))
+                .map { (playerIndex + it) % 4 }
+                .filter { leadSuit !in knownVoids[it].orEmpty() }
+            val opponentsStillToPlay = futureSeats.size
             if (opponentsStillToPlay == 0 || higherUnknown == 0) return 1.0
             if (unknownSuit == 0) return 1.0
+            // A player proven void in the lead suit cannot overtake the current winner.
             val chanceSomeoneCanBeat = (
                 higherUnknown.toDouble() / unknownSuit.toDouble() * opponentsStillToPlay
             ).coerceIn(0.0, 0.92)
