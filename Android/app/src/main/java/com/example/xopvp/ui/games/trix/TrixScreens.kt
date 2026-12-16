@@ -1496,8 +1496,14 @@ private fun TrixCardTile(
     compact: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val enterState = remember(card.key) {
+        androidx.compose.animation.core.MutableTransitionState(false)
+    }
+    LaunchedEffect(card.key) {
+        enterState.targetState = true
+    }
     AnimatedVisibility(
-        visible = true,
+        visibleState = enterState,
         enter = fadeIn(animationSpec = androidx.compose.animation.core.tween(150)) +
             scaleIn(initialScale = 0.76f, animationSpec = androidx.compose.animation.core.tween(230)) +
             slideInVertically(
