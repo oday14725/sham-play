@@ -523,8 +523,8 @@ object TrixEngine {
         } else hearts * 0.35 + high(TrixSuit.HEARTS) * 1.2
         val jacks = count { it.rank == 11 }
         val nearJackCards = count { it.rank == 10 || it.rank == 12 }
-        val adjacentPairs = hand.sumOf { card ->
-            if (hand.any { other -> other.suit == card.suit && kotlin.math.abs(other.rank - card.rank) == 1 }) 1 else 0
+        val adjacentPairs = hand.count { card ->
+            hand.any { other -> other.suit == card.suit && kotlin.math.abs(other.rank - card.rank) == 1 }
         } / 2.0
         val trixPotential = jacks * 19.0 + nearJackCards * 3.8 + adjacentPairs * 2.8 +
             controls * 1.1 + shortSuitRelief * 0.45
