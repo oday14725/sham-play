@@ -495,27 +495,44 @@ object TrixEngine {
         val hand = state.players.getOrNull(playerIndex)?.hand ?: return null
         fun count(predicate: (TrixCard) -> Boolean) = hand.count(predicate)
         fun high(suit: TrixSuit? = null) = count { (suit == null || it.suit == suit) && it.rank >= 11 }
+        val suitLengths = TrixSuit.entries.associateWith { suit -> count { it.suit == suit } }
         val hearts = count { it.suit == TrixSuit.HEARTS }
-        val diamonds = count { it.suit == TrixSuit.DIAMONDS }
-        val queens = count { it.rank == 12 }
+        val diamonds = hand.filter { it.suit == TrixSuit.DIAMONDS }
+        val queens = hand.filter { it.rank == 12 }
         val hasKingOfHearts = hand.any { it.suit == TrixSuit.HEARTS && it.rank == 13 }
         val highCards = hand.sumOf { (it.rank - 10).coerceAtLeast(0) }
-        val longSuitRisk = TrixSuit.entries.sumOf { suit ->
-            (count { it.suit == suit } - 3).coerceAtLeast(0) * 1.4
+        val controls = TrixSuit.entries.sumOf { suit ->
+            hand.filter { it.suit == suit }.count { it.rank >= 12 } * 1.7
         }
+        val longSuitRisk = suitLengths.values.sumOf { (it - 3).coerceAtLeast(0) * 1.8 }
+        val shortSuitRelief = suitLengths.values.sumOf { length ->
+            when (length) { 0 -> 3.0; 1 -> 1.8; 2 -> 0.7; else -> 0.0 }
+        }
+        val queenExposure = queens.sumOf { queen ->
+            val length = (suitLengths[queen.suit] ?: 0).coerceAtLeast(1)
+            13.0 + (length - 2).coerceAtLeast(0) * 2.4 -
+                when (length) { 1 -> 3.5; 2 -> 1.5; else -> 0.0 }
+        }
+        val diamondExposure = diamonds.sumOf { card ->
+            2.1 + (card.rank - 7).coerceAtLeast(0) * 0.42 +
+                ((suitLengths[TrixSuit.DIAMONDS] ?: 0) - 3).coerceAtLeast(0) * 0.9
+        }
+        val heartKingExposure = if (hasKingOfHearts) {
+            48.0 + hearts * 1.4 + high(TrixSuit.HEARTS) * 4.2
+        } else hearts * 0.35 + high(TrixSuit.HEARTS) * 1.2
         val jacks = count { it.rank == 11 }
         val nearJackCards = count { it.rank == 10 || it.rank == 12 }
         val adjacentPairs = hand.sumOf { card ->
             if (hand.any { other -> other.suit == card.suit && kotlin.math.abs(other.rank - card.rank) == 1 }) 1 else 0
         } / 2.0
-        val trixPotential = jacks * 16.0 + nearJackCards * 3.2 + adjacentPairs * 2.2
-        val expectedTrixReward = minOf(190.0, 65.0 + trixPotential * 1.3)
+        val trixPotential = jacks * 19.0 + nearJackCards * 3.8 + adjacentPairs * 2.8 +
+            controls * 1.1 + shortSuitRelief * 0.45
+        val expectedTrixReward = minOf(195.0, 55.0 + trixPotential * 1.35)
         val estimates = mapOf(
-            TrixContract.KING_HEARTS to
-                (if (hasKingOfHearts) 42.0 else 7.0) + hearts * 0.8 + high(TrixSuit.HEARTS) * 5.0,
-            TrixContract.QUEENS to queens * 14.0 + highCards * 0.45,
-            TrixContract.DIAMONDS to diamonds * 2.7 + high(TrixSuit.DIAMONDS) * 1.6,
-            TrixContract.TRICKS to highCards * 2.4 + longSuitRisk,
+            TrixContract.KING_HEARTS to heartKingExposure,
+            TrixContract.QUEENS to queenExposure + highCards * 0.35 - shortSuitRelief * 0.3,
+            TrixContract.DIAMONDS to diamondExposure - shortSuitRelief * 0.18,
+            TrixContract.TRICKS to highCards * 2.15 + controls * 1.8 + longSuitRisk - shortSuitRelief * 0.2,
             TrixContract.TRIX to 125.0 - expectedTrixReward,
         )
         return contracts.filterNot { it in state.usedContracts }
