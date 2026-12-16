@@ -30,12 +30,12 @@ class TrixEngineTest {
         }
     }
 
-    @Test fun handIsGroupedSpadesHeartsClubsDiamondsAndRanksDescend() {
+    @Test fun handIsGroupedHeartsSpadesDiamondsClubsAndRanksDescend() {
         val state = TrixEngine.newGame(random = Random(21), now = 1_000)
         state.players.forEach { player ->
             val suits = player.hand.map { it.suit }.distinct()
             val expected = suits.sortedBy { listOf(
-                TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS,
+                TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS,
             ).indexOf(it) }
             assertEquals(expected, suits)
             player.hand.groupBy { it.suit }.values.forEach { cards ->
@@ -266,12 +266,64 @@ class TrixEngineTest {
         current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.SPADES, 4), 5_000)
         assertEquals(TrixStatus.TRICK_REVEAL, current.status)
         assertEquals(4, current.trickPlays.size)
-        assertEquals(6_000L, current.deadlineAt)
-        assertEquals(current, TrixEngine.applyTimeout(current, 5_999))
-        val nextTurn = TrixEngine.applyTimeout(current, 6_000)
+        assertEquals(6_800L, current.deadlineAt)
+        assertEquals(current, TrixEngine.applyTimeout(current, 6_799))
+        val nextTurn = TrixEngine.applyTimeout(current, 6_800)
         assertEquals(TrixStatus.PLAYING, nextTurn.status)
         assertTrue(nextTurn.trickPlays.isEmpty())
         assertEquals(0, nextTurn.currentTurn)
+    }
+
+
+
+    @Test fun botShedsPenaltyQueenWhenTheCurrentTrickWinnerCannotBeOvertaken() {
+        val base = TrixEngine.newGame(listOf("A", "B", "C", "D"), Random(77), 1_000)
+        val queen = TrixCard(TrixSuit.HEARTS, 12)
+        val lowDiamond = TrixCard(TrixSuit.DIAMONDS, 2)
+        val state = base.copy(
+            players = base.players.mapIndexed { seat, player ->
+                player.copy(hand = if (seat == 3) listOf(queen, lowDiamond) else emptyList())
+            },
+            currentTurn = 3,
+            contract = TrixContract.QUEENS,
+            status = TrixStatus.PLAYING,
+            trickPlays = listOf(
+                TrixPlay(0, TrixCard(TrixSuit.CLUBS, 14)),
+                TrixPlay(1, TrixCard(TrixSuit.CLUBS, 13)),
+                TrixPlay(2, TrixCard(TrixSuit.SPADES, 3)),
+            ),
+        )
+        assertEquals(queen, TrixEngine.chooseBotCard(state, 3))
+    }
+
+    @Test fun botAvoidsTakingAnUnpenalizedTrickWithAnUnnecessaryHighCard() {
+        val base = TrixEngine.newGame(listOf("A", "B", "C", "D"), Random(78), 1_000)
+        val low = TrixCard(TrixSuit.SPADES, 4)
+        val queen = TrixCard(TrixSuit.SPADES, 12)
+        val ace = TrixCard(TrixSuit.SPADES, 14)
+        val state = base.copy(
+            players = base.players.mapIndexed { seat, player ->
+                player.copy(hand = if (seat == 1) listOf(ace, queen, low) else emptyList())
+            },
+            currentTurn = 1,
+            contract = TrixContract.TRICKS,
+            status = TrixStatus.PLAYING,
+            trickPlays = listOf(TrixPlay(0, TrixCard(TrixSuit.SPADES, 2))),
+        )
+        assertEquals(low, TrixEngine.chooseBotCard(state, 1))
+    }
+
+    @Test fun completedTrickRevealWaitsLongEnoughToShowLastCardBeforeCollection() {
+        assertEquals(1_800L, TrixEngine.TRICK_REVEAL_MS)
+        var current = prepared(TrixContract.TRICKS)
+        current = TrixEngine.playCard(current, 0, TrixCard(TrixSuit.SPADES, 8), 2_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.SPADES, 2), 3_000)
+        current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.SPADES, 3), 4_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.SPADES, 4), 5_000)
+        assertEquals(TrixStatus.TRICK_REVEAL, current.status)
+        assertEquals(6_800L, current.deadlineAt)
+        assertEquals(current, TrixEngine.applyTimeout(current, 6_799))
+        assertEquals(TrixStatus.PLAYING, TrixEngine.applyTimeout(current, 6_800).status)
     }
 
     @Test fun passIsRejectedWhenAPlayableCardExists() {
