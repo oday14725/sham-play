@@ -411,7 +411,6 @@ fun TrixTableScreen(
     onBack: () -> Unit,
     onNewGame: () -> Unit,
 ) {
-    DisposableEffect(Unit) { onDispose { } }
     var lastSoundedEvent by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state.kingdom, state.contract, state.lastPlay, state.trickHistory.size) {
         val latestPlay = state.lastPlay ?: return@LaunchedEffect
@@ -1865,6 +1864,7 @@ private fun playCardLandingSound() {
         return
     }
     track.write(samples, 0, samples.size)
+    track.setVolume(0.62f)
     track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
         override fun onMarkerReached(audioTrack: AudioTrack) {
             audioTrack.release()
