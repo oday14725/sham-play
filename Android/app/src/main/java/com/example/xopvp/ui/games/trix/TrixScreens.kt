@@ -917,11 +917,12 @@ private fun TrixSeatScoreMap(
     val rightScore = displayedScores.getOrElse((mySeat + 1) % 4) { 0 }
     val youScore = displayedScores.getOrElse(mySeat) { 0 }
     val leader = displayedScores.maxOrNull()
+    val hasUniqueLeader = leader != null && displayedScores.count { it == leader } == 1
     Box(Modifier.width(92.dp).height(69.dp)) {
-        TrixScorePill(if (english) "TOP" else "أعلى", topScore, topScore == leader, Modifier.align(Alignment.TopCenter))
-        TrixScorePill(if (english) "L" else "يسار", leftScore, leftScore == leader, Modifier.align(AbsoluteAlignment.CenterLeft))
-        TrixScorePill(if (english) "R" else "يمين", rightScore, rightScore == leader, Modifier.align(AbsoluteAlignment.CenterRight))
-        TrixScorePill(if (english) "YOU" else "أنت", youScore, youScore == leader, Modifier.align(Alignment.BottomCenter))
+        TrixScorePill(if (english) "TOP" else "أعلى", topScore, hasUniqueLeader && topScore == leader, Modifier.align(Alignment.TopCenter))
+        TrixScorePill(if (english) "L" else "يسار", leftScore, hasUniqueLeader && leftScore == leader, Modifier.align(AbsoluteAlignment.CenterLeft))
+        TrixScorePill(if (english) "R" else "يمين", rightScore, hasUniqueLeader && rightScore == leader, Modifier.align(AbsoluteAlignment.CenterRight))
+        TrixScorePill(if (english) "YOU" else "أنت", youScore, hasUniqueLeader && youScore == leader, Modifier.align(Alignment.BottomCenter))
     }
 }
 
