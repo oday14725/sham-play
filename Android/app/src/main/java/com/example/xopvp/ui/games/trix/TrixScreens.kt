@@ -407,7 +407,7 @@ fun TrixTableScreen(
     onPlayCard: (TrixCard) -> Unit,
     onResolveDoubles: (List<TrixCard>) -> Unit,
     onSelectContract: (TrixContract) -> Unit,
-    onResumeControl: () -> Unit,
+    onResumeControl: () -> Unit = {},
     onBack: () -> Unit,
     onNewGame: () -> Unit,
 ) {
