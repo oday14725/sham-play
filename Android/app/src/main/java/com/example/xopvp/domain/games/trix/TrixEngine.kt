@@ -1,6 +1,7 @@
 package com.example.xopvp.domain.games.trix
 
 import kotlin.random.Random
+import kotlin.math.pow
 
 enum class TrixSuit(val symbol: String, val isRed: Boolean) {
     HEARTS("♥", true), DIAMONDS("♦", true), CLUBS("♣", false), SPADES("♠", false),
@@ -73,12 +74,12 @@ data class TrixState(
 
 object TrixEngine {
     const val TURN_TIMEOUT_MS = 15_000L
-    const val TRICK_REVEAL_MS = 1_000L
+    const val TRICK_REVEAL_MS = 1_800L
     // Turns advance in physical order: right (+1), top (+2), then left (+3).
     const val TURN_DIRECTION = "right"
     val contracts = TrixContract.entries
     private val suits = listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
-    private val handSuitOrder = listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS)
+    private val handSuitOrder = listOf(TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
     private val finishPoints = listOf(200, 150, 100, 50)
 
     fun deck(): List<TrixCard> = suits.flatMap { suit -> (2..14).map { rank -> TrixCard(suit, rank) } }
@@ -511,10 +512,98 @@ object TrixEngine {
         if (state.status == TrixStatus.DOUBLING) return expireDoubling(state, now)
         val legal = legalCards(state)
         if (state.contract == TrixContract.TRIX && legal.isEmpty()) return pass(state, state.currentTurn, now)
-        val chosen = legal.minWithOrNull(
-            compareBy<TrixCard> { penaltyPriority(state.contract, it) }.thenByDescending { it.rank },
-        ) ?: return state
+        val chosen = chooseBotCard(state, state.currentTurn) ?: return state
         return playCard(state, state.currentTurn, chosen, now, random)
+    }
+
+    /**
+     * Chooses a legal move by estimating trick-winning risk and the cost of the
+     * cards currently on the table. The bot prefers shedding penalty cards only
+     * when another player is likely to keep the trick, and conserves high cards
+     * that would unnecessarily win a costly trick.
+     */
+    fun chooseBotCard(state: TrixState, playerIndex: Int = state.currentTurn): TrixCard? {
+        val player = state.players.getOrNull(playerIndex) ?: return null
+        val legal = legalCards(state, playerIndex)
+        if (legal.isEmpty()) return null
+        if (state.contract == TrixContract.TRIX) {
+            fun isPlayableOnBoard(card: TrixCard, board: Map<TrixSuit, Set<Int>>): Boolean {
+                val lane = board[card.suit].orEmpty()
+                if (lane.isEmpty()) return card.rank == 11
+                val low = lane.minOrNull() ?: return false
+                val high = lane.maxOrNull() ?: return false
+                return card.rank == low - 1 || card.rank == high + 1
+            }
+            return legal.minByOrNull { candidate ->
+                val remaining = player.hand - candidate
+                val nextBoard = state.trixBoard +
+                    (candidate.suit to (state.trixBoard[candidate.suit].orEmpty() + candidate.rank))
+                val nextOptions = remaining.count { isPlayableOnBoard(it, nextBoard) }
+                val sameSuitRemaining = remaining.count { it.suit == candidate.suit }
+                val emptiesHand = if (remaining.isEmpty()) -10_000 else 0
+                val opensLane = if (state.trixBoard[candidate.suit].orEmpty().isEmpty()) 1 else 0
+                // Leave ourselves a useful adjacent continuation where possible.
+                -emptiesHand - nextOptions * 35 - sameSuitRemaining * 2 - opensLane
+            }
+        }
+
+        val alreadyPlayed = (state.trickHistory.flatMap { it.plays } + state.trickPlays)
+            .map { it.card }.toSet()
+        fun penaltyValue(card: TrixCard): Double = when (state.contract) {
+            TrixContract.KING_HEARTS ->
+                if (card.suit == TrixSuit.HEARTS && card.rank == 13) 75.0 *
+                    if (card.key in state.doubledCards) 2.0 else 1.0 else 0.0
+            TrixContract.QUEENS ->
+                if (card.rank == 12) 25.0 * if (card.key in state.doubledCards) 2.0 else 1.0 else 0.0
+            TrixContract.DIAMONDS ->
+                if (card.suit == TrixSuit.DIAMONDS) 10.0 *
+                    if (card.key in state.doubledCards) 2.0 else 1.0 else 0.0
+            else -> 0.0
+        }
+
+        fun winningRisk(candidate: TrixCard): Double {
+            val plays = state.trickPlays + TrixPlay(playerIndex, candidate)
+            val leadSuit = plays.firstOrNull()?.card?.suit ?: candidate.suit
+            val winning = plays.filter { it.card.suit == leadSuit }.maxByOrNull { it.card.rank }
+                ?: return 0.0
+            if (winning.playerIndex != playerIndex) return 0.0
+
+            val known = alreadyPlayed + player.hand + candidate
+            val unknownSuit = (2..14).count { rank ->
+                TrixCard(leadSuit, rank) !in known
+            }
+            val higherUnknown = (winning.card.rank + 1..14).count { rank ->
+                TrixCard(leadSuit, rank) !in known
+            }
+            val opponentsStillToPlay = (3 - state.trickPlays.size).coerceAtLeast(0)
+            if (opponentsStillToPlay == 0 || higherUnknown == 0) return 1.0
+            if (unknownSuit == 0) return 1.0
+            val chanceSomeoneCanBeat = (
+                higherUnknown.toDouble() / unknownSuit.toDouble() * opponentsStillToPlay
+            ).coerceIn(0.0, 0.92)
+            return (1.0 - chanceSomeoneCanBeat).pow(opponentsStillToPlay.toDouble())
+        }
+
+        fun candidateScore(candidate: TrixCard): Double {
+            val plays = state.trickPlays + TrixPlay(playerIndex, candidate)
+            val risk = winningRisk(candidate)
+            val capturedPenalty = when (state.contract) {
+                TrixContract.TRICKS -> 15.0
+                else -> plays.sumOf { penaltyValue(it.card) }
+            }
+            val ownPenalty = penaltyValue(candidate)
+            // Negative score rewards safely getting rid of a penalty card.
+            val safeDiscardReward = ownPenalty * (1.0 - risk) * 0.48
+            val highCardConservation = candidate.rank * 0.22
+            val leadSuitPenalty = if (state.trickPlays.isEmpty() && candidate.rank >= 12) 1.5 else 0.0
+            return risk * capturedPenalty - safeDiscardReward +
+                highCardConservation + leadSuitPenalty
+        }
+        return legal.minWithOrNull(
+            compareBy<TrixCard> { candidateScore(it) }
+                .thenBy { it.rank }
+                .thenBy { it.suit.ordinal },
+        )
     }
 
     private fun penaltyPriority(contract: TrixContract?, card: TrixCard): Int = when (contract) {
