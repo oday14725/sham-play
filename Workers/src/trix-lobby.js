@@ -1,9 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { getPaidTable } from "./game-tables.js";
-import { getTurnDeadline, hasTurnExpired, TRIX_MATCHMAKING_TIMEOUT_MS, TRIX_TURN_MS, TRIX_BOT_TURN_DELAY_MS, nextMissedTurnCount, shouldTakeOverWithBot } from "./game-timing.js";
+import { getTurnDeadline, hasTurnExpired, TRIX_MATCHMAKING_TIMEOUT_MS, TRIX_BOT_TURN_DELAY_MS, nextMissedTurnCount, shouldTakeOverWithBot } from "./game-timing.js";
 import {
   applyTrixTimeout, createTrixGame, eligibleTrixDoubleCards, legalTrixCards,
-  passTrixTurn, playTrixCard, resolveTrixDouble, selectTrixContract, serializeTrixTable,
+  passTrixTurn, playTrixCard, resolveTrixDouble, selectTrixContract, serializeTrixTable, TRIX_TURN_MS,
 } from "./trix-rules.js";
 
 const ROOM_HISTORY_MS = 7 * 24 * 60 * 60 * 1_000;
@@ -107,7 +107,7 @@ export class TrixLobby extends DurableObject {
           players: saved.players.map((player) => ({
             user: player.user,
             connection: null,
-            botControlled: saved.status !== "finished" || player.botControlled === true,
+            botControlled: player.botControlled === true,
             missedTurns: player.missedTurns || 0,
           })),
           gameOverDelivered: saved.gameOverDelivered || [false, false, false, false],
@@ -820,6 +820,7 @@ export class TrixLobby extends DurableObject {
         player.connection.seat = null;
         player.connection = null;
       }
+      this.prepareAutomatedTurn(match.room);
       await this.persistRoom(match.room);
       this.broadcastState(match.room);
     }
@@ -839,6 +840,7 @@ export class TrixLobby extends DurableObject {
         player.missedTurns = TRIX_MISSED_TURNS_BEFORE_BOT;
         room.state.players[seat].botControlled = true;
         player.connection = null;
+        this.prepareAutomatedTurn(room);
         await this.persistRoom(room);
         this.broadcastState(room);
       }
@@ -868,6 +870,7 @@ export class TrixLobby extends DurableObject {
         player.connection = null;
         connection.roomId = null;
         connection.seat = null;
+        this.prepareAutomatedTurn(room);
         await this.persistRoom(room);
         this.broadcastState(room);
       }
