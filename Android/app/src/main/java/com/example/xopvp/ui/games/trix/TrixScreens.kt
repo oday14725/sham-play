@@ -975,15 +975,46 @@ private fun TrixEatenBadge(summary: TrixEatenSummary, english: Boolean) {
         shape = RoundedCornerShape(5.dp),
         border = androidx.compose.foundation.BorderStroke(0.8.dp, Color(0xFFFF5C68)),
     ) {
-        Text(
-            if (english) "TAKEN ${summary.count} · −${summary.penaltyPoints}"
-            else "أكل ${summary.count} · −${summary.penaltyPoints}",
-            color = Color(0xFFFF858A),
-            fontSize = 6.5.sp,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-            maxLines = 1,
-        )
+        Row(
+            Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            // Two tiny card faces make the taken-card indicator recognizable at a glance.
+            Box(Modifier.width(18.dp).height(16.dp)) {
+                Surface(
+                    Modifier.align(Alignment.BottomStart).width(10.dp).height(14.dp)
+                        .absoluteOffset(x = 1.dp, y = 1.dp),
+                    color = Color(0xFFFFFCF4),
+                    shape = RoundedCornerShape(2.dp),
+                    border = androidx.compose.foundation.BorderStroke(0.7.dp, Color(0xFFFF6670)),
+                ) {
+                    Text("♦", color = Color(0xFFD52F48), fontSize = 7.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                }
+                Surface(
+                    Modifier.align(Alignment.TopEnd).width(10.dp).height(14.dp),
+                    color = Color(0xFFFFFCF4),
+                    shape = RoundedCornerShape(2.dp),
+                    border = androidx.compose.foundation.BorderStroke(0.7.dp, Color(0xFFFF6670)),
+                ) {
+                    Text("♥", color = Color(0xFFD52F48), fontSize = 7.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                }
+            }
+            Text(
+                if (english) "TAKEN ×${summary.count}" else "أكل ×${summary.count}",
+                color = Color(0xFFFFA0A2),
+                fontSize = 6.5.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+            )
+            Text(
+                "−${summary.penaltyPoints}",
+                color = Color(0xFFFF555F),
+                fontSize = 7.5.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+            )
+        }
     }
 }
 
