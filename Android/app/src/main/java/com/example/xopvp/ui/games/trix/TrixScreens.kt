@@ -1182,7 +1182,7 @@ private fun TrixAvatar(
         value = if (name.matches(Regex("^[A-Za-z0-9_]{3,24}$"))) {
             runCatching {
                 val bytes = ShamApi.getBytes("/api/players/$name/avatar")
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.avatarSize)?.asImageBitmap()
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
             }.getOrNull()
         } else null
     }
@@ -1191,7 +1191,7 @@ private fun TrixAvatar(
         animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
         label = "trix-turn-ring",
     )
-    Box(Modifier.avatarSize(avatarSize + 10.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(avatarSize + 10.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val strokeWidth = 3.5.dp.toPx()
             drawArc(
@@ -1245,7 +1245,7 @@ private fun TrixAvatar(
                         sweepAngle = 180f,
                         useCenter = true,
                         topLeft = androidx.compose.ui.geometry.Offset(this.size.width * 0.18f, this.size.height * 0.48f),
-                        avatarSize = androidx.compose.ui.geometry.Size(this.size.width * 0.64f, this.size.height * 0.56f),
+                        size = androidx.compose.ui.geometry.Size(this.size.width * 0.64f, this.size.height * 0.56f),
                     )
                 }
             }
