@@ -3,7 +3,7 @@ export const TRIX_CONTRACTS = Object.freeze([
   "king_hearts", "queens", "diamonds", "tricks", "trix",
 ]);
 export const TRIX_TURN_MS = 15_000;
-export const TRIX_REVEAL_MS = 1_000;
+export const TRIX_REVEAL_MS = 1_800;
 const DECK_SUITS = ["SPADES", "HEARTS", "DIAMONDS", "CLUBS"];
 const HAND_SUITS = ["SPADES", "HEARTS", "CLUBS", "DIAMONDS"];
 const FINISH_POINTS = [200, 150, 100, 50];
@@ -414,6 +414,84 @@ function finishTrixContract(state, now) {
   };
 }
 
+export function chooseTrixBotCard(state, playerIndex = state.currentTurn) {
+  const player = state.players[playerIndex];
+  if (!player) return null;
+  const legal = legalTrixCards(state, playerIndex);
+  if (!legal.length) return null;
+
+  if (state.contract === "trix") {
+    const canPlayOnBoard = (card, board) => {
+      const lane = board[card.suit] || [];
+      if (lane.length === 0) return card.rank === 11;
+      return card.rank === Math.min(...lane) - 1 || card.rank === Math.max(...lane) + 1;
+    };
+    return [...legal].sort((a, b) => {
+      const score = (candidate) => {
+        const nextHand = player.hand.filter((card) => cardKey(card) !== cardKey(candidate));
+        const nextBoard = {
+          ...state.trixTable,
+          [candidate.suit]: [...(state.trixTable[candidate.suit] || []), candidate.rank],
+        };
+        const options = nextHand.filter((card) => canPlayOnBoard(card, nextBoard)).length;
+        const sameSuit = nextHand.filter((card) => card.suit === candidate.suit).length;
+        return (nextHand.length === 0 ? -10_000 : 0) - options * 35 - sameSuit * 2 -
+          ((state.trixTable[candidate.suit] || []).length === 0 ? 1 : 0);
+      };
+      return score(a) - score(b) || a.rank - b.rank;
+    })[0];
+  }
+
+  const alreadyPlayed = [
+    ...state.trickHistory.flatMap((trick) => trick.plays.map((play) => play.card)),
+    ...state.trickPlays.map((play) => play.card),
+  ];
+  const alreadyPlayedKeys = new Set(alreadyPlayed.map(cardKey));
+  const heldKeys = new Set(player.hand.map(cardKey));
+  const penaltyValue = (card) => {
+    const base =
+      state.contract === "king_hearts" && card.suit === "HEARTS" && card.rank === 13 ? 75 :
+      state.contract === "queens" && card.rank === 12 ? 25 :
+      state.contract === "diamonds" && card.suit === "DIAMONDS" ? 10 : 0;
+    return base * (Object.hasOwn(state.doubledCards, cardKey(card)) ? 2 : 1);
+  };
+
+  const score = (candidate) => {
+    const plays = [...state.trickPlays, { playerIndex, card: candidate }];
+    const leadSuit = plays[0]?.card?.suit ?? candidate.suit;
+    const winner = plays.filter((play) => play.card.suit === leadSuit)
+      .reduce((best, play) => play.card.rank > best.card.rank ? play : best);
+    let risk = 0;
+    if (winner.playerIndex === playerIndex) {
+      const known = new Set([...alreadyPlayedKeys, ...heldKeys, cardKey(candidate)]);
+      let unknownSuit = 0;
+      let higherUnknown = 0;
+      for (let rank = 2; rank <= 14; rank += 1) {
+        const key = cardKey({ suit: leadSuit, rank });
+        if (!known.has(key)) {
+          unknownSuit += 1;
+          if (rank > winner.card.rank) higherUnknown += 1;
+        }
+      }
+      const futurePlayers = Math.max(0, 3 - state.trickPlays.length);
+      if (futurePlayers === 0 || higherUnknown === 0) {
+        risk = 1;
+      } else if (unknownSuit > 0) {
+        const chanceSomeoneBeats = Math.min(0.92, (higherUnknown / unknownSuit) * futurePlayers);
+        risk = Math.pow(1 - chanceSomeoneBeats, futurePlayers);
+      }
+    }
+    const trickPenalty = state.contract === "tricks"
+      ? 15
+      : plays.reduce((sum, play) => sum + penaltyValue(play.card), 0);
+    const ownPenalty = penaltyValue(candidate);
+    return risk * trickPenalty - ownPenalty * (1 - risk) * 0.48 + candidate.rank * 0.22 +
+      (state.trickPlays.length === 0 && candidate.rank >= 12 ? 1.5 : 0);
+  };
+  return [...legal].sort((a, b) => score(a) - score(b) ||
+    a.rank - b.rank || a.suit.localeCompare(b.suit))[0];
+}
+
 function penaltyPriority(contract, card) {
   if (contract === "king_hearts" && card.suit === "HEARTS" && card.rank === 13) return 1;
   if (contract === "queens" && card.rank === 12) return 1;
@@ -438,10 +516,8 @@ export function applyTrixTimeout(state, now = Date.now()) {
   const legal = legalTrixCards(state);
   if (state.contract === "trix" && legal.length === 0) return passTrixTurn(state, state.currentTurn, now);
   if (!legal.length) return state;
-  legal.sort((a, b) =>
-    penaltyPriority(state.contract, a) - penaltyPriority(state.contract, b) || b.rank - a.rank,
-  );
-  return playTrixCard(state, state.currentTurn, legal[0], now);
+  const chosen = chooseTrixBotCard(state, state.currentTurn);
+  return chosen ? playTrixCard(state, state.currentTurn, chosen, now) : state;
 }
 
 /** Android Compose consumes table lanes using lower-case suit names. */
