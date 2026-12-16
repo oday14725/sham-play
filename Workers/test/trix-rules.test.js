@@ -239,7 +239,7 @@ test("Trix reveal lasts 1.8 seconds so the last card remains visible", async () 
 
 
 test("newly dealt Trix hands are sorted Hearts, Spades, Diamonds, Clubs", () => {
-  const users = [0, 1, 2, 3].map((index) => ({ id: \`user-\${index}\`, username: \`P\${index + 1}\` }));
+  const users = [0, 1, 2, 3].map((index) => ({ id: `user-${index}`, username: `P${index + 1}` }));
   const state = createTrixGame(users, 1_000);
   const order = ["HEARTS", "SPADES", "DIAMONDS", "CLUBS"];
   for (const player of state.players) {
