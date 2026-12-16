@@ -61,3 +61,15 @@ test("Trix matchmaking remains open for ten minutes for free and Coins tables", 
   assert.equal(hasMatchQueueExpired(joinedAt, 601_000, TRIX_MATCHMAKING_TIMEOUT_MS), true);
   assert.equal(MATCH_QUEUE_TIMEOUT_MS, 60_000);
 });
+
+
+test("Trix missed turns hand control to the bot only after two consecutive timeouts", async () => {
+  const { nextMissedTurnCount, shouldTakeOverWithBot, TRIX_MISSED_TURNS_BEFORE_BOT } =
+    await import("../src/game-timing.js");
+  assert.equal(TRIX_MISSED_TURNS_BEFORE_BOT, 2);
+  assert.equal(nextMissedTurnCount(0), 1);
+  assert.equal(shouldTakeOverWithBot(nextMissedTurnCount(0)), false);
+  assert.equal(nextMissedTurnCount(1), 2);
+  assert.equal(shouldTakeOverWithBot(nextMissedTurnCount(1)), true);
+  assert.equal(nextMissedTurnCount(2), 2);
+});
