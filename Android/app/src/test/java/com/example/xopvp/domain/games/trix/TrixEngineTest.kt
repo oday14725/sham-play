@@ -440,4 +440,48 @@ class TrixEngineTest {
         assertEquals(0, current.kingIndex)
     }
 
+
+    @Test fun botEvaluatesKingdomHandAndAvoidsKingHeartsWhenHoldingItWithHighHearts() {
+        val state = TrixEngine.newGame(listOf("A", "B", "C", "D"), Random(41), 1_000).copy(
+            players = TrixEngine.newGame(listOf("A", "B", "C", "D"), Random(41), 1_000).players.mapIndexed { index, player ->
+                if (index == 0) player.copy(
+                    hand = listOf(
+                        TrixCard(TrixSuit.HEARTS, 13), TrixCard(TrixSuit.HEARTS, 14), TrixCard(TrixSuit.HEARTS, 12),
+                        TrixCard(TrixSuit.DIAMONDS, 2), TrixCard(TrixSuit.DIAMONDS, 4),
+                        TrixCard(TrixSuit.DIAMONDS, 6), TrixCard(TrixSuit.DIAMONDS, 8),
+                        TrixCard(TrixSuit.SPADES, 2), TrixCard(TrixSuit.CLUBS, 2),
+                        TrixCard(TrixSuit.CLUBS, 3), TrixCard(TrixSuit.CLUBS, 4),
+                        TrixCard(TrixSuit.CLUBS, 5), TrixCard(TrixSuit.CLUBS, 6),
+                    ),
+                ) else player
+            },
+            kingIndex = 0,
+            currentTurn = 0,
+            status = TrixStatus.SELECTING,
+        )
+        assertEquals(TrixContract.DIAMONDS, TrixEngine.chooseBotContract(state))
+    }
+
+    @Test fun botRecognizesFourJacksAsStrongTrixContractPotential() {
+        val base = TrixEngine.newGame(listOf("A", "B", "C", "D"), Random(42), 1_000)
+        val hand = listOf(
+            TrixCard(TrixSuit.HEARTS, 11), TrixCard(TrixSuit.SPADES, 11),
+            TrixCard(TrixSuit.DIAMONDS, 11), TrixCard(TrixSuit.CLUBS, 11),
+            TrixCard(TrixSuit.HEARTS, 10), TrixCard(TrixSuit.HEARTS, 12),
+            TrixCard(TrixSuit.SPADES, 10), TrixCard(TrixSuit.SPADES, 12),
+            TrixCard(TrixSuit.DIAMONDS, 10), TrixCard(TrixSuit.DIAMONDS, 12),
+            TrixCard(TrixSuit.CLUBS, 10), TrixCard(TrixSuit.CLUBS, 12),
+            TrixCard(TrixSuit.CLUBS, 2),
+        )
+        val state = base.copy(
+            players = base.players.mapIndexed { index, player ->
+                if (index == 0) player.copy(hand = hand) else player
+            },
+            kingIndex = 0,
+            currentTurn = 0,
+            status = TrixStatus.SELECTING,
+        )
+        assertEquals(TrixContract.TRIX, TrixEngine.chooseBotContract(state))
+    }
+
 }
