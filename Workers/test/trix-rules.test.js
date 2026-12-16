@@ -236,3 +236,14 @@ test("Trix reveal lasts 1.8 seconds so the last card remains visible", async () 
   const { TRIX_REVEAL_MS } = await import("../src/trix-rules.js");
   assert.equal(TRIX_REVEAL_MS, 1_800);
 });
+
+
+test("newly dealt Trix hands are sorted Hearts, Spades, Diamonds, Clubs", () => {
+  const users = [0, 1, 2, 3].map((index) => ({ id: \`user-\${index}\`, username: \`P\${index + 1}\` }));
+  const state = createTrixGame(users, 1_000);
+  const order = ["HEARTS", "SPADES", "DIAMONDS", "CLUBS"];
+  for (const player of state.players) {
+    const suits = [...new Set(player.hand.map((item) => item.suit))];
+    assert.deepEqual(suits, suits.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b)));
+  }
+});
