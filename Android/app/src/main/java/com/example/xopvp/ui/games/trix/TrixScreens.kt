@@ -566,7 +566,7 @@ fun TrixTableScreen(
                     modifier = Modifier.align(AbsoluteAlignment.CenterRight).padding(end = 1.dp),
                 )
 
-                // The local seat has no avatar. Its score/name remain in the seat map.
+                // The local seat uses the same server-backed portrait as the three opponents.
                 Surface(
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp),
                     color = Color(0xFF09231D).copy(alpha = 0.82f),
@@ -1159,7 +1159,7 @@ private fun TrixAvatar(
         animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
         label = "trix-turn-ring",
     )
-        Box(Modifier.size(size + 10.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size + 10.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val strokeWidth = 3.5.dp.toPx()
             drawArc(
