@@ -347,9 +347,7 @@ fun TrixLocalScreen(
             if (legal.isEmpty() && fresh.contract == TrixContract.TRIX) {
                 state = TrixEngine.pass(fresh, fresh.currentTurn)
             } else if (fresh.currentTurn != 0) {
-                val chosen = legal.minWithOrNull(
-                    compareByDescending<TrixCard> { it.rank }.thenBy { it.suit.ordinal },
-                )
+                val chosen = TrixEngine.chooseBotCard(fresh, fresh.currentTurn)
                 if (chosen != null) state = TrixEngine.playCard(fresh, fresh.currentTurn, chosen)
             }
         }
