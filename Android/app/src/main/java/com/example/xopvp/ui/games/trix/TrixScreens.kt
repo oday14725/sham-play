@@ -1218,7 +1218,7 @@ private fun TrixAvatar(
         }
         Box(
             Modifier.padding(6.dp)
-                .avatarSize(avatarSize)
+                .size(avatarSize)
                 .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(Color(0xFF315F58), Color(0xFF101A29))))
                 .border(1.5.dp, Color(0xFFFFD98A), CircleShape),
