@@ -414,6 +414,50 @@ function finishTrixContract(state, now) {
   };
 }
 
+/**
+ * Estimates the kingdom contract from the bot's own hand before it names.
+ * Lower expected penalty is better. Trix is scored as an expected finish
+ * reward (200/150/100/50), not as a penalty-free random default.
+ */
+export function chooseTrixBotContract(state, playerIndex = state.kingIndex) {
+  const player = state.players[playerIndex];
+  if (!player) return null;
+  const hand = player.hand || [];
+  const count = (predicate) => hand.filter(predicate).length;
+  const high = (suit) => count((card) =>
+    (!suit || card.suit === suit) && card.rank >= 11
+  );
+  const hearts = count((card) => card.suit === "HEARTS");
+  const diamonds = count((card) => card.suit === "DIAMONDS");
+  const queens = count((card) => card.rank === 12);
+  const kingOfHearts = hand.some((card) => card.suit === "HEARTS" && card.rank === 13);
+  const highCards = hand.reduce((sum, card) => sum + Math.max(0, card.rank - 10), 0);
+  const suitLengths = ["HEARTS", "SPADES", "DIAMONDS", "CLUBS"]
+    .map((suit) => count((card) => card.suit === suit));
+  const longSuitRisk = suitLengths.reduce((sum, length) => sum + Math.max(0, length - 3) * 1.4, 0);
+
+  const jacks = count((card) => card.rank === 11);
+  const nearJackCards = count((card) => card.rank === 10 || card.rank === 12);
+  const adjacentPairs = hand.reduce((sum, card) =>
+    sum + (hand.some((other) => other.suit === card.suit && Math.abs(other.rank - card.rank) === 1) ? 1 : 0),
+  0) / 2;
+  const trixPotential = jacks * 16 + nearJackCards * 3.2 + adjacentPairs * 2.2;
+  const expectedTrixReward = Math.min(190, 65 + trixPotential * 1.3);
+
+  const estimates = {
+    king_hearts: (kingOfHearts ? 42 : 7) + hearts * 0.8 + high("HEARTS") * 5,
+    queens: queens * 14 + highCards * 0.45,
+    diamonds: diamonds * 2.7 + high("DIAMONDS") * 1.6,
+    tricks: highCards * 2.4 + longSuitRisk,
+    trix: 125 - expectedTrixReward,
+  };
+  const available = TRIX_CONTRACTS.filter((contract) =>
+    !(state.usedContracts || []).includes(contract)
+  );
+  return available.sort((a, b) => estimates[a] - estimates[b] ||
+    TRIX_CONTRACTS.indexOf(a) - TRIX_CONTRACTS.indexOf(b))[0] || null;
+}
+
 export function chooseTrixBotCard(state, playerIndex = state.currentTurn) {
   const player = state.players[playerIndex];
   if (!player) return null;
@@ -524,7 +568,7 @@ export function applyTrixTimeout(state, now = Date.now()) {
     return { ...state, status: "playing", trickPlays: [], deadlineAt: now + TRIX_TURN_MS };
   }
   if (state.status === "selecting") {
-    const contract = TRIX_CONTRACTS.find((item) => !state.usedContracts.includes(item));
+    const contract = chooseTrixBotContract(state, state.kingIndex);
     return contract ? selectTrixContract(state, state.kingIndex, contract, now) : state;
   }
   if (state.status === "doubling") return expireTrixDoubling(state, now);
