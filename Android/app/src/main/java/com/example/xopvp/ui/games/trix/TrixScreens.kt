@@ -581,7 +581,7 @@ fun TrixTableScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        TrixAvatar(player?.name.orEmpty(), active = myTurn, secondsLeft = secondsLeft, size = 27.dp)
+                        TrixAvatar(player?.name.orEmpty(), active = myTurn, secondsLeft = secondsLeft, avatarSize = 27.dp)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 (if (english) "YOU" else "أنت") + "  •  ${displayedScores.getOrElse(mySeat) { player?.score ?: 0 }}",
@@ -1173,7 +1173,7 @@ private fun TrixAvatar(
     name: String,
     active: Boolean,
     secondsLeft: Int,
-    size: androidx.compose.ui.unit.Dp,
+    avatarSize: androidx.compose.ui.unit.Dp,
 ) {
     val avatarBitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
         initialValue = null,
@@ -1182,7 +1182,7 @@ private fun TrixAvatar(
         value = if (name.matches(Regex("^[A-Za-z0-9_]{3,24}$"))) {
             runCatching {
                 val bytes = ShamApi.getBytes("/api/players/$name/avatar")
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.avatarSize)?.asImageBitmap()
             }.getOrNull()
         } else null
     }
@@ -1191,7 +1191,7 @@ private fun TrixAvatar(
         animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
         label = "trix-turn-ring",
     )
-    Box(Modifier.size(size + 10.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.avatarSize(avatarSize + 10.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val strokeWidth = 3.5.dp.toPx()
             drawArc(
@@ -1218,7 +1218,7 @@ private fun TrixAvatar(
         }
         Box(
             Modifier.padding(6.dp)
-                .size(size)
+                .avatarSize(avatarSize)
                 .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(Color(0xFF315F58), Color(0xFF101A29))))
                 .border(1.5.dp, Color(0xFFFFD98A), CircleShape),
@@ -1233,19 +1233,19 @@ private fun TrixAvatar(
                 )
             } else {
                 Canvas(Modifier.fillMaxSize()) {
-                    val centerX = size.width / 2f
+                    val centerX = this.size.width / 2f
                     drawCircle(
                         color = Color(0xFFFFE9B5),
-                        radius = size.minDimension * 0.17f,
-                        center = androidx.compose.ui.geometry.Offset(centerX, size.height * 0.34f),
+                        radius = this.size.minDimension * 0.17f,
+                        center = androidx.compose.ui.geometry.Offset(centerX, this.size.height * 0.34f),
                     )
                     drawArc(
                         color = Color(0xFFFFE9B5),
                         startAngle = 180f,
                         sweepAngle = 180f,
                         useCenter = true,
-                        topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.18f, size.height * 0.48f),
-                        size = androidx.compose.ui.geometry.Size(size.width * 0.64f, size.height * 0.56f),
+                        topLeft = androidx.compose.ui.geometry.Offset(this.size.width * 0.18f, this.size.height * 0.48f),
+                        avatarSize = androidx.compose.ui.geometry.Size(this.size.width * 0.64f, this.size.height * 0.56f),
                     )
                 }
             }
