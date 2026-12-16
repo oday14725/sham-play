@@ -1159,21 +1159,21 @@ private fun TrixCardBack(modifier: Modifier = Modifier) {
     Box(
         modifier
             .clip(RoundedCornerShape(3.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFFB72E3D), Color(0xFF6D1422), Color(0xFF9B1E2D))))
-            .border(0.8.dp, Color(0xFF4A111A), RoundedCornerShape(3.dp)),
+            .background(Brush.linearGradient(listOf(Color(0xFF315B91), Color(0xFF16345D), Color(0xFF0B1D38))))
+            .border(0.9.dp, Color(0xFFC9A967), RoundedCornerShape(3.dp)),
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val gap = 5.dp.toPx()
             var x = -size.height
             while (x < size.width) {
                 drawLine(
-                    color = Color(0xFFFFD4B4).copy(alpha = 0.22f),
+                    color = Color(0xFFE0D2AA).copy(alpha = 0.24f),
                     start = androidx.compose.ui.geometry.Offset(x, 0f),
                     end = androidx.compose.ui.geometry.Offset(x + size.height, size.height),
                     strokeWidth = 0.65.dp.toPx(),
                 )
                 drawLine(
-                    color = Color(0xFF3E0B17).copy(alpha = 0.24f),
+                    color = Color(0xFF07152A).copy(alpha = 0.30f),
                     start = androidx.compose.ui.geometry.Offset(x + size.height, 0f),
                     end = androidx.compose.ui.geometry.Offset(x, size.height),
                     strokeWidth = 0.65.dp.toPx(),
@@ -1182,14 +1182,14 @@ private fun TrixCardBack(modifier: Modifier = Modifier) {
             }
             val inset = 2.dp.toPx()
             drawRoundRect(
-                color = Color(0xFFFFD28B).copy(alpha = 0.9f),
+                color = Color(0xFFE6C47A).copy(alpha = 0.95f),
                 topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
                 size = androidx.compose.ui.geometry.Size(size.width - 2f * inset, size.height - 2f * inset),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx()),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.65.dp.toPx()),
             )
             drawCircle(
-                color = Color(0xFFFFE3A0).copy(alpha = 0.7f),
+                color = Color(0xFFF4DDA5).copy(alpha = 0.85f),
                 radius = size.minDimension * 0.14f,
                 center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.7.dp.toPx()),
@@ -1197,7 +1197,7 @@ private fun TrixCardBack(modifier: Modifier = Modifier) {
         }
         Box(
             Modifier.fillMaxSize().padding(4.dp)
-                .border(0.45.dp, Color(0xFFFFD8A1).copy(alpha = 0.58f), RoundedCornerShape(2.dp)),
+                .border(0.45.dp, Color(0xFFF0D89F).copy(alpha = 0.68f), RoundedCornerShape(2.dp)),
         ) { }
     }
 }
