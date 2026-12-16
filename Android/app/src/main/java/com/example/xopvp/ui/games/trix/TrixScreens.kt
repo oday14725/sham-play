@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
@@ -1451,8 +1452,10 @@ private fun TrixHandCard(
                         },
                         onDrag = { change, amount ->
                             change.consume()
-                            dragX.snapTo(dragX.value + amount.x)
-                            dragY.snapTo(dragY.value + amount.y)
+                            scope.launch {
+                                dragX.snapTo(dragX.value + amount.x)
+                                dragY.snapTo(dragY.value + amount.y)
+                            }
                         },
                     )
                 }
