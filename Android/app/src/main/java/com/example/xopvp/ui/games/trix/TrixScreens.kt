@@ -687,6 +687,15 @@ fun TrixTableScreen(
                     )
                 }
             }
+            if (myTurn && state.status == TrixStatus.PLAYING) {
+                Text(
+                    if (english) "Tap a card or drag it upward to play" else "المس الورقة أو اسحبها للأعلى للعب",
+                    color = Color(0xFF9FB8AE),
+                    fontSize = 7.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Start,
+                )
+            }
             // Keep the player's hand visible throughout trick reveal; cards are only disabled until play resumes.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
@@ -1058,13 +1067,8 @@ private fun TrixOpponentSeat(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     TrixAvatar(player.name, active, secondsLeft, 40.dp)
                     Text(player.name.take(7), color = if (active) Color(0xFFFFE6A5) else Color.White, fontSize = 6.sp, maxLines = 1)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(displayedScore.toString(), color = Color(0xFFEBD7AA), fontSize = 7.sp)
-                        eaten?.let { TrixEatenBadge(it) }
-                    }
+                    Text(displayedScore.toString(), color = Color(0xFFEBD7AA), fontSize = 7.sp)
+                    eaten?.let { TrixEatenBadge(it) }
                 }
                 if (cardsNearCenter) TrixCardBacksVertical(player.cardsRemaining ?: player.hand.size, exposedDoubleCards)
             }
