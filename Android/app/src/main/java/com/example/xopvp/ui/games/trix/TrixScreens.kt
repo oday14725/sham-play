@@ -515,6 +515,43 @@ fun TrixTableScreen(
                         if (english) "Kingdom ${state.kingdom + 1} / 4" else "المملكة ${state.kingdom + 1} من 4",
                         color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
                     )
+                    val kingdomOwner = state.players.getOrNull(state.kingIndex)?.name.orEmpty()
+                    if (kingdomOwner.isNotBlank()) {
+                        Surface(
+                            color = Color(0xFF092A22).copy(alpha = 0.96f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(0.8.dp, Color(0xFFD8B46B).copy(alpha = 0.82f)),
+                            modifier = Modifier.padding(top = 1.dp),
+                        ) {
+                            CompositionLocalProvider(
+                                LocalLayoutDirection provides if (english) LayoutDirection.Ltr else LayoutDirection.Rtl,
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    TrixCrownMark(Modifier.size(15.dp))
+                                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                                        Text(
+                                            if (english) "KINGDOM OWNER" else "صاحب المملكة",
+                                            color = Color(0xFFC9AE7A),
+                                            fontSize = 6.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            lineHeight = 7.sp,
+                                        )
+                                        Text(
+                                            kingdomOwner,
+                                            color = Color(0xFFFFE2A0),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (state.status != TrixStatus.SELECTING) {
                         Text(
                             state.contract?.let { if (english) it.english else it.arabic }.orEmpty(),
@@ -737,23 +774,6 @@ fun TrixTableScreen(
             Modifier.fillMaxWidth().padding(horizontal = 2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    if (english) "YOUR HAND" else "أوراقك",
-                    color = Color(0xFFFFE3A0), fontSize = 8.sp, fontWeight = FontWeight.Black,
-                )
-                if (myTurn && state.status == TrixStatus.PLAYING) {
-                    Text(
-                        if (english) "${secondsLeft}s" else "${secondsLeft}ث",
-                        color = if (secondsLeft <= 5) Color(0xFFFF9A7B) else Gold,
-                        fontWeight = FontWeight.ExtraBold, fontSize = 10.sp,
-                    )
-                }
-            }
             // Keep the player's hand visible throughout trick reveal; cards are only disabled until play resumes.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -800,7 +820,7 @@ fun TrixTableScreen(
                 if (state.status == TrixStatus.GAME_OVER) {
                     if (english) "Final result" else "النتيجة النهائية"
                 } else if (myTurn && state.status == TrixStatus.PLAYING) {
-                    if (english) "Your turn · $secondsLeft sec" else "دورك · $secondsLeft ثانية"
+                    if (english) "Your turn" else "دورك"
                 } else if (state.status == TrixStatus.PLAYING) {
                     if (english) "Waiting for ${state.players[state.currentTurn].name}" else "بانتظار ${state.players[state.currentTurn].name}"
                 } else {
@@ -943,8 +963,6 @@ private fun TrixDoublePicker(
                     }
                 }
             }
-            Text(if (english) "${secondsLeft}s remaining" else "باقي ${secondsLeft} ثانية",
-                color = if (secondsLeft <= 5) Color(0xFFFFA08C) else Gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(
                     onClick = onConfirm, enabled = selected.isNotEmpty(),
@@ -985,6 +1003,42 @@ private fun trixPhysicalSeatAlignment(relativeSeat: Int): Alignment = when (rela
     1 -> AbsoluteAlignment.CenterRight
     2 -> Alignment.TopCenter
     else -> AbsoluteAlignment.CenterLeft
+}
+
+
+@Composable
+private fun TrixCrownMark(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val crown = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.08f, h * 0.24f)
+            lineTo(w * 0.31f, h * 0.45f)
+            lineTo(w * 0.48f, h * 0.12f)
+            lineTo(w * 0.68f, h * 0.45f)
+            lineTo(w * 0.92f, h * 0.24f)
+            lineTo(w * 0.83f, h * 0.78f)
+            quadraticTo(w * 0.50f, h * 0.91f, w * 0.17f, h * 0.78f)
+            close()
+        }
+        drawPath(
+            crown,
+            Brush.linearGradient(listOf(Color(0xFFFFE8A6), Color(0xFFC58C32), Color(0xFFFFD66E))),
+        )
+        drawLine(
+            Color(0xFFFFF1C7),
+            androidx.compose.ui.geometry.Offset(w * 0.16f, h * 0.70f),
+            androidx.compose.ui.geometry.Offset(w * 0.84f, h * 0.70f),
+            strokeWidth = h * 0.07f,
+        )
+        listOf(0.08f to 0.21f, 0.48f to 0.09f, 0.92f to 0.21f).forEach { (x, y) ->
+            drawCircle(
+                Color(0xFFFFF1C7),
+                radius = minOf(w, h) * 0.075f,
+                center = androidx.compose.ui.geometry.Offset(w * x, h * y),
+            )
+        }
+    }
 }
 
 @Composable
