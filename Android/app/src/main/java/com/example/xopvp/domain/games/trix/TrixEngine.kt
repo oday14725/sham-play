@@ -37,6 +37,7 @@ data class TrixPlayer(
     val tricksWon: Int = 0,
     val finishPlace: Int? = null,
     val cardsRemaining: Int? = null,
+    val botControlled: Boolean = false,
 )
 
 data class TrixPlay(val playerIndex: Int, val card: TrixCard)
