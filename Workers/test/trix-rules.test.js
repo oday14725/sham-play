@@ -247,3 +247,39 @@ test("newly dealt Trix hands are sorted Hearts, Spades, Diamonds, Clubs", () => 
     assert.deepEqual(suits, suits.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b)));
   }
 });
+
+
+test("Trix bot evaluates its hand before choosing a kingdom contract", async () => {
+  const { chooseTrixBotContract } = await import("../src/trix-rules.js");
+  const state = {
+    kingIndex: 0,
+    usedContracts: [],
+    players: [{
+      hand: [
+        card("HEARTS", 13), card("HEARTS", 14), card("HEARTS", 12),
+        card("DIAMONDS", 2), card("DIAMONDS", 4), card("DIAMONDS", 6), card("DIAMONDS", 8),
+        card("SPADES", 2), card("CLUBS", 2), card("CLUBS", 3), card("CLUBS", 4),
+        card("CLUBS", 5), card("CLUBS", 6),
+      ],
+    }],
+  };
+  assert.notEqual(chooseTrixBotContract(state), "king_hearts");
+  assert.equal(chooseTrixBotContract(state), "diamonds");
+});
+
+test("Trix bot recognizes a hand with four Jacks as a strong Trix kingdom", async () => {
+  const { chooseTrixBotContract } = await import("../src/trix-rules.js");
+  const state = {
+    kingIndex: 0,
+    usedContracts: [],
+    players: [{
+      hand: [
+        card("HEARTS", 11), card("SPADES", 11), card("DIAMONDS", 11), card("CLUBS", 11),
+        card("HEARTS", 10), card("HEARTS", 12), card("SPADES", 10), card("SPADES", 12),
+        card("DIAMONDS", 10), card("DIAMONDS", 12), card("CLUBS", 10), card("CLUBS", 12),
+        card("CLUBS", 2),
+      ],
+    }],
+  };
+  assert.equal(chooseTrixBotContract(state), "trix");
+});
