@@ -410,13 +410,14 @@ fun TrixTableScreen(
     DisposableEffect(cardTone) {
         onDispose { cardTone.release() }
     }
-    var lastSoundedPlay by remember { mutableStateOf(state.lastPlay) }
-    LaunchedEffect(state.lastPlay) {
-        val latestPlay = state.lastPlay
-        if (latestPlay != null && latestPlay != lastSoundedPlay) {
+    var lastSoundedEvent by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.kingdom, state.contract, state.lastPlay, state.trickHistory.size) {
+        val latestPlay = state.lastPlay ?: return@LaunchedEffect
+        val eventKey = "${state.kingdom}:${state.contract?.id}:${state.trickHistory.size}:${latestPlay.playerIndex}:${latestPlay.card.key}"
+        if (eventKey != lastSoundedEvent) {
             // A short, soft landing tick plays once whenever a new card reaches the felt.
             cardTone.startTone(ToneGenerator.TONE_PROP_ACK, 65)
-            lastSoundedPlay = latestPlay
+            lastSoundedEvent = eventKey
         }
     }
     var showScores by remember { mutableStateOf(false) }
