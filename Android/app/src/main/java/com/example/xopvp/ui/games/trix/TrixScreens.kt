@@ -413,16 +413,24 @@ fun TrixLocalScreen(
         ) {
             val timedState = TrixEngine.applyTimeout(fresh)
             if (humanDecisionExpired) {
-                val missedTurns = consecutiveMissedHumanTurns + 1
-                consecutiveMissedHumanTurns = missedTurns
-                state = if (missedTurns >= 2) {
-                    timedState.copy(
-                        players = timedState.players.mapIndexed { index, player ->
-                            if (index == 0) player.copy(botControlled = true) else player
-                        },
-                    )
+                // Only missed card-play turns count toward bot takeover. Contract selection
+                // and doubling timeouts are resolved automatically but do not count as turns.
+                val missedPlayTurn =
+                    fresh.status == TrixStatus.PLAYING && fresh.currentTurn == 0
+                if (missedPlayTurn) {
+                    val missedTurns = consecutiveMissedHumanTurns + 1
+                    consecutiveMissedHumanTurns = missedTurns
+                    state = if (missedTurns >= 2) {
+                        timedState.copy(
+                            players = timedState.players.mapIndexed { index, player ->
+                                if (index == 0) player.copy(botControlled = true) else player
+                            },
+                        )
+                    } else {
+                        timedState
+                    }
                 } else {
-                    timedState
+                    state = timedState
                 }
             } else {
                 state = timedState
@@ -845,6 +853,7 @@ fun TrixTableScreen(
                 if (state.status == TrixStatus.SELECTING) {
                     TrixContractChooser(
                         state = state, mySeat = mySeat, english = english,
+                        allowSelection = !isMyBotControlled,
                         modifier = Modifier.align(Alignment.Center).padding(horizontal = 10.dp, vertical = 10.dp),
                         onSelect = onSelectContract,
                     )
