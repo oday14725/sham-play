@@ -506,12 +506,15 @@ fun TrixTableScreen(
     onNewGame: () -> Unit,
 ) {
     var lastSoundedEvent by remember { mutableStateOf<String?>(null) }
+    var locallySoundedCard by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state.kingdom, state.contract, state.lastPlay, state.trickHistory.size) {
         val latestPlay = state.lastPlay ?: return@LaunchedEffect
         val eventKey = "${state.kingdom}:${state.contract?.id}:${state.trickHistory.size}:${latestPlay.playerIndex}:${latestPlay.card.key}"
         if (eventKey != lastSoundedEvent) {
-            // A short layered felt/card impact (soft low thump + papery click + noise transient).
-            playCardLandingSound()
+            // Our own card is sounded immediately on touch; remote cards are sounded on state arrival.
+            val alreadyPlayedLocally = latestPlay.playerIndex == mySeat &&
+                locallySoundedCard == "${state.kingdom}:${state.contract?.id}:${latestPlay.card.key}"
+            if (!alreadyPlayedLocally) playCardLandingSound()
             lastSoundedEvent = eventKey
         }
     }
@@ -929,7 +932,11 @@ fun TrixTableScreen(
                                 canDouble = false,
                                 modifier = Modifier.width(cardWidth),
                                 cardHeight = cardHeight,
-                                onClick = { onPlayCard(card) },
+                                onClick = {
+                                    locallySoundedCard = "${state.kingdom}:${state.contract?.id}:${card.key}"
+                                    playCardLandingSound()
+                                    onPlayCard(card)
+                                },
                                 onDouble = {},
                             )
                         }
@@ -1342,7 +1349,7 @@ private fun TrixCardBacksHorizontal(count: Int, exposed: List<TrixCard> = emptyL
         repeat(count.coerceIn(0, 13)) { index ->
             val card = exposed.getOrNull(index)
             if (card == null) TrixCardBack(Modifier.width(18.dp).height(27.dp))
-            else TrixExposedDoubleCard(card, Modifier.width(20.dp).height(29.dp))
+            else TrixExposedDoubleCard(card, Modifier.width(27.dp).height(39.dp))
         }
     }
 }
@@ -1353,7 +1360,7 @@ private fun TrixCardBacksVertical(count: Int, exposed: List<TrixCard> = emptyLis
         repeat(count.coerceIn(0, 13)) { index ->
             val card = exposed.getOrNull(index)
             if (card == null) TrixCardBack(Modifier.width(16.dp).height(24.dp))
-            else TrixExposedDoubleCard(card, Modifier.width(18.dp).height(26.dp))
+            else TrixExposedDoubleCard(card, Modifier.width(25.dp).height(36.dp))
         }
     }
 }
@@ -1429,13 +1436,13 @@ private fun TrixExposedDoubleCard(card: TrixCard, modifier: Modifier = Modifier)
             shape = RoundedCornerShape(3.dp),
             shadowElevation = 2.dp,
             border = androidx.compose.foundation.BorderStroke(0.7.dp, Gold),
-        ) { TrixCardFaceContent(card, compact = true) }
+        ) { TrixCardFaceContent(card, compact = false) }
         Text(
             "×2",
             modifier = Modifier.align(Alignment.BottomEnd)
-                .background(Color(0xFF9A681F), RoundedCornerShape(topStart = 3.dp))
-                .padding(horizontal = 2.dp, vertical = 0.dp),
-            color = Color.White, fontSize = 5.sp, fontWeight = FontWeight.Black,
+                .background(Color(0xFF9A681F), RoundedCornerShape(topStart = 4.dp))
+                .padding(horizontal = 3.dp, vertical = 1.dp),
+            color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black,
         )
     }
 }
@@ -1600,21 +1607,21 @@ private fun TrixBoardView(
     // Render only cards that have actually been played. No ghost/placeholder cards.
     val order = listOf(14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2)
     Column(
-        modifier = modifier.fillMaxWidth(0.90f),
+        modifier = modifier.fillMaxWidth(0.94f),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
-                modifier = Modifier.fillMaxWidth().height(174.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.fillMaxWidth().height(250.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS).forEach { suit ->
                     val placed = state.trixBoard[suit].orEmpty()
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy((-23).dp),
+                        verticalArrangement = Arrangement.spacedBy((-39).dp),
                     ) {
                         order.forEach { rank ->
                             if (rank in placed) {
@@ -1640,7 +1647,7 @@ private fun TrixBoardView(
 private fun TrixBoardCardFace(card: TrixCard) {
     val suitColor = if (card.suit.isRed) Color(0xFFC52E40) else Color(0xFF17243A)
     Surface(
-        modifier = Modifier.width(23.dp).height(34.dp),
+        modifier = Modifier.width(40.dp).height(58.dp),
         color = Color(0xFFFFFCF4),
         shape = RoundedCornerShape(3.dp),
         shadowElevation = 1.dp,
@@ -1650,9 +1657,9 @@ private fun TrixBoardCardFace(card: TrixCard) {
             Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 1.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(card.label, color = suitColor, fontSize = 7.sp, fontWeight = FontWeight.Black)
-            Text(card.suit.symbol, color = suitColor, fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text(card.label, color = suitColor, fontSize = 6.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.End))
+            Text(card.label, color = suitColor, fontSize = 13.sp, fontWeight = FontWeight.Black)
+            Text(card.suit.symbol, color = suitColor, fontSize = 21.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(card.label, color = suitColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.End))
         }
     }
 }
@@ -1974,22 +1981,20 @@ private fun TrixSuitGlyph(
 
 private fun playCardLandingSound() {
     try {
-        // A 200 ms layered landing: soft felt thump, sharp card-edge click and a short paper flutter.
+        // Layered 200 ms felt/card impact. Fall back to Android's system tone if AudioTrack is unavailable.
         val sampleRate = 44_100
         val sampleCount = 8_820
         val samples = ShortArray(sampleCount) { index ->
             val time = index.toDouble() / sampleRate
-            val thump = sin(2.0 * PI * 124.0 * time) * exp(-time * 29.0) * 0.48
-            val edgeClick = sin(2.0 * PI * 2_250.0 * time) * exp(-time * 142.0) * 0.22
-            val highClick = sin(2.0 * PI * 3_350.0 * time) * exp(-time * 185.0) * 0.09
-            val paperFlutter = Random.Default.nextDouble(-1.0, 1.0) * exp(-time * 34.0) * 0.18
+            val thump = sin(2.0 * PI * 124.0 * time) * exp(-time * 29.0) * 0.62
+            val edgeClick = sin(2.0 * PI * 2_250.0 * time) * exp(-time * 142.0) * 0.30
+            val highClick = sin(2.0 * PI * 3_350.0 * time) * exp(-time * 185.0) * 0.12
+            val paperFlutter = Random.Default.nextDouble(-1.0, 1.0) * exp(-time * 34.0) * 0.22
             val slideEnvelope = (time - 0.022).coerceAtLeast(0.0)
             val paperSlide = if (time >= 0.022) {
-                Random.Default.nextDouble(-1.0, 1.0) * exp(-slideEnvelope * 42.0) * 0.075
-            } else {
-                0.0
-            }
-            ((thump + edgeClick + highClick + paperFlutter + paperSlide) * Short.MAX_VALUE * 0.88)
+                Random.Default.nextDouble(-1.0, 1.0) * exp(-slideEnvelope * 42.0) * 0.10
+            } else 0.0
+            ((thump + edgeClick + highClick + paperFlutter + paperSlide) * Short.MAX_VALUE * 0.92)
                 .toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
 
@@ -2011,12 +2016,14 @@ private fun playCardLandingSound() {
 
         if (track.state != AudioTrack.STATE_INITIALIZED) {
             track.release()
+            playCardToneFallback()
             return
         }
 
-        val written = track.write(samples, 0, samples.size)
+        val written = track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
         if (written != samples.size) {
             track.release()
+            playCardToneFallback()
             return
         }
 
@@ -2029,6 +2036,16 @@ private fun playCardLandingSound() {
             runCatching { track.release() }
         }, 500L)
     } catch (_: Throwable) {
-        // Audio must never interrupt card play on devices with unavailable audio output.
+        playCardToneFallback()
+    }
+}
+
+private fun playCardToneFallback() {
+    try {
+        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 90)
+        tone.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 150)
+        Handler(Looper.getMainLooper()).postDelayed({ runCatching { tone.release() } }, 350L)
+    } catch (_: Throwable) {
+        // Audio must never interrupt card play when device audio is unavailable or muted.
     }
 }
