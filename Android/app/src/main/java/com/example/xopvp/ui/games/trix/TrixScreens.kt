@@ -1412,7 +1412,6 @@ private fun TrixCardBack(modifier: Modifier = Modifier) {
                 color = Color(0xFFFFE2A0).copy(alpha = 0.82f),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.65.dp.toPx()),
             )
-            )
         }
         Box(
             Modifier.fillMaxSize().padding(4.dp)
