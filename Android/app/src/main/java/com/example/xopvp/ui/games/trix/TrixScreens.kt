@@ -1621,7 +1621,7 @@ private fun TrixBoardView(
                     val placed = state.trixBoard[suit].orEmpty()
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy((-39).dp),
+                        verticalArrangement = Arrangement.spacedBy((-43).dp),
                     ) {
                         order.forEach { rank ->
                             if (rank in placed) {
