@@ -821,7 +821,7 @@ fun TrixTableScreen(
 
                 if (state.status != TrixStatus.SELECTING && state.status != TrixStatus.DOUBLING) {
                     if (isTrix) {
-                        TrixBoardView(state, english)
+                        TrixBoardView(state, english, modifier = Modifier.align(Alignment.Center))
                     } else {
                         // Responsive four-seat cross. Positions are fractions of the table's
                         // available play area, not fixed screen-specific dp coordinates.
@@ -1592,49 +1592,50 @@ private fun TrixMiniPlayedCard(card: TrixCard, doubled: Boolean, modifier: Modif
 }
 
 @Composable
-private fun TrixBoardView(state: TrixState, english: Boolean) {
-    // Match the source table's suit lanes: spades, hearts, clubs, diamonds.
-    // The Jack opens a lane; thereafter only the two exposed ends are playable.
+private fun TrixBoardView(
+    state: TrixState,
+    english: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    // Render only cards that have actually been played. No ghost/placeholder cards.
     val order = listOf(14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2)
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(174.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS).forEach { suit ->
-            val placed = state.trixBoard[suit].orEmpty()
-            val nextRanks = if (placed.isEmpty()) {
-                setOf(11)
-            } else {
-                setOf((placed.minOrNull() ?: 2) - 1, (placed.maxOrNull() ?: 14) + 1)
-                    .filter { it in 2..14 }.toSet()
-            }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy((-23).dp),
+    Column(
+        modifier = modifier.fillMaxWidth(0.90f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(174.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                order.forEach { rank ->
-                    when {
-                        rank in placed -> TrixBoardCardFace(TrixCard(suit, rank))
-                        rank in nextRanks -> TrixBoardSlot(TrixCard(suit, rank), highlighted = true)
+                listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS).forEach { suit ->
+                    val placed = state.trixBoard[suit].orEmpty()
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy((-23).dp),
+                    ) {
+                        order.forEach { rank ->
+                            if (rank in placed) {
+                                TrixBoardCardFace(TrixCard(suit, rank))
+                            }
+                        }
                     }
                 }
             }
-            }
         }
+        Text(
+            if (english) "Open each suit with J, then extend the sequence one adjacent rank at either end."
+            else "ابدأ كل نوع بالولد J، ثم أضف الورقة المجاورة لأحد طرفي التسلسل.",
+            color = Color.White.copy(alpha = 0.68f),
+            fontSize = 7.sp,
+            lineHeight = 10.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
-    Text(
-        if (english) "Open each suit with J, then extend the sequence one adjacent rank at either end."
-        else "ابدأ كل نوع بالولد J، ثم أضف الورقة المجاورة لأحد طرفي التسلسل.",
-        color = Color.White.copy(alpha = 0.68f),
-        fontSize = 7.sp,
-        lineHeight = 10.sp,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
-
 @Composable
 private fun TrixBoardCardFace(card: TrixCard) {
     val suitColor = if (card.suit.isRed) Color(0xFFC52E40) else Color(0xFF17243A)
@@ -1656,23 +1657,6 @@ private fun TrixBoardCardFace(card: TrixCard) {
     }
 }
 
-@Composable
-private fun TrixBoardSlot(card: TrixCard, highlighted: Boolean) {
-    val accent = if (highlighted) Color(0xFF70E0A2) else Color.Transparent
-    Surface(
-        modifier = Modifier.width(23.dp).height(34.dp),
-        color = Color(0xFF0A3028).copy(alpha = 0.72f),
-        shape = RoundedCornerShape(3.dp),
-        border = androidx.compose.foundation.BorderStroke(0.8.dp, accent.copy(alpha = 0.88f)),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text(card.label, color = Color.White.copy(alpha = 0.75f), fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                Text(card.suit.symbol, color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp)
-            }
-        }
-    }
-}
 
 @Composable
 private fun TrixHandCard(
@@ -1990,14 +1974,22 @@ private fun TrixSuitGlyph(
 
 private fun playCardLandingSound() {
     try {
+        // A 200 ms layered landing: soft felt thump, sharp card-edge click and a short paper flutter.
         val sampleRate = 44_100
-        val sampleCount = 6_615
+        val sampleCount = 8_820
         val samples = ShortArray(sampleCount) { index ->
             val time = index.toDouble() / sampleRate
-            val body = sin(2.0 * PI * 108.0 * time) * exp(-time * 27.0) * 0.52
-            val click = sin(2.0 * PI * 2_100.0 * time) * exp(-time * 115.0) * 0.26
-            val paper = Random.Default.nextDouble(-1.0, 1.0) * exp(-time * 39.0) * 0.17
-            ((body + click + paper) * Short.MAX_VALUE * 0.88)
+            val thump = sin(2.0 * PI * 124.0 * time) * exp(-time * 29.0) * 0.48
+            val edgeClick = sin(2.0 * PI * 2_250.0 * time) * exp(-time * 142.0) * 0.22
+            val highClick = sin(2.0 * PI * 3_350.0 * time) * exp(-time * 185.0) * 0.09
+            val paperFlutter = Random.Default.nextDouble(-1.0, 1.0) * exp(-time * 34.0) * 0.18
+            val slideEnvelope = (time - 0.022).coerceAtLeast(0.0)
+            val paperSlide = if (time >= 0.022) {
+                Random.Default.nextDouble(-1.0, 1.0) * exp(-slideEnvelope * 42.0) * 0.075
+            } else {
+                0.0
+            }
+            ((thump + edgeClick + highClick + paperFlutter + paperSlide) * Short.MAX_VALUE * 0.88)
                 .toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
 
@@ -2028,14 +2020,14 @@ private fun playCardLandingSound() {
             return
         }
 
-        track.setVolume(0.82f)
+        track.setVolume(1.0f)
         track.play()
         Handler(Looper.getMainLooper()).postDelayed({
             runCatching {
                 if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
             }
             runCatching { track.release() }
-        }, 450L)
+        }, 500L)
     } catch (_: Throwable) {
         // Audio must never interrupt card play on devices with unavailable audio output.
     }
