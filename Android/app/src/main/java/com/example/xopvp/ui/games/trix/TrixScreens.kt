@@ -108,10 +108,10 @@ import kotlinx.coroutines.launch
 import kotlin.random.Random
 
 private val TrixBackground = Brush.verticalGradient(
-    listOf(Color(0xFF07172D), Color(0xFF102B3A), Color(0xFF080D21)),
+    listOf(Color(0xFF101A27), Color(0xFF172B32), Color(0xFF080D16)),
 )
 private val FeltBrush = Brush.radialGradient(
-    listOf(Color(0xFF17513F), Color(0xFF0F3C30), Color(0xFF082A22), Color(0xFF041B17)),
+    listOf(Color(0xFF347D5D), Color(0xFF245F47), Color(0xFF174A38), Color(0xFF0B3026)),
 )
 
 private fun trixContractRule(contract: TrixContract, english: Boolean): String = when (contract) {
@@ -677,11 +677,17 @@ fun TrixTableScreen(
                 .background(FeltBrush)
                 .border(
                     3.dp,
-                    Brush.linearGradient(listOf(Color(0xFFFFE8AE), Color(0xFF8A612B), Color(0xFFEAC875), Color(0xFF4A3218))),
+                    Brush.linearGradient(
+                        listOf(
+                            Color(0xFFFFE8AE), Color(0xFF8B5C25),
+                            Color(0xFFFFD978), Color(0xFF5A3518),
+                            Color(0xFFE8C47A),
+                        ),
+                    ),
                     RoundedCornerShape(28.dp),
                 )
                 .padding(3.dp)
-                .border(0.9.dp, Color(0xFFB8D0F5).copy(alpha = 0.32f), RoundedCornerShape(24.dp)),
+                .border(1.dp, Color(0xFFFFE5A6).copy(alpha = 0.42f), RoundedCornerShape(24.dp)),
         ) {
             Box(Modifier.fillMaxSize()) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -689,7 +695,7 @@ fun TrixTableScreen(
                     var x = -size.height
                     while (x < size.width) {
                         drawLine(
-                            color = Color.White.copy(alpha = 0.035f),
+                            color = Color(0xFFFFF0D0).copy(alpha = 0.045f),
                             start = androidx.compose.ui.geometry.Offset(x, 0f),
                             end = androidx.compose.ui.geometry.Offset(x + size.height, size.height),
                             strokeWidth = 0.55.dp.toPx(),
@@ -699,7 +705,7 @@ fun TrixTableScreen(
                     var y = -size.width
                     while (y < size.height) {
                         drawLine(
-                            color = Color(0xFF07152A).copy(alpha = 0.045f),
+                            color = Color(0xFF08271E).copy(alpha = 0.075f),
                             start = androidx.compose.ui.geometry.Offset(0f, y),
                             end = androidx.compose.ui.geometry.Offset(size.width, y + size.width),
                             strokeWidth = 0.7.dp.toPx(),
@@ -714,10 +720,30 @@ fun TrixTableScreen(
                         ),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx(), 26.dp.toPx()),
                     )
+                    // A quiet inlaid medallion keeps the centre of the felt from feeling flat.
                     drawCircle(
-                        color = Color(0xFF9CBDE9).copy(alpha = 0.035f),
-                        radius = size.minDimension * 0.34f,
+                        color = Color(0xFFFFE5A6).copy(alpha = 0.075f),
+                        radius = size.minDimension * 0.31f,
                         center = center,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+                    )
+                    drawCircle(
+                        color = Color(0xFFFFE5A6).copy(alpha = 0.045f),
+                        radius = size.minDimension * 0.25f,
+                        center = center,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.65.dp.toPx()),
+                    )
+                    val diamond = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(center.x, center.y - size.minDimension * 0.19f)
+                        lineTo(center.x + size.minDimension * 0.19f, center.y)
+                        lineTo(center.x, center.y + size.minDimension * 0.19f)
+                        lineTo(center.x - size.minDimension * 0.19f, center.y)
+                        close()
+                    }
+                    drawPath(
+                        path = diamond,
+                        color = Color(0xFFFFE5A6).copy(alpha = 0.055f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx()),
                     )
                 }
                 TrixOpponentSeat(
@@ -1337,21 +1363,21 @@ private fun TrixCardBack(modifier: Modifier = Modifier) {
     Box(
         modifier
             .clip(RoundedCornerShape(3.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF315B91), Color(0xFF16345D), Color(0xFF0B1D38))))
-            .border(0.9.dp, Color(0xFFC9A967), RoundedCornerShape(3.dp)),
+            .background(Brush.linearGradient(listOf(Color(0xFF24665B), Color(0xFF12463F), Color(0xFF092C2B))))
+            .border(1.dp, Color(0xFFE4C477), RoundedCornerShape(3.dp)),
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val gap = 5.dp.toPx()
             var x = -size.height
             while (x < size.width) {
                 drawLine(
-                    color = Color(0xFFE0D2AA).copy(alpha = 0.24f),
+                    color = Color(0xFFFFE6A6).copy(alpha = 0.30f),
                     start = androidx.compose.ui.geometry.Offset(x, 0f),
                     end = androidx.compose.ui.geometry.Offset(x + size.height, size.height),
                     strokeWidth = 0.65.dp.toPx(),
                 )
                 drawLine(
-                    color = Color(0xFF07152A).copy(alpha = 0.30f),
+                    color = Color(0xFF061C1B).copy(alpha = 0.34f),
                     start = androidx.compose.ui.geometry.Offset(x + size.height, 0f),
                     end = androidx.compose.ui.geometry.Offset(x, size.height),
                     strokeWidth = 0.65.dp.toPx(),
@@ -1360,17 +1386,32 @@ private fun TrixCardBack(modifier: Modifier = Modifier) {
             }
             val inset = 2.dp.toPx()
             drawRoundRect(
-                color = Color(0xFFE6C47A).copy(alpha = 0.95f),
+                color = Color(0xFFFFE2A0).copy(alpha = 0.98f),
                 topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
                 size = androidx.compose.ui.geometry.Size(size.width - 2f * inset, size.height - 2f * inset),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx()),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.65.dp.toPx()),
             )
             drawCircle(
-                color = Color(0xFFF4DDA5).copy(alpha = 0.85f),
-                radius = size.minDimension * 0.14f,
+                color = Color(0xFFFFE2A0).copy(alpha = 0.9f),
+                radius = size.minDimension * 0.18f,
                 center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.7.dp.toPx()),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx()),
+            )
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val ornament = androidx.compose.ui.graphics.Path().apply {
+                moveTo(cx, cy - size.minDimension * 0.29f)
+                lineTo(cx + size.minDimension * 0.29f, cy)
+                lineTo(cx, cy + size.minDimension * 0.29f)
+                lineTo(cx - size.minDimension * 0.29f, cy)
+                close()
+            }
+            drawPath(
+                path = ornament,
+                color = Color(0xFFFFE2A0).copy(alpha = 0.82f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.65.dp.toPx()),
+            )
             )
         }
         Box(
@@ -1451,9 +1492,11 @@ private fun TrixAvatar(
         Box(
             Modifier.padding(6.dp)
                 .size(avatarSize)
+                .shadow(4.dp, CircleShape)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(0xFF315F58), Color(0xFF101A29))))
-                .border(1.5.dp, Color(0xFFFFD98A), CircleShape),
+                .background(Brush.linearGradient(listOf(Color(0xFF477C65), Color(0xFF173B35), Color(0xFF101A29))))
+                .border(1.8.dp, Color(0xFFFFE2A0), CircleShape)
+                .border(0.7.dp, Color(0xFF8A632F).copy(alpha = 0.9f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (avatarBitmap != null) {
