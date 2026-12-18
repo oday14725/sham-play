@@ -1704,8 +1704,9 @@ private fun TrixBoardView(
                 val laneStackHeight = cardHeight + cardStep * (placedRanks.size - 1).coerceAtLeast(0).toFloat()
                 val targetX = (cardWidth + laneGap) * (suitIndex - 1.5f)
                 val targetY = -laneStackHeight / 2f + cardStep * laneRankIndex.toFloat() + cardHeight / 2f
-                val x = startX * (1f - flightProgress) + targetX * flightProgress
-                val y = startY * (1f - flightProgress) + targetY * flightProgress
+                val progress = flightProgress.value
+                val x = startX * (1f - progress) + targetX * progress
+                val y = startY * (1f - progress) + targetY * progress
 
                 Box(
                     modifier = Modifier
