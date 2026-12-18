@@ -830,7 +830,7 @@ fun TrixTableScreen(
 
                 if (state.status != TrixStatus.SELECTING && state.status != TrixStatus.DOUBLING) {
                     if (isTrix) {
-                        TrixBoardView(state, english, modifier = Modifier.align(Alignment.Center))
+                        TrixBoardView(state, english, mySeat = mySeat, modifier = Modifier.align(Alignment.Center))
                     } else {
                         // Responsive four-seat cross. Positions are fractions of the table's
                         // available play area, not fixed screen-specific dp coordinates.
@@ -1612,33 +1612,103 @@ private fun TrixMiniPlayedCard(card: TrixCard, doubled: Boolean, modifier: Modif
 private fun TrixBoardView(
     state: TrixState,
     english: Boolean,
+    mySeat: Int,
     modifier: Modifier = Modifier,
 ) {
-    // Render only cards that have actually been played. No ghost/placeholder cards.
+    // Compact vertical lanes leave the center and player seats visible.
     val order = listOf(14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2)
-    Column(
-        modifier = modifier.fillMaxWidth(0.96f),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+    val suits = listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS)
+    val cardWidth = 40.dp
+    val cardHeight = 56.dp
+    val laneGap = 4.dp
+    val verticalOverlap = 44.dp
+    val cardStep = cardHeight - verticalOverlap
+    val stackHeight = cardHeight + cardStep * order.lastIndex
+
+    var animatingPlay by remember(state.kingdom, state.contract) {
+        mutableStateOf<TrixPlay?>(null)
+    }
+    LaunchedEffect(
+        state.kingdom,
+        state.contract,
+        state.lastPlay?.playerIndex,
+        state.lastPlay?.card?.key,
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(296.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS).forEach { suit ->
-                    val placed = state.trixBoard[suit].orEmpty()
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy((-52).dp),
-                    ) {
-                        order.forEach { rank ->
-                            if (rank in placed) {
-                                TrixBoardCardFace(TrixCard(suit, rank))
+        val latest = state.lastPlay ?: return@LaunchedEffect
+        if (latest.card.rank in state.trixBoard[latest.card.suit].orEmpty()) {
+            animatingPlay = latest
+            delay(620)
+            if (animatingPlay == latest) animatingPlay = null
+        }
+    }
+    val flightProgress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (animatingPlay == null) 0f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 560,
+            easing = FastOutSlowInEasing,
+        ),
+        label = "trix-card-flight",
+    )
+
+    Column(
+        modifier = modifier.fillMaxWidth(0.94f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().height(208.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(204.dp),
+                    horizontalArrangement = Arrangement.spacedBy(laneGap, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    suits.forEach { suit ->
+                        val placed = state.trixBoard[suit].orEmpty()
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(-verticalOverlap),
+                        ) {
+                            order.forEach { rank ->
+                                val isFlying = animatingPlay?.card == TrixCard(suit, rank)
+                                if (rank in placed && !isFlying) {
+                                    TrixBoardCardFace(TrixCard(suit, rank))
+                                }
                             }
                         }
                     }
+                }
+            }
+
+            // Animate the latest card from its owner's seat into its suit lane.
+            animatingPlay?.let { play ->
+                val suitIndex = suits.indexOf(play.card.suit).coerceAtLeast(0)
+                val rankIndex = order.indexOf(play.card.rank).coerceAtLeast(0)
+                val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
+                val startX = when (relativeSeat) {
+                    1 -> maxWidth * 0.38f
+                    3 -> -maxWidth * 0.38f
+                    else -> 0.dp
+                }
+                val startY = when (relativeSeat) {
+                    0 -> maxHeight * 0.42f
+                    2 -> -maxHeight * 0.42f
+                    else -> 0.dp
+                }
+                val targetX = (suitIndex - 1.5f) * (cardWidth + laneGap)
+                val targetY = -stackHeight / 2f + cardStep * rankIndex + cardHeight / 2f
+                val x = startX * (1f - flightProgress) + targetX * flightProgress
+                val y = startY * (1f - flightProgress) + targetY * flightProgress
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .absoluteOffset(x = x, y = y)
+                        .zIndex(10f),
+                ) {
+                    TrixBoardCardFace(play.card)
                 }
             }
         }
@@ -1647,25 +1717,25 @@ private fun TrixBoardView(
             else "ابدأ كل نوع بالولد J، ثم أضف الورقة المجاورة لأحد طرفي التسلسل.",
             color = Color.White.copy(alpha = 0.68f),
             fontSize = 7.sp,
-            lineHeight = 10.sp,
+            lineHeight = 9.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
     }
 }
+
 @Composable
 private fun TrixBoardCardFace(card: TrixCard) {
     Surface(
-        modifier = Modifier.width(48.dp).height(70.dp),
+        modifier = Modifier.width(40.dp).height(56.dp),
         color = Color(0xFFFFFCF4),
-        shape = RoundedCornerShape(6.dp),
-        shadowElevation = 4.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFC6A56D)),
+        shape = RoundedCornerShape(5.dp),
+        shadowElevation = 3.dp,
+        border = androidx.compose.foundation.BorderStroke(0.85.dp, Color(0xFFC6A56D)),
     ) {
-        TrixCardFaceContent(card, compact = false)
+        TrixCardFaceContent(card, compact = false, boardCard = true)
     }
 }
-
 
 @Composable
 private fun TrixHandCard(
@@ -1873,7 +1943,12 @@ private fun TrixCardTile(
 }
 
 @Composable
-private fun TrixCardFaceContent(card: TrixCard, compact: Boolean, historyCard: Boolean = false) {
+private fun TrixCardFaceContent(
+    card: TrixCard,
+    compact: Boolean,
+    historyCard: Boolean = false,
+    boardCard: Boolean = false,
+) {
     val suitColor = if (card.suit.isRed) Color(0xFFC52E40) else Color(0xFF17243A)
     val courtLabel = when (card.rank) {
         11 -> "J"
@@ -1882,12 +1957,14 @@ private fun TrixCardFaceContent(card: TrixCard, compact: Boolean, historyCard: B
         else -> null
     }
     val cornerRankSize = when {
-        historyCard -> 7.sp
+        historyCard -> 6.sp
+        boardCard -> 8.sp
         compact -> 9.sp
         else -> 12.sp
     }
     val cornerSuitSize = when {
-        historyCard -> 6.dp
+        historyCard -> 5.dp
+        boardCard -> 7.dp
         compact -> 8.dp
         else -> 11.dp
     }
@@ -1941,7 +2018,13 @@ private fun TrixCardFaceContent(card: TrixCard, compact: Boolean, historyCard: B
             }
         }
         Column(
-            Modifier.fillMaxSize().padding(if (historyCard) 2.dp else if (compact) 3.dp else 4.dp),
+            Modifier.fillMaxSize().padding(
+                when {
+                    historyCard || boardCard -> 1.5.dp
+                    compact -> 3.dp
+                    else -> 4.dp
+                },
+            ),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
@@ -1970,17 +2053,30 @@ private fun TrixCardFaceContent(card: TrixCard, compact: Boolean, historyCard: B
                             courtLabel,
                             color = suitColor,
                             fontSize = when {
-                                historyCard -> 15.sp
+                                historyCard -> 11.sp
+                                boardCard -> 17.sp
                                 compact -> 24.sp
                                 else -> 35.sp
                             },
+                            lineHeight = when {
+                                historyCard -> 11.sp
+                                boardCard -> 18.sp
+                                compact -> 24.sp
+                                else -> 35.sp
+                            },
+                            maxLines = 1,
                             fontWeight = FontWeight.Black,
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                            fontFamily = if (historyCard || boardCard) {
+                                androidx.compose.ui.text.font.FontFamily.SansSerif
+                            } else {
+                                androidx.compose.ui.text.font.FontFamily.Serif
+                            },
                         )
                         TrixSuitGlyph(
                             card.suit,
                             Modifier.size(when {
-                                historyCard -> 7.dp
+                                historyCard -> 5.dp
+                                boardCard -> 7.dp
                                 compact -> 13.dp
                                 else -> 20.dp
                             }),
@@ -1991,8 +2087,8 @@ private fun TrixCardFaceContent(card: TrixCard, compact: Boolean, historyCard: B
                     TrixSuitGlyph(
                         card.suit,
                         Modifier.size(
-                            width = if (historyCard) 13.dp else if (compact) 20.dp else 33.dp,
-                            height = if (historyCard) 16.dp else if (compact) 25.dp else 41.dp,
+                            width = if (historyCard) 13.dp else if (boardCard) 23.dp else if (compact) 20.dp else 33.dp,
+                            height = if (historyCard) 16.dp else if (boardCard) 28.dp else if (compact) 25.dp else 41.dp,
                         ),
                         suitColor,
                     )
@@ -2003,7 +2099,18 @@ private fun TrixCardFaceContent(card: TrixCard, compact: Boolean, historyCard: B
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.Bottom,
             ) {
-                TrixSuitGlyph(card.suit, Modifier.size(if (historyCard) 5.dp else if (compact) 8.dp else 10.dp), suitColor)
+                TrixSuitGlyph(
+                    card.suit,
+                    Modifier.size(
+                        when {
+                            historyCard -> 4.5.dp
+                            boardCard -> 6.dp
+                            compact -> 8.dp
+                            else -> 10.dp
+                        },
+                    ),
+                    suitColor,
+                )
                 Text(
                     card.label,
                     color = suitColor,
