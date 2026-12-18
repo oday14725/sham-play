@@ -244,22 +244,12 @@ function scoreTrixTrick(state, plays) {
         state.contract === "diamonds" && card.suit === "DIAMONDS" ? -10 : 0;
       if (penalty === 0) continue;
       const doubler = state.doubledCards[cardKey(card)];
-      const leadPlayer = plays[0].playerIndex;
-      if (doubler !== undefined) {
-        // If the doubler takes their own card after another player opens the suit,
-        // that opening player gets the card's original value. Otherwise, a different
-        // taker compensates the doubler as usual.
-        const compensationPlayer = winner === doubler
-          ? (leadPlayer === doubler ? undefined : leadPlayer)
-          : doubler;
-        if (compensationPlayer !== undefined) {
-          const compensation = Math.abs(penalty);
-          players[compensationPlayer].score += compensation;
-          bonusScores[compensationPlayer] = (bonusScores[compensationPlayer] || 0) + compensation;
-        }
+      if (doubler !== undefined && doubler !== winner) {
+        const compensation = Math.abs(penalty);
+        players[doubler].score += compensation;
+        bonusScores[doubler] = (bonusScores[doubler] || 0) + compensation;
       }
-      const selfLedAndTaken = doubler !== undefined && doubler === winner && leadPlayer === doubler;
-      const actualPenalty = doubler !== undefined && !selfLedAndTaken ? penalty * 2 : penalty;
+      const actualPenalty = doubler !== undefined ? penalty * 2 : penalty;
       players[winner].score += actualPenalty;
       scoreDelta += actualPenalty;
     }
