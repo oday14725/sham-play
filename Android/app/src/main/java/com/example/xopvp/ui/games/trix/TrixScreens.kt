@@ -1623,11 +1623,10 @@ private fun TrixBoardView(
     val laneGap = 4.dp
     val verticalOverlap = 44.dp
     val cardStep = cardHeight - verticalOverlap
-    val stackHeight = cardHeight + cardStep * order.lastIndex
-
     var animatingPlay by remember(state.kingdom, state.contract) {
         mutableStateOf<TrixPlay?>(null)
     }
+    val flightProgress = remember(state.kingdom, state.contract) { Animatable(1f) }
     LaunchedEffect(
         state.kingdom,
         state.contract,
@@ -1637,18 +1636,17 @@ private fun TrixBoardView(
         val latest = state.lastPlay ?: return@LaunchedEffect
         if (latest.card.rank in state.trixBoard[latest.card.suit].orEmpty()) {
             animatingPlay = latest
-            delay(620)
+            flightProgress.snapTo(0f)
+            flightProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = 560,
+                    easing = FastOutSlowInEasing,
+                ),
+            )
             if (animatingPlay == latest) animatingPlay = null
         }
     }
-    val flightProgress by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (animatingPlay == null) 0f else 1f,
-        animationSpec = androidx.compose.animation.core.tween(
-            durationMillis = 560,
-            easing = FastOutSlowInEasing,
-        ),
-        label = "trix-card-flight",
-    )
 
     Column(
         modifier = modifier.fillMaxWidth(0.94f),
@@ -1667,19 +1665,19 @@ private fun TrixBoardView(
                 ) {
                     suits.forEach { suit ->
                         val placed = state.trixBoard[suit].orEmpty()
+                        val laneRanks = order.filter { it in placed }
                         Column(
+                            modifier = Modifier.width(cardWidth),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(-verticalOverlap),
                         ) {
-                            order.forEach { rank ->
-                                if (rank in placed) {
-                                    val isFlying = animatingPlay?.card == TrixCard(suit, rank)
-                                    if (isFlying) {
-                                        // Reserve its exact slot while the animated card flies over it.
-                                        Box(Modifier.width(cardWidth).height(cardHeight))
-                                    } else {
-                                        TrixBoardCardFace(TrixCard(suit, rank))
-                                    }
+                            laneRanks.forEach { rank ->
+                                val isFlying = animatingPlay?.card == TrixCard(suit, rank)
+                                if (isFlying) {
+                                    // Reserve its exact slot while the animated card flies over it.
+                                    Box(Modifier.width(cardWidth).height(cardHeight))
+                                } else {
+                                    TrixBoardCardFace(TrixCard(suit, rank))
                                 }
                             }
                         }
@@ -1702,8 +1700,11 @@ private fun TrixBoardView(
                     2 -> -maxHeight * 0.42f
                     else -> 0.dp
                 }
+                val placedRanks = order.filter { it in state.trixBoard[play.card.suit].orEmpty() }
+                val laneRankIndex = placedRanks.indexOf(play.card.rank).coerceAtLeast(0)
+                val laneStackHeight = cardHeight + cardStep * (placedRanks.size - 1).coerceAtLeast(0)
                 val targetX = (suitIndex - 1.5f) * (cardWidth + laneGap)
-                val targetY = -stackHeight / 2f + cardStep * rankIndex + cardHeight / 2f
+                val targetY = -laneStackHeight / 2f + cardStep * laneRankIndex + cardHeight / 2f
                 val x = startX * (1f - flightProgress) + targetX * flightProgress
                 val y = startY * (1f - flightProgress) + targetY * flightProgress
 
