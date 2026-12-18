@@ -1688,7 +1688,6 @@ private fun TrixBoardView(
             // Animate the latest card from its owner's seat into its suit lane.
             animatingPlay?.let { play ->
                 val suitIndex = suits.indexOf(play.card.suit).coerceAtLeast(0)
-                val rankIndex = order.indexOf(play.card.rank).coerceAtLeast(0)
                 val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
                 val startX = when (relativeSeat) {
                     1 -> maxWidth * 0.38f
