@@ -1542,6 +1542,7 @@ private fun TrixAvatar(
     }
 }
 
+// The history preview intentionally reuses the full-size face artwork so ranks and suits remain readable.
 @Composable
 private fun TrixPreviousTrickFan(
     state: TrixState,
