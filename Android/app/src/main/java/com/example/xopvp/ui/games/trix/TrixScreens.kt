@@ -1701,9 +1701,9 @@ private fun TrixBoardView(
                 }
                 val placedRanks = order.filter { it in state.trixBoard[play.card.suit].orEmpty() }
                 val laneRankIndex = placedRanks.indexOf(play.card.rank).coerceAtLeast(0)
-                val laneStackHeight = cardHeight + cardStep * (placedRanks.size - 1).coerceAtLeast(0)
-                val targetX = (suitIndex - 1.5f) * (cardWidth + laneGap)
-                val targetY = -laneStackHeight / 2f + cardStep * laneRankIndex + cardHeight / 2f
+                val laneStackHeight = cardHeight + cardStep * (placedRanks.size - 1).coerceAtLeast(0).toFloat()
+                val targetX = (cardWidth + laneGap) * (suitIndex - 1.5f)
+                val targetY = -laneStackHeight / 2f + cardStep * laneRankIndex.toFloat() + cardHeight / 2f
                 val x = startX * (1f - flightProgress) + targetX * flightProgress
                 val y = startY * (1f - flightProgress) + targetY * flightProgress
 
