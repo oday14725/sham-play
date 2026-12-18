@@ -1554,7 +1554,7 @@ private fun TrixPreviousTrickFan(
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Text(if (english) "LAST TRICK" else "الدق السابق", color = Gold, fontSize = 8.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        Box(Modifier.width(146.dp).height(94.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(154.dp).height(102.dp), contentAlignment = Alignment.Center) {
             trick.plays.take(4).forEach { play ->
                 val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
                 val seatAlignment = trixPhysicalSeatAlignment(relativeSeat)
@@ -1585,7 +1585,7 @@ private fun TrixPreviousTrickFan(
 private fun TrixMiniPlayedCard(card: TrixCard, doubled: Boolean, modifier: Modifier = Modifier) {
     Box(modifier) {
         Surface(
-            modifier = Modifier.width(34.dp).height(50.dp),
+            modifier = Modifier.width(30.dp).height(44.dp),
             color = Color(0xFFFFFCF4),
             shape = RoundedCornerShape(5.dp),
             shadowElevation = 3.dp,
@@ -1618,10 +1618,11 @@ private fun TrixBoardView(
     // Compact vertical lanes leave the center and player seats visible.
     val order = listOf(14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2)
     val suits = listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.CLUBS, TrixSuit.DIAMONDS)
-    val cardWidth = 40.dp
-    val cardHeight = 56.dp
+    // Four compact suit lanes: keep the full 13-rank sequence inside the felt's centre.
+    val cardWidth = 34.dp
+    val cardHeight = 48.dp
     val laneGap = 4.dp
-    val verticalOverlap = 44.dp
+    val verticalOverlap = 40.dp
     val cardStep = cardHeight - verticalOverlap
     var animatingPlay by remember(state.kingdom, state.contract) {
         mutableStateOf<TrixPlay?>(null)
@@ -1654,12 +1655,12 @@ private fun TrixBoardView(
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth().height(208.dp),
+            modifier = Modifier.fillMaxWidth().height(158.dp),
             contentAlignment = Alignment.Center,
         ) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(204.dp),
+                    modifier = Modifier.fillMaxWidth().height(154.dp),
                     horizontalArrangement = Arrangement.spacedBy(laneGap, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1712,6 +1713,16 @@ private fun TrixBoardView(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .absoluteOffset(x = x, y = y)
+                        .graphicsLayer {
+                            val settle = 1f - progress
+                            scaleX = 0.84f + progress * 0.16f
+                            scaleY = 0.84f + progress * 0.16f
+                            rotationZ = when (relativeSeat) {
+                                1 -> -8f * settle
+                                3 -> 8f * settle
+                                else -> 0f
+                            }
+                        }
                         .zIndex(10f),
                 ) {
                     TrixBoardCardFace(play.card)
@@ -1963,7 +1974,7 @@ private fun TrixCardFaceContent(
         else -> null
     }
     val cornerRankSize = when {
-        historyCard -> 6.sp
+        historyCard -> 7.sp
         boardCard -> 8.sp
         compact -> 9.sp
         else -> 12.sp
@@ -2059,14 +2070,14 @@ private fun TrixCardFaceContent(
                             courtLabel,
                             color = suitColor,
                             fontSize = when {
-                                historyCard -> 11.sp
-                                boardCard -> 17.sp
+                                historyCard -> 10.sp
+                                boardCard -> 15.sp
                                 compact -> 24.sp
                                 else -> 35.sp
                             },
                             lineHeight = when {
-                                historyCard -> 11.sp
-                                boardCard -> 18.sp
+                                historyCard -> 10.sp
+                                boardCard -> 16.sp
                                 compact -> 24.sp
                                 else -> 35.sp
                             },
@@ -2082,7 +2093,7 @@ private fun TrixCardFaceContent(
                             card.suit,
                             Modifier.size(when {
                                 historyCard -> 5.dp
-                                boardCard -> 7.dp
+                                boardCard -> 6.dp
                                 compact -> 13.dp
                                 else -> 20.dp
                             }),
@@ -2093,8 +2104,8 @@ private fun TrixCardFaceContent(
                     TrixSuitGlyph(
                         card.suit,
                         Modifier.size(
-                            width = if (historyCard) 13.dp else if (boardCard) 23.dp else if (compact) 20.dp else 33.dp,
-                            height = if (historyCard) 16.dp else if (boardCard) 28.dp else if (compact) 25.dp else 41.dp,
+                            width = if (historyCard) 12.dp else if (boardCard) 20.dp else if (compact) 20.dp else 33.dp,
+                            height = if (historyCard) 14.dp else if (boardCard) 24.dp else if (compact) 25.dp else 41.dp,
                         ),
                         suitColor,
                     )
