@@ -539,6 +539,22 @@ fun TrixTableScreen(
     val isMySeatTurn = state.currentTurn == mySeat
     val isMyBotControlled = player?.botControlled == true
     val myTurn = isMySeatTurn && !isMyBotControlled
+    var trixCardFlightActive by remember(state.kingdom, state.contract) { mutableStateOf(false) }
+    LaunchedEffect(
+        state.kingdom,
+        state.contract,
+        state.lastPlay?.playerIndex,
+        state.lastPlay?.card?.key,
+    ) {
+        if (state.lastPlay != null && state.contract == TrixContract.TRIX) {
+            trixCardFlightActive = true
+            // Match the board card-flight animation and keep move cues steady throughout it.
+            delay(600L)
+            trixCardFlightActive = false
+        } else {
+            trixCardFlightActive = false
+        }
+    }
     val currentLegal = TrixEngine.legalCards(state, mySeat).toSet()
     val eligibleDoubles = TrixEngine.eligibleDoubleCards(state, mySeat)
     val needsDoubleChoice = state.status == TrixStatus.DOUBLING && mySeat in state.doublePending && !isMyBotControlled
@@ -938,7 +954,7 @@ fun TrixTableScreen(
                                 legalMove = card in currentLegal,
                                 // Only show move guidance on the player's own turn, so opponent card-flight
                                 // animations do not repeatedly change the hand's appearance.
-                                highlightLegalMoves = isTrix && state.status == TrixStatus.PLAYING && myTurn,
+                                highlightLegalMoves = isTrix && state.status == TrixStatus.PLAYING && myTurn && !trixCardFlightActive,
                                 canDouble = false,
                                 modifier = Modifier.width(cardWidth),
                                 cardHeight = cardHeight,
