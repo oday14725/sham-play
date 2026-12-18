@@ -668,7 +668,7 @@ fun TrixTableScreen(
                 if (!isTrix && previousTrick != null) {
                     TrixPreviousTrickFan(
                         state = state, trick = previousTrick, mySeat = mySeat, english = english,
-                        modifier = Modifier.width(136.dp).height(92.dp),
+                        modifier = Modifier.width(150.dp).height(108.dp),
                     )
                 } else {
                     Box(Modifier.width(104.dp).height(70.dp))
@@ -935,6 +935,8 @@ fun TrixTableScreen(
                             TrixHandCard(
                                 card = card,
                                 enabled = myTurn && state.status == TrixStatus.PLAYING && card in currentLegal,
+                                legalMove = card in currentLegal,
+                                highlightLegalMoves = isTrix && state.status == TrixStatus.PLAYING,
                                 canDouble = false,
                                 modifier = Modifier.width(cardWidth),
                                 cardHeight = cardHeight,
@@ -1549,16 +1551,16 @@ private fun TrixPreviousTrickFan(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Text(if (english) "LAST TRICK" else "الدق السابق", color = Gold, fontSize = 6.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        Box(Modifier.width(132.dp).height(84.dp), contentAlignment = Alignment.Center) {
+        Text(if (english) "LAST TRICK" else "الدق السابق", color = Gold, fontSize = 8.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Box(Modifier.width(146.dp).height(94.dp), contentAlignment = Alignment.Center) {
             trick.plays.take(4).forEach { play ->
                 val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
                 val seatAlignment = trixPhysicalSeatAlignment(relativeSeat)
                 // Mini history cards keep the same cross as the main table:
                 // top, bottom, left and right. Only side cards move inward.
                 val inwardOffset = when (relativeSeat) {
-                    1 -> Modifier.absoluteOffset(x = (-14).dp)
-                    3 -> Modifier.absoluteOffset(x = 14.dp)
+                    1 -> Modifier.absoluteOffset(x = (-17).dp)
+                    3 -> Modifier.absoluteOffset(x = 17.dp)
                     else -> Modifier
                 }
                 val zOrder = when (relativeSeat) {
@@ -1573,7 +1575,7 @@ private fun TrixPreviousTrickFan(
                 )
             }
         }
-        Text(state.players.getOrNull(trick.winnerIndex)?.name?.take(7).orEmpty(), color = Color(0xFF95DBB1), fontSize = 5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(state.players.getOrNull(trick.winnerIndex)?.name?.take(9).orEmpty(), color = Color(0xFFB7E9C2), fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -1581,13 +1583,13 @@ private fun TrixPreviousTrickFan(
 private fun TrixMiniPlayedCard(card: TrixCard, doubled: Boolean, modifier: Modifier = Modifier) {
     Box(modifier) {
         Surface(
-            modifier = Modifier.width(30.dp).height(42.dp),
+            modifier = Modifier.width(38.dp).height(54.dp),
             color = Color(0xFFFFFCF4),
-            shape = RoundedCornerShape(4.dp),
-            shadowElevation = 2.dp,
-            border = androidx.compose.foundation.BorderStroke(0.65.dp, Color(0xFFC5B79A)),
+            shape = RoundedCornerShape(6.dp),
+            shadowElevation = 4.dp,
+            border = androidx.compose.foundation.BorderStroke(0.9.dp, Color(0xFFC6A56D)),
         ) {
-            TrixCardFaceContent(card, compact = true)
+            TrixCardFaceContent(card, compact = false)
         }
         if (doubled) {
             Surface(
@@ -1596,8 +1598,8 @@ private fun TrixMiniPlayedCard(card: TrixCard, doubled: Boolean, modifier: Modif
                 shape = RoundedCornerShape(3.dp),
             ) {
                 Text(
-                    "×2", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
+                    "×2", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                 )
             }
         }
@@ -1619,7 +1621,7 @@ private fun TrixBoardView(
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
-                modifier = Modifier.fillMaxWidth().height(274.dp),
+                modifier = Modifier.fillMaxWidth().height(296.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1627,7 +1629,7 @@ private fun TrixBoardView(
                     val placed = state.trixBoard[suit].orEmpty()
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy((-48).dp),
+                        verticalArrangement = Arrangement.spacedBy((-52).dp),
                     ) {
                         order.forEach { rank ->
                             if (rank in placed) {
@@ -1651,22 +1653,14 @@ private fun TrixBoardView(
 }
 @Composable
 private fun TrixBoardCardFace(card: TrixCard) {
-    val suitColor = if (card.suit.isRed) Color(0xFFC52E40) else Color(0xFF17243A)
     Surface(
-        modifier = Modifier.width(44.dp).height(64.dp),
+        modifier = Modifier.width(48.dp).height(70.dp),
         color = Color(0xFFFFFCF4),
-        shape = RoundedCornerShape(5.dp),
-        shadowElevation = 3.dp,
-        border = androidx.compose.foundation.BorderStroke(0.9.dp, Color(0xFFC6A56D)),
+        shape = RoundedCornerShape(6.dp),
+        shadowElevation = 4.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFC6A56D)),
     ) {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 1.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(card.label, color = suitColor, fontSize = 15.sp, fontWeight = FontWeight.Black)
-            Text(card.suit.symbol, color = suitColor, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text(card.label, color = suitColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.End))
-        }
+        TrixCardFaceContent(card, compact = false)
     }
 }
 
@@ -1678,6 +1672,8 @@ private fun TrixHandCard(
     canDouble: Boolean,
     modifier: Modifier = Modifier,
     cardHeight: Dp = 52.dp,
+    legalMove: Boolean = enabled,
+    highlightLegalMoves: Boolean = false,
     onClick: () -> Unit,
     onDouble: () -> Unit,
 ) {
@@ -1733,13 +1729,29 @@ private fun TrixHandCard(
         Surface(
             modifier = Modifier.fillMaxWidth()
                 .height(cardHeight)
+                .graphicsLayer { alpha = if (highlightLegalMoves && !legalMove) 0.28f else 1f }
                 .clickable(enabled = enabled, onClick = onClick),
             color = Color(0xFFFFFCF4),
             shape = RoundedCornerShape(7.dp),
-            shadowElevation = if (dragging) 20.dp else if (enabled) 7.dp else 2.dp,
+            shadowElevation = when {
+                dragging -> 20.dp
+                highlightLegalMoves && legalMove -> 11.dp
+                enabled -> 7.dp
+                else -> 2.dp
+            },
             border = androidx.compose.foundation.BorderStroke(
-                if (enabled) 1.6.dp else 0.8.dp,
-                if (dragging) Color(0xFF69D99A) else if (enabled) Color(0xFFE5C47F) else Color(0xFFC2B69E),
+                when {
+                    dragging -> 2.dp
+                    highlightLegalMoves && legalMove -> 1.9.dp
+                    enabled -> 1.6.dp
+                    else -> 0.8.dp
+                },
+                when {
+                    dragging -> Color(0xFF69D99A)
+                    highlightLegalMoves && legalMove -> Color(0xFF45D58A)
+                    enabled -> Color(0xFFE5C47F)
+                    else -> Color(0xFFC2B69E)
+                },
             ),
         ) {
             TrixCardFaceContent(card, compact = false)
