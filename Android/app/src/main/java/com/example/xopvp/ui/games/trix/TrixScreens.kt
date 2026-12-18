@@ -1761,7 +1761,7 @@ private fun TrixBoardView(
                 val targetY = -laneStackHeight / 2f + cardStep * laneRankIndex.toFloat() + cardHeight / 2f
                 val progress = flightProgress.value
                 val x = startX * (1f - progress) + targetX * progress
-                val arcLift = (sin(progress * PI).toFloat() * 12f).dp
+                val arcLift = (sin(progress.toDouble() * PI).toFloat() * 12f).dp
                 val y = startY * (1f - progress) + targetY * progress +
                     if (relativeSeat == 2) arcLift else -arcLift
 
@@ -1771,7 +1771,7 @@ private fun TrixBoardView(
                         .absoluteOffset(x = x, y = y)
                         .graphicsLayer {
                             val settle = 1f - progress
-                            val lift = sin(progress * PI).toFloat()
+                            val lift = sin(progress.toDouble() * PI).toFloat()
                             scaleX = 0.90f + progress * 0.10f + lift * 0.012f
                             scaleY = 0.90f + progress * 0.10f + lift * 0.012f
                             rotationZ = when (relativeSeat) {
