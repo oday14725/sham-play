@@ -125,13 +125,7 @@ class TrixEngineTest {
         val base = prepared(TrixContract.QUEENS, resolveDoubles = false)
         val state = base.copy(
             players = base.players.mapIndexed { seat, player ->
-                when (seat) {
-                    0 -> player.copy(hand = player.hand - TrixCard(TrixSuit.CLUBS, 11))
-                    3 -> player.copy(
-                        hand = player.hand - TrixCard(TrixSuit.CLUBS, 4) + TrixCard(TrixSuit.CLUBS, 14),
-                    )
-                    else -> player
-                }
+                if (seat == 0) player.copy(hand = player.hand - TrixCard(TrixSuit.CLUBS, 11)) else player
             },
             kingIndex = 1,
             currentTurn = 1,
