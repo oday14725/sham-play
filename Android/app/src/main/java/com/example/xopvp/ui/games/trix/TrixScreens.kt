@@ -827,10 +827,7 @@ fun TrixTableScreen(
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                             )
-                            TrixPlayerScoreBadges(
-                                eaten = trixEatenSummary(state, mySeat),
-                                compensation = trixCompensationSummary(state, mySeat),
-                            )
+                            TrixContractNetScoreBadge(TrixEngine.contractNetScore(state, mySeat))
                         }
                     }
                 }
@@ -1267,72 +1264,44 @@ private fun TrixScorePill(label: String, score: Int, leader: Boolean, modifier: 
     }
 }
 
-private data class TrixEatenSummary(val count: Int, val penaltyPoints: Int)
-
-private fun trixEatenSummary(state: TrixState, seat: Int): TrixEatenSummary? {
-    val contract = state.contract ?: return null
-    if (contract == TrixContract.TRIX) return null
-    val wonTricks = state.trickHistory.filter { it.winnerIndex == seat }
-    if (wonTricks.isEmpty()) return null
-    val cards = wonTricks.flatMap { it.plays }.map { it.card }
-    val count = when (contract) {
-        TrixContract.KING_HEARTS -> cards.count { it.suit == TrixSuit.HEARTS && it.rank == 13 }
-        TrixContract.QUEENS -> cards.count { it.rank == 12 }
-        TrixContract.DIAMONDS -> cards.count { it.suit == TrixSuit.DIAMONDS }
-        TrixContract.TRICKS -> wonTricks.size
-        TrixContract.TRIX -> 0
-    }
-    val penaltyPoints = wonTricks.sumOf { (-it.scoreDelta).coerceAtLeast(0) }
-    return if (count > 0 && penaltyPoints > 0) TrixEatenSummary(count, penaltyPoints) else null
-}
-
-private fun trixCompensationSummary(state: TrixState, seat: Int): Int {
-    if (state.contract == null || state.contract == TrixContract.TRIX) return 0
-    return state.trickHistory.sumOf { it.bonusScores[seat] ?: 0 }
-}
-
 @Composable
-private fun TrixEatenBadge(summary: TrixEatenSummary) {
+private fun TrixContractNetScoreBadge(netScore: Int?) {
+    if (netScore == null) return
+
+    val label = when {
+        netScore > 0 -> "+$netScore"
+        netScore < 0 -> "−${kotlin.math.abs(netScore)}"
+        else -> "0"
+    }
+    val foreground = when {
+        netScore > 0 -> Color(0xFF70E5AA)
+        netScore < 0 -> Color(0xFFFF777F)
+        else -> Color(0xFFE9D9B3)
+    }
+    val background = when {
+        netScore > 0 -> Color(0xFF123D2D)
+        netScore < 0 -> Color(0xFF4A111B)
+        else -> Color(0xFF3B3428)
+    }
+    val outline = when {
+        netScore > 0 -> Color(0xFF4CCB8A)
+        netScore < 0 -> Color(0xFFFF5C68)
+        else -> Color(0xFFBBA77F)
+    }
+
     Surface(
-        color = Color(0xFF4A111B),
+        color = background,
         shape = RoundedCornerShape(5.dp),
-        border = androidx.compose.foundation.BorderStroke(0.9.dp, Color(0xFFFF5C68)),
+        border = androidx.compose.foundation.BorderStroke(0.9.dp, outline),
     ) {
         Text(
-            "−${summary.penaltyPoints}",
-            color = Color(0xFFFF555F),
+            label,
+            color = foreground,
             fontSize = 8.sp,
             fontWeight = FontWeight.Black,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
             maxLines = 1,
         )
-    }
-}
-
-@Composable
-private fun TrixCompensationBadge(points: Int) {
-    Surface(
-        color = Color(0xFF123D2D),
-        shape = RoundedCornerShape(5.dp),
-        border = androidx.compose.foundation.BorderStroke(0.9.dp, Color(0xFF4CCB8A)),
-    ) {
-        Text(
-            "+$points",
-            color = Color(0xFF70E5AA),
-            fontSize = 8.sp,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun TrixPlayerScoreBadges(eaten: TrixEatenSummary?, compensation: Int) {
-    if (eaten == null && compensation <= 0) return
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        eaten?.let { TrixEatenBadge(it) }
-        if (compensation > 0) TrixCompensationBadge(compensation)
     }
 }
 
@@ -1360,8 +1329,7 @@ private fun TrixOpponentSeat(
             if (suit != null && rank != null) TrixCard(suit, rank) else null
         }
         .sortedWith(compareBy<TrixCard> { it.suit.ordinal }.thenByDescending { it.rank })
-    val eaten = trixEatenSummary(state, seat)
-    val compensation = trixCompensationSummary(state, seat)
+    val contractNetScore = TrixEngine.contractNetScore(state, seat)
 
     if (!compact) {
         Column(
@@ -1383,7 +1351,7 @@ private fun TrixOpponentSeat(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(player.name, color = if (active) Color(0xFFFFE6A5) else Color(0xFFFFF5DF), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    TrixPlayerScoreBadges(eaten, compensation)
+                    TrixContractNetScoreBadge(contractNetScore)
                 }
             }
         }
@@ -1401,7 +1369,7 @@ private fun TrixOpponentSeat(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     TrixAvatar(player.name, active, secondsLeft, 46.dp)
                     Text(player.name.take(9), color = if (active) Color(0xFFFFE6A5) else Color(0xFFFFF5DF), fontSize = 7.sp, maxLines = 1)
-                    TrixPlayerScoreBadges(eaten, compensation)
+                    TrixContractNetScoreBadge(contractNetScore)
                 }
                 if (cardsNearCenter) TrixCardBacksVertical(player.cardsRemaining ?: player.hand.size, exposedDoubleCards)
             }

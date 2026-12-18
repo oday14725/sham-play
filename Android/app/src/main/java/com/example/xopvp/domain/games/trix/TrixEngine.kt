@@ -80,6 +80,28 @@ object TrixEngine {
     // Turns advance in physical order: right (+1), top (+2), then left (+3).
     const val TURN_DIRECTION = "right"
     val contracts = TrixContract.entries
+
+    /**
+     * One net counter for the active kingdom: penalties on tricks won by this seat,
+     * plus compensation earned when another player takes a card this seat doubled.
+     * Null means the seat has not had a scored event in the active negative kingdom.
+     */
+    fun contractNetScore(state: TrixState, playerIndex: Int): Int? {
+        if (playerIndex !in state.players.indices) return null
+        if (state.contract == null || state.contract == TrixContract.TRIX) return null
+
+        val hasScoredEvent = state.trickHistory.any { trick ->
+            (trick.winnerIndex == playerIndex && trick.scoreDelta != 0) ||
+                (trick.bonusScores[playerIndex] ?: 0) != 0
+        }
+        if (!hasScoredEvent) return null
+
+        return state.trickHistory.sumOf { trick ->
+            (if (trick.winnerIndex == playerIndex) trick.scoreDelta else 0) +
+                (trick.bonusScores[playerIndex] ?: 0)
+        }
+    }
+
     private val suits = listOf(TrixSuit.SPADES, TrixSuit.HEARTS, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
     private val handSuitOrder = listOf(TrixSuit.HEARTS, TrixSuit.SPADES, TrixSuit.DIAMONDS, TrixSuit.CLUBS)
     private val finishPoints = listOf(200, 150, 100, 50)

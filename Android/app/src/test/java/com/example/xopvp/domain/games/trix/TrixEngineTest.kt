@@ -87,6 +87,32 @@ class TrixEngineTest {
         assertEquals(mapOf(0 to 25), current.trickHistory.single().bonusScores)
     }
 
+    @Test fun doubledQueenCompensationOffsetsPenaltyInOneNetCounter() {
+        val state = prepared(TrixContract.QUEENS).copy(
+            trickHistory = listOf(
+                TrixTrick(
+                    number = 1,
+                    leadSuit = TrixSuit.HEARTS,
+                    plays = listOf(TrixPlay(0, TrixCard(TrixSuit.HEARTS, 12))),
+                    winnerIndex = 0,
+                    scoreDelta = -25,
+                ),
+                TrixTrick(
+                    number = 2,
+                    leadSuit = TrixSuit.DIAMONDS,
+                    plays = listOf(TrixPlay(3, TrixCard(TrixSuit.DIAMONDS, 12))),
+                    winnerIndex = 3,
+                    scoreDelta = -50,
+                    bonusScores = mapOf(0 to 25),
+                ),
+            ),
+        )
+
+        assertEquals(0, TrixEngine.contractNetScore(state, 0))
+        assertEquals(-50, TrixEngine.contractNetScore(state, 3))
+        assertEquals(null, TrixEngine.contractNetScore(state, 1))
+    }
+
     @Test fun trixOpensAtJacksAndGrowsByAdjacentRanks() {
         val state = prepared(TrixContract.TRIX)
         assertEquals(listOf(TrixCard(TrixSuit.CLUBS, 11)), TrixEngine.legalCards(state, 0))
