@@ -1672,9 +1672,14 @@ private fun TrixBoardView(
                             verticalArrangement = Arrangement.spacedBy(-verticalOverlap),
                         ) {
                             order.forEach { rank ->
-                                val isFlying = animatingPlay?.card == TrixCard(suit, rank)
-                                if (rank in placed && !isFlying) {
-                                    TrixBoardCardFace(TrixCard(suit, rank))
+                                if (rank in placed) {
+                                    val isFlying = animatingPlay?.card == TrixCard(suit, rank)
+                                    if (isFlying) {
+                                        // Reserve its exact slot while the animated card flies over it.
+                                        Box(Modifier.width(cardWidth).height(cardHeight))
+                                    } else {
+                                        TrixBoardCardFace(TrixCard(suit, rank))
+                                    }
                                 }
                             }
                         }
