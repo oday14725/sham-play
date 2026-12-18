@@ -1689,6 +1689,7 @@ private fun TrixHandCard(
 
     Box(
         modifier
+            .height(cardHeight)
             .graphicsLayer {
                 translationX = dragX.value
                 translationY = dragY.value
@@ -1747,7 +1748,18 @@ private fun TrixHandCard(
             TrixLegalMoveCue(
                 legalMove = legalMove,
                 exposedWidth = exposedWidth,
-                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(7.dp)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .width(exposedWidth.coerceAtLeast(1.dp))
+                    .height(cardHeight)
+                    .clip(
+                        RoundedCornerShape(
+                            topStart = 7.dp,
+                            bottomStart = 7.dp,
+                            topEnd = 0.dp,
+                            bottomEnd = 0.dp,
+                        ),
+                    ),
             )
         }
         if (canDouble) {
