@@ -48,6 +48,7 @@ data class TrixTrick(
     val plays: List<TrixPlay>,
     val winnerIndex: Int,
     val scoreDelta: Int,
+    val bonusScores: Map<Int, Int> = emptyMap(),
 )
 
 data class TrixState(
@@ -372,6 +373,7 @@ object TrixEngine {
         val players = state.players.toMutableList()
         players[winner] = players[winner].copy(tricksWon = players[winner].tricksWon + 1)
         var scoreDelta = 0
+        val bonusScores = mutableMapOf<Int, Int>()
         if (state.contract == TrixContract.TRICKS) {
             scoreDelta = -15
             players[winner] = players[winner].copy(score = players[winner].score - 15)
@@ -389,7 +391,9 @@ object TrixEngine {
                     val doubler = state.doubledCards[card.key]
                     if (doubler != null && doubler != winner) {
                         // The doubler is compensated only when another player takes the card.
-                        players[doubler] = players[doubler].copy(score = players[doubler].score + kotlin.math.abs(penalty))
+                        val compensation = kotlin.math.abs(penalty)
+                        players[doubler] = players[doubler].copy(score = players[doubler].score + compensation)
+                        bonusScores[doubler] = (bonusScores[doubler] ?: 0) + compensation
                     }
                     val actualPenalty = if (doubler != null) penalty * 2 else penalty
                     players[winner] = players[winner].copy(score = players[winner].score + actualPenalty)
@@ -403,6 +407,7 @@ object TrixEngine {
             plays = plays,
             winnerIndex = winner,
             scoreDelta = scoreDelta,
+            bonusScores = bonusScores,
         )
         return winner to state.copy(players = players, trickHistory = state.trickHistory + trick)
     }

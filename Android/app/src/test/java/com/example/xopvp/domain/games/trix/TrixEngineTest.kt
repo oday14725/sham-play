@@ -84,6 +84,7 @@ class TrixEngineTest {
         assertEquals(0, current.players[1].score)
         assertEquals(-50, current.players[3].score)
         assertEquals(3, current.trickHistory.single().winnerIndex)
+        assertEquals(mapOf(0 to 25), current.trickHistory.single().bonusScores)
     }
 
     @Test fun trixOpensAtJacksAndGrowsByAdjacentRanks() {

@@ -116,6 +116,7 @@ test("a doubled queen is revealed, scores double penalty, and compensates its do
   assert.equal(state.trickHistory[0].winnerIndex, 3);
   assert.equal(state.players[0].score, 25);
   assert.equal(state.players[3].score, -50);
+  assert.deepEqual(state.trickHistory[0].bonusScores, { 0: 25 });
 });
 
 test("Trix opens each suit at its jack and automatically passes players with no legal adjacent card", () => {

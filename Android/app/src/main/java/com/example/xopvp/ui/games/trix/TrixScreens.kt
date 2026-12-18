@@ -1283,6 +1283,11 @@ private fun trixEatenSummary(state: TrixState, seat: Int): TrixEatenSummary? {
     return if (count > 0 && penaltyPoints > 0) TrixEatenSummary(count, penaltyPoints) else null
 }
 
+private fun trixCompensationSummary(state: TrixState, seat: Int): Int {
+    if (state.contract == null || state.contract == TrixContract.TRIX) return 0
+    return state.trickHistory.sumOf { it.bonusScores[seat] ?: 0 }
+}
+
 @Composable
 private fun TrixEatenBadge(summary: TrixEatenSummary) {
     Surface(
@@ -1302,6 +1307,33 @@ private fun TrixEatenBadge(summary: TrixEatenSummary) {
 }
 
 @Composable
+private fun TrixCompensationBadge(points: Int) {
+    Surface(
+        color = Color(0xFF123D2D),
+        shape = RoundedCornerShape(5.dp),
+        border = androidx.compose.foundation.BorderStroke(0.9.dp, Color(0xFF4CCB8A)),
+    ) {
+        Text(
+            "+$points",
+            color = Color(0xFF70E5AA),
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Black,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun TrixPlayerScoreBadges(eaten: TrixEatenSummary?, compensation: Int) {
+    if (eaten == null && compensation <= 0) return
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        eaten?.let { TrixEatenBadge(it) }
+        if (compensation > 0) TrixCompensationBadge(compensation)
+    }
+}
+
+@Composable
 private fun TrixOpponentSeat(
     state: TrixState,
     seat: Int,
@@ -1314,8 +1346,11 @@ private fun TrixOpponentSeat(
     modifier: Modifier = Modifier,
 ) {
     val player = state.players[seat]
+    // Keep scoring history, but hide exposed double markers once the card has left the hand.
+    val playedCardKeys = (state.trickHistory.flatMap { it.plays } + state.trickPlays)
+        .mapTo(mutableSetOf()) { it.card.key }
     val exposedDoubleCards = state.doubledCards.entries
-        .filter { it.value == seat }
+        .filter { it.value == seat && it.key !in playedCardKeys }
         .mapNotNull { (key, _) ->
             val suit = runCatching { TrixSuit.valueOf(key.substringBefore(":")) }.getOrNull()
             val rank = key.substringAfter(":").toIntOrNull()
@@ -1323,6 +1358,7 @@ private fun TrixOpponentSeat(
         }
         .sortedWith(compareBy<TrixCard> { it.suit.ordinal }.thenByDescending { it.rank })
     val eaten = trixEatenSummary(state, seat)
+    val compensation = trixCompensationSummary(state, seat)
 
     if (!compact) {
         Column(
@@ -1344,7 +1380,7 @@ private fun TrixOpponentSeat(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(player.name, color = if (active) Color(0xFFFFE6A5) else Color(0xFFFFF5DF), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    eaten?.let { TrixEatenBadge(it) }
+                    TrixPlayerScoreBadges(eaten, compensation)
                 }
             }
         }
@@ -1362,7 +1398,7 @@ private fun TrixOpponentSeat(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     TrixAvatar(player.name, active, secondsLeft, 46.dp)
                     Text(player.name.take(9), color = if (active) Color(0xFFFFE6A5) else Color(0xFFFFF5DF), fontSize = 7.sp, maxLines = 1)
-                    eaten?.let { TrixEatenBadge(it) }
+                    TrixPlayerScoreBadges(eaten, compensation)
                 }
                 if (cardsNearCenter) TrixCardBacksVertical(player.cardsRemaining ?: player.hand.size, exposedDoubleCards)
             }
@@ -1659,8 +1695,8 @@ private fun TrixBoardView(
             flightProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = androidx.compose.animation.core.tween(
-                    durationMillis = 560,
-                    easing = FastOutSlowInEasing,
+                    durationMillis = 520,
+                    easing = androidx.compose.animation.core.CubicBezierEasing(0.18f, 0.82f, 0.22f, 1f),
                 ),
             )
             if (animatingPlay == latest) animatingPlay = null
@@ -1725,7 +1761,9 @@ private fun TrixBoardView(
                 val targetY = -laneStackHeight / 2f + cardStep * laneRankIndex.toFloat() + cardHeight / 2f
                 val progress = flightProgress.value
                 val x = startX * (1f - progress) + targetX * progress
-                val y = startY * (1f - progress) + targetY * progress
+                val arcLift = (sin(progress * PI).toFloat() * 12f).dp
+                val y = startY * (1f - progress) + targetY * progress +
+                    if (relativeSeat == 2) arcLift else -arcLift
 
                 Box(
                     modifier = Modifier
@@ -1733,8 +1771,9 @@ private fun TrixBoardView(
                         .absoluteOffset(x = x, y = y)
                         .graphicsLayer {
                             val settle = 1f - progress
-                            scaleX = 0.84f + progress * 0.16f
-                            scaleY = 0.84f + progress * 0.16f
+                            val lift = sin(progress * PI).toFloat()
+                            scaleX = 0.90f + progress * 0.10f + lift * 0.012f
+                            scaleY = 0.90f + progress * 0.10f + lift * 0.012f
                             rotationZ = when (relativeSeat) {
                                 1 -> -8f * settle
                                 3 -> 8f * settle

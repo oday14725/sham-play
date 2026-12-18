@@ -231,6 +231,7 @@ function scoreTrixTrick(state, plays) {
   const players = state.players.map((player) => ({ ...player }));
   players[winner].tricksWon += 1;
   let scoreDelta = 0;
+  const bonusScores = {};
   if (state.contract === "tricks") {
     scoreDelta = -15;
     players[winner].score -= 15;
@@ -243,7 +244,11 @@ function scoreTrixTrick(state, plays) {
         state.contract === "diamonds" && card.suit === "DIAMONDS" ? -10 : 0;
       if (penalty === 0) continue;
       const doubler = state.doubledCards[cardKey(card)];
-      if (doubler !== undefined && doubler !== winner) players[doubler].score += Math.abs(penalty);
+      if (doubler !== undefined && doubler !== winner) {
+        const compensation = Math.abs(penalty);
+        players[doubler].score += compensation;
+        bonusScores[doubler] = (bonusScores[doubler] || 0) + compensation;
+      }
       const actualPenalty = doubler !== undefined ? penalty * 2 : penalty;
       players[winner].score += actualPenalty;
       scoreDelta += actualPenalty;
@@ -255,6 +260,7 @@ function scoreTrixTrick(state, plays) {
     plays,
     winnerIndex: winner,
     scoreDelta,
+    bonusScores,
   };
   return { winner, state: { ...state, players, trickHistory: [...state.trickHistory, trick] } };
 }

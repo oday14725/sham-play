@@ -197,12 +197,23 @@ fun TrixOnlineScreen(
             }
             val lead = runCatching { TrixSuit.valueOf(item.optString("leadSuit").uppercase()) }.getOrNull()
                 ?: parsedPlays.firstOrNull()?.card?.suit ?: return@mapNotNull null
+            val bonusJson = item.optJSONObject("bonusScores") ?: JSONObject()
+            val bonusScores = buildMap {
+                val keys = bonusJson.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val seat = key.toIntOrNull()
+                    val points = bonusJson.optInt(key, 0)
+                    if (seat != null && seat in 0..3 && points > 0) put(seat, points)
+                }
+            }
             TrixTrick(
                 number = item.optInt("number", index + 1),
                 leadSuit = lead,
                 plays = parsedPlays,
                 winnerIndex = item.optInt("winnerIndex", 0).coerceIn(0, 3),
                 scoreDelta = item.optInt("scoreDelta", 0),
+                bonusScores = bonusScores,
             )
         }
         val tableJson = value.optJSONObject("trixTable") ?: JSONObject()
