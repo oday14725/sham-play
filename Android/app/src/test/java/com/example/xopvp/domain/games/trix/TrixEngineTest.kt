@@ -87,6 +87,63 @@ class TrixEngineTest {
         assertEquals(mapOf(0 to 25), current.trickHistory.single().bonusScores)
     }
 
+    @Test fun doubledQueenTakenByItsHolderAfterAnotherPlayerOpensRewardsTheOpener() {
+        val state = prepared(TrixContract.QUEENS, resolveDoubles = false).copy(
+            kingIndex = 1,
+            currentTurn = 1,
+        )
+        val queen = TrixCard(TrixSuit.DIAMONDS, 12)
+        val doubled = TrixEngine.resolveDoubling(state, 0, listOf(queen), 1_500)
+        val ready = TrixEngine.resolveDoubling(doubled, 1, emptyList(), 1_500)
+
+        var current = TrixEngine.playCard(ready, 1, TrixCard(TrixSuit.DIAMONDS, 2), 2_000)
+        current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.DIAMONDS, 3), 3_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.DIAMONDS, 4), 4_000)
+        current = TrixEngine.playCard(current, 0, queen, 5_000)
+
+        assertEquals(-50, current.players[0].score)
+        assertEquals(25, current.players[1].score)
+        assertEquals(mapOf(1 to 25), current.trickHistory.single().bonusScores)
+    }
+
+    @Test fun doubledQueenLedAndTakenByItsOwnerCostsOnlyTheOriginalPenalty() {
+        val state = prepared(TrixContract.QUEENS, resolveDoubles = false)
+        val queen = TrixCard(TrixSuit.DIAMONDS, 12)
+        val doubled = TrixEngine.resolveDoubling(state, 0, listOf(queen), 1_500)
+        val ready = TrixEngine.resolveDoubling(doubled, 1, emptyList(), 1_500)
+
+        var current = TrixEngine.playCard(ready, 0, queen, 2_000)
+        current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.DIAMONDS, 2), 3_000)
+        current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.DIAMONDS, 3), 4_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.DIAMONDS, 4), 5_000)
+
+        assertEquals(-25, current.players[0].score)
+        assertTrue(current.trickHistory.single().bonusScores.isEmpty())
+    }
+
+    @Test fun cuttingADoubledQueenRewardsItsOwnerButNotTheOpeningPlayer() {
+        val base = prepared(TrixContract.QUEENS, resolveDoubles = false)
+        val state = base.copy(
+            players = base.players.mapIndexed { seat, player ->
+                if (seat == 0) player.copy(hand = player.hand - TrixCard(TrixSuit.CLUBS, 11)) else player
+            },
+            kingIndex = 1,
+            currentTurn = 1,
+        )
+        val queen = TrixCard(TrixSuit.DIAMONDS, 12)
+        val doubled = TrixEngine.resolveDoubling(state, 0, listOf(queen), 1_500)
+        val ready = TrixEngine.resolveDoubling(doubled, 1, emptyList(), 1_500)
+
+        var current = TrixEngine.playCard(ready, 1, TrixCard(TrixSuit.CLUBS, 10), 2_000)
+        current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.CLUBS, 3), 3_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.CLUBS, 4), 4_000)
+        current = TrixEngine.playCard(current, 0, queen, 5_000)
+
+        assertEquals(25, current.players[0].score)
+        assertEquals(-50, current.players[1].score)
+        assertEquals(mapOf(0 to 25), current.trickHistory.single().bonusScores)
+    }
+
     @Test fun doubledQueenCompensationOffsetsPenaltyInOneNetCounter() {
         val state = prepared(TrixContract.QUEENS).copy(
             trickHistory = listOf(
@@ -383,7 +440,25 @@ class TrixEngineTest {
         assertEquals(TrixContract.KING_HEARTS, current.completedContract)
     }
 
-    @Test fun doubledKingDoesNotCompensateTheDoublerWhenTheyTakeTheirOwnCard() {
+    @Test fun doubledKingTakenByItsHolderAfterAnotherPlayerOpensRewardsTheOpener() {
+        val state = prepared(TrixContract.KING_HEARTS, resolveDoubles = false).copy(
+            kingIndex = 1,
+            currentTurn = 1,
+        )
+        val king = TrixCard(TrixSuit.HEARTS, 13)
+        val doubled = TrixEngine.resolveDoubling(state, 0, listOf(king), 1_500)
+
+        var current = TrixEngine.playCard(doubled, 1, TrixCard(TrixSuit.HEARTS, 2), 2_000)
+        current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.HEARTS, 3), 3_000)
+        current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.HEARTS, 4), 4_000)
+        current = TrixEngine.playCard(current, 0, king, 5_000)
+
+        assertEquals(-150, current.players[0].score)
+        assertEquals(75, current.players[1].score)
+        assertEquals(mapOf(1 to 75), current.trickHistory.single().bonusScores)
+    }
+
+    @Test fun doubledKingLedAndTakenByItsOwnerCostsOnlyTheOriginalPenalty() {
         val state = prepared(TrixContract.KING_HEARTS, resolveDoubles = false)
         val king = TrixCard(TrixSuit.HEARTS, 13)
         val doubled = TrixEngine.resolveDoubling(state, 0, listOf(king), 1_500)
@@ -391,7 +466,8 @@ class TrixEngineTest {
         current = TrixEngine.playCard(current, 1, TrixCard(TrixSuit.HEARTS, 2), 3_000)
         current = TrixEngine.playCard(current, 2, TrixCard(TrixSuit.HEARTS, 3), 4_000)
         current = TrixEngine.playCard(current, 3, TrixCard(TrixSuit.HEARTS, 4), 5_000)
-        assertEquals(-150, current.players[0].score)
+        assertEquals(-75, current.players[0].score)
+        assertTrue(current.trickHistory.single().bonusScores.isEmpty())
         assertEquals(0, current.players[3].score)
         assertEquals(TrixStatus.TRICK_REVEAL, current.status)
         current = TrixEngine.applyTimeout(current, current.deadlineAt)

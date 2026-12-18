@@ -411,13 +411,32 @@ object TrixEngine {
                 }
                 if (penalty != 0) {
                     val doubler = state.doubledCards[card.key]
-                    if (doubler != null && doubler != winner) {
-                        // The doubler is compensated only when another player takes the card.
-                        val compensation = kotlin.math.abs(penalty)
-                        players[doubler] = players[doubler].copy(score = players[doubler].score + compensation)
-                        bonusScores[doubler] = (bonusScores[doubler] ?: 0) + compensation
+                    val leadPlayer = plays.first().playerIndex
+                    if (doubler != null) {
+                        // If the doubler takes their own card after another player opens the suit,
+                        // that opening player gets the card's original value. Otherwise, a different
+                        // taker compensates the doubler as usual.
+                        val compensationPlayer = if (winner == doubler) {
+                            leadPlayer.takeIf { it != doubler }
+                        } else {
+                            doubler
+                        }
+                        if (compensationPlayer != null) {
+                            val compensation = kotlin.math.abs(penalty)
+                            players[compensationPlayer] = players[compensationPlayer].copy(
+                                score = players[compensationPlayer].score + compensation,
+                            )
+                            bonusScores[compensationPlayer] =
+                                (bonusScores[compensationPlayer] ?: 0) + compensation
+                        }
                     }
-                    val actualPenalty = if (doubler != null) penalty * 2 else penalty
+                    val selfLedAndTaken = doubler != null &&
+                        doubler == winner && leadPlayer == doubler
+                    val actualPenalty = if (doubler != null && !selfLedAndTaken) {
+                        penalty * 2
+                    } else {
+                        penalty
+                    }
                     players[winner] = players[winner].copy(score = players[winner].score + actualPenalty)
                     scoreDelta += actualPenalty
                 }

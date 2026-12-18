@@ -119,6 +119,101 @@ test("a doubled queen is revealed, scores double penalty, and compensates its do
   assert.deepEqual(state.trickHistory[0].bonusScores, { 0: 25 });
 });
 
+test("when a doubled queen holder is forced to win the trick, the opening player gets +25", () => {
+  let state = fixture([
+    [card("DIAMONDS", 12)],
+    [card("DIAMONDS", 2)],
+    [card("DIAMONDS", 3)],
+    [card("DIAMONDS", 4)],
+  ], {
+    contract: "queens",
+    status: "doubling",
+    doublePending: [0],
+    kingIndex: 1,
+    currentTurn: 1,
+  });
+  state = resolveTrixDouble(state, 0, [card("DIAMONDS", 12)], 1_000);
+  state = playTrixCard(state, 1, card("DIAMONDS", 2), 2_000);
+  state = playTrixCard(state, 2, card("DIAMONDS", 3), 3_000);
+  state = playTrixCard(state, 3, card("DIAMONDS", 4), 4_000);
+  state = playTrixCard(state, 0, card("DIAMONDS", 12), 5_000);
+
+  assert.equal(state.trickHistory[0].winnerIndex, 0);
+  assert.equal(state.players[0].score, -50);
+  assert.equal(state.players[1].score, 25);
+  assert.deepEqual(state.trickHistory[0].bonusScores, { 1: 25 });
+});
+
+test("when a doubled queen owner leads and takes it, only the original penalty is charged", () => {
+  let state = fixture([
+    [card("DIAMONDS", 12)],
+    [card("DIAMONDS", 2)],
+    [card("DIAMONDS", 3)],
+    [card("DIAMONDS", 4)],
+  ], {
+    contract: "queens",
+    status: "doubling",
+    doublePending: [0],
+  });
+  state = resolveTrixDouble(state, 0, [card("DIAMONDS", 12)], 1_000);
+  state = playTrixCard(state, 0, card("DIAMONDS", 12), 2_000);
+  state = playTrixCard(state, 1, card("DIAMONDS", 2), 3_000);
+  state = playTrixCard(state, 2, card("DIAMONDS", 3), 4_000);
+  state = playTrixCard(state, 3, card("DIAMONDS", 4), 5_000);
+
+  assert.equal(state.players[0].score, -25);
+  assert.deepEqual(state.trickHistory[0].bonusScores, {});
+});
+
+test("a doubled king taken by its owner after another player opens gives the opener +75", () => {
+  let state = fixture([
+    [card("HEARTS", 13)],
+    [card("HEARTS", 2)],
+    [card("HEARTS", 3)],
+    [card("HEARTS", 4)],
+  ], {
+    contract: "king_hearts",
+    status: "doubling",
+    doublePending: [0],
+    kingIndex: 1,
+    currentTurn: 1,
+  });
+  state = resolveTrixDouble(state, 0, [card("HEARTS", 13)], 1_000);
+  state = playTrixCard(state, 1, card("HEARTS", 2), 2_000);
+  state = playTrixCard(state, 2, card("HEARTS", 3), 3_000);
+  state = playTrixCard(state, 3, card("HEARTS", 4), 4_000);
+  state = playTrixCard(state, 0, card("HEARTS", 13), 5_000);
+
+  assert.equal(state.players[0].score, -150);
+  assert.equal(state.players[1].score, 75);
+  assert.deepEqual(state.trickHistory[0].bonusScores, { 1: 75 });
+});
+
+test("cutting a doubled queen compensates its owner but not the player who opened", () => {
+  let state = fixture([
+    [card("DIAMONDS", 12)],
+    [card("CLUBS", 10)],
+    [card("CLUBS", 3)],
+    [card("CLUBS", 14)],
+  ], {
+    contract: "queens",
+    status: "doubling",
+    doublePending: [0],
+    kingIndex: 1,
+    currentTurn: 1,
+  });
+  state = resolveTrixDouble(state, 0, [card("DIAMONDS", 12)], 1_000);
+  state = playTrixCard(state, 1, card("CLUBS", 10), 2_000);
+  state = playTrixCard(state, 2, card("CLUBS", 3), 3_000);
+  state = playTrixCard(state, 3, card("CLUBS", 14), 4_000);
+  state = playTrixCard(state, 0, card("DIAMONDS", 12), 5_000);
+
+  assert.equal(state.trickHistory[0].winnerIndex, 3);
+  assert.equal(state.players[0].score, 25);
+  assert.equal(state.players[3].score, -50);
+  assert.deepEqual(state.trickHistory[0].bonusScores, { 0: 25 });
+});
+
 test("Trix opens each suit at its jack and automatically passes players with no legal adjacent card", () => {
   let state = fixture([
     [card("CLUBS", 11)],
