@@ -616,7 +616,7 @@ fun TrixTableScreen(
                     Text(if (english) "SCORES" else "النقاط", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 7.sp)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("SHAM PLAY  •  TRIX", color = GoldLight, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.25.sp)
+                    Text("SHAM PLAY  •  TRIX", color = Gold, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.25.sp)
                     Text(
                         if (english) "Kingdom ${state.kingdom + 1} / 4" else "المملكة ${state.kingdom + 1} من 4",
                         color = Color(0xFFFFF3D8), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
