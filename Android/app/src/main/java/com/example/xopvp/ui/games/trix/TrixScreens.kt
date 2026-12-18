@@ -1572,15 +1572,15 @@ private fun TrixPreviousTrickFan(
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Text(if (english) "LAST TRICK" else "الدق السابق", color = Gold, fontSize = 8.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        Box(Modifier.width(160.dp).height(106.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(150.dp).height(106.dp), contentAlignment = Alignment.Center) {
             trick.plays.take(4).forEach { play ->
                 val relativeSeat = trixRelativeSeat(mySeat, play.playerIndex)
                 val seatAlignment = trixPhysicalSeatAlignment(relativeSeat)
                 // Mini history cards keep the same cross as the main table:
                 // top, bottom, left and right. Only side cards move inward.
                 val inwardOffset = when (relativeSeat) {
-                    1 -> Modifier.absoluteOffset(x = (-15).dp)
-                    3 -> Modifier.absoluteOffset(x = 15.dp)
+                    1 -> Modifier.absoluteOffset(x = (-23).dp)
+                    3 -> Modifier.absoluteOffset(x = 23.dp)
                     else -> Modifier
                 }
                 val zOrder = when (relativeSeat) {
