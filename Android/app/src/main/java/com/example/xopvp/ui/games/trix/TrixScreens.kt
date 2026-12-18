@@ -827,7 +827,10 @@ fun TrixTableScreen(
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                             )
-                            trixEatenSummary(state, mySeat)?.let { TrixEatenBadge(it) }
+                            TrixPlayerScoreBadges(
+                                eaten = trixEatenSummary(state, mySeat),
+                                compensation = trixCompensationSummary(state, mySeat),
+                            )
                         }
                     }
                 }
